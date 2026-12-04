@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Advaita Granthavali",
+  "productName": "Advaita GranthaaH",
   "version": "1.0.0",
   "identifier": "org.advaita.granthavali.desktop",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "अद्वैतग्रन्थावलिः — Advaita Granthavali",
+        "title": "अद्वैतग्रन्थाः",
         "width": 1280,
         "height": 840,
         "minWidth": 900,

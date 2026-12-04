@@ -86,7 +86,7 @@ fn open_cross_reference_window(
     };
 
     WebviewWindowBuilder::new(&app, label, WebviewUrl::App(url_str.into()))
-        .title("अद्वैतग्रन्थावलिः — Cross-Reference")
+        .title("अद्वैतग्रन्थाः — सन्दर्भः")
         .inner_size(1120.0, 780.0)
         .min_inner_size(820.0, 560.0)
         .build()

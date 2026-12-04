@@ -13,11 +13,16 @@ import type {
 type ThemeMode = "sepia" | "light" | "dark";
 
 const COLLECTIONS = [
-  { id: "prasthana", label: "प्रस्थानत्रयी", en: "Prasthana Trayi" },
-  { id: "prakarana", label: "प्रकरणग्रन्थाः", en: "Prakarana Granthas" },
-  { id: "stotra", label: "स्तोत्राणि", en: "Stotras" },
-  { id: "shishya", label: "शिष्यग्रन्थाः", en: "Disciple Works" },
+  { id: "prasthana", label: "प्रस्थानत्रयी" },
+  { id: "prakarana", label: "प्रकरणग्रन्थाः" },
+  { id: "stotra", label: "स्तोत्राणि" },
+  { id: "shishya", label: "शिष्यग्रन्थाः" },
 ];
+
+const DEVA_DIGITS = ["०", "१", "२", "३", "४", "५", "६", "७", "८", "९"];
+function toDevaNum(val: number | string): string {
+  return String(val).replace(/\d/g, (d) => DEVA_DIGITS[Number(d)] ?? d);
+}
 
 const VIRTUALIZE_THRESHOLD = 25;
 const ESTIMATED_CARD_HEIGHT = 340;
@@ -240,8 +245,8 @@ function renderEntryCardHtml(entry: EntryRecord): string {
           <span class="deva" style="font-size:12px;font-weight:700;color:var(--accent);">${escapeHtml(entry.heading || entry.entryId)}</span>
         </div>
         <div class="no-print" style="display:flex;align-items:center;gap:6px;">
-          <button class="btn" data-copy-entry="${entry.entryIndex}" title="Copy with Citation (⌘C)">⧉ Copy</button>
-          <button class="btn ${bookmarked ? "btn-soft" : ""}" data-bm-entry="${entry.entryIndex}" title="Bookmark (⌘D)">${bookmarked ? "★" : "☆"}</button>
+          <button class="btn deva" data-copy-entry="${entry.entryIndex}" title="उद्धरणसहितं प्रतिलिपिः (⌘C)">⧉ प्रतिलिपिः</button>
+          <button class="btn ${bookmarked ? "btn-soft" : ""}" data-bm-entry="${entry.entryIndex}" title="चिह्नयतु (⌘D)">${bookmarked ? "★" : "☆"}</button>
         </div>
       </div>
 
@@ -377,7 +382,7 @@ async function toggleBookmarkForEntry(entryIndex: number) {
   });
 
   state.bookmarks = await api.getBookmarks();
-  showToast(added ? "चिह्नितम् (Bookmarked)" : "चिह्नं निष्कासितम्");
+  showToast(added ? "चिह्नितम्" : "चिह्नं निष्कासितम्");
   renderVirtualizedEntries();
 }
 
@@ -422,18 +427,18 @@ function renderLibraryView(): string {
   return `
     <div class="topbar">
       <div class="topbar-group">
-        <span class="deva" style="font-size:17px;font-weight:700;color:var(--accent);">अद्वैतग्रन्थावलिः</span>
-        <span style="font-size:12px;color:var(--muted);">100% Offline • SQLite FTS5</span>
+        <span class="deva" style="font-size:18px;font-weight:700;color:var(--accent);">अद्वैतग्रन्थाः</span>
+        <span class="deva" style="font-size:12px;color:var(--muted);">पूर्णतया अन्तर्जालरहितम्</span>
       </div>
       <div class="topbar-group">
         ${
           state.readingState
-            ? `<button class="btn btn-soft deva" id="btn-continue">▶ Continue Reading</button>`
+            ? `<button class="btn btn-soft deva" id="btn-continue">▶ अनुवर्तताम्</button>`
             : ""
         }
-        <button class="btn" id="btn-open-search">🔍 Search (⌘F)</button>
-        <button class="btn" id="btn-new-win" title="New Cross-Reference Window (⌘N)">⧉ Cross-Ref (⌘N)</button>
-        <button class="btn btn-soft" id="btn-aa">Aa</button>
+        <button class="btn deva" id="btn-open-search">🔍 अन्वेषणम् (⌘F)</button>
+        <button class="btn deva" id="btn-new-win" title="नूतनसन्दर्भगवाक्षः (⌘N)">⧉ सन्दर्भः (⌘N)</button>
+        <button class="btn btn-soft deva" id="btn-aa">अआ</button>
       </div>
     </div>
 
@@ -444,18 +449,17 @@ function renderLibraryView(): string {
             (c) => `
             <button class="col-btn ${!state.showBookmarksView && state.collection === c.id ? "active" : ""}" data-col="${c.id}">
               <div>
-                <div class="deva" style="font-size:13px;font-weight:700;">${c.label}</div>
-                <div style="font-size:10px;opacity:0.75;">${c.en}</div>
+                <div class="deva" style="font-size:14px;font-weight:700;">${c.label}</div>
               </div>
-              <span style="font-size:12px;font-weight:700;">${counts.get(c.id) ?? 0}</span>
+              <span class="deva" style="font-size:12px;font-weight:700;">${toDevaNum(counts.get(c.id) ?? 0)}</span>
             </button>
           `
           ).join("")}
         </div>
         <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:6px;">
           <button class="btn ${state.showBookmarksView ? "btn-soft" : ""}" id="btn-bookmarks-tab" style="justify-content:space-between;">
-            <span class="deva">★ चिह्नितानि (Bookmarks)</span>
-            <span>${state.bookmarks.length}</span>
+            <span class="deva">★ चिह्नितानि</span>
+            <span class="deva">${toDevaNum(state.bookmarks.length)}</span>
           </button>
         </div>
       </aside>
@@ -463,12 +467,12 @@ function renderLibraryView(): string {
       <main class="workspace">
         <div style="padding:12px 20px;border-bottom:1px solid var(--border);background:var(--card);display:flex;align-items:center;justify-content:space-between;gap:12px;">
           <div>
-            <div class="deva" style="font-size:17px;font-weight:700;">${state.showBookmarksView ? "चिह्नितानि (Bookmarks)" : activeCol.label}</div>
-            <div style="font-size:12px;color:var(--muted);">${state.showBookmarksView ? "Saved verses & passages" : `${activeCol.en} • Click any text to open 3-pane reader`}</div>
+            <div class="deva" style="font-size:17px;font-weight:700;">${state.showBookmarksView ? "चिह्नितानि" : activeCol.label}</div>
+            <div class="deva" style="font-size:12px;color:var(--muted);">${state.showBookmarksView ? "चिह्निताः मन्त्राः श्लोकाश्च" : "पठनाय ग्रन्थं चिनुत"}</div>
           </div>
           ${
             !state.showBookmarksView
-              ? `<input id="lib-filter" type="text" value="${escapeHtml(state.libraryFilter)}" placeholder="ग्रन्थान्वेषणम् (Filter texts)" class="deva" style="width:260px;padding:7px 12px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:12px;outline:none;" />`
+              ? `<input id="lib-filter" type="text" value="${escapeHtml(state.libraryFilter)}" placeholder="ग्रन्थान्वेषणम्" class="deva" style="width:260px;padding:7px 12px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:12px;outline:none;" />`
               : ""
           }
         </div>
@@ -487,11 +491,11 @@ function renderLibraryView(): string {
                           <div class="deva" style="font-size:16px;font-weight:700;">${escapeHtml(b.titleSa)}</div>
                           ${
                             b.teekaOptions.length
-                              ? `<span class="deva" style="font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;background:var(--accent-soft);color:var(--accent);white-space:nowrap;">+${b.teekaOptions.length} व्याख्या</span>`
+                              ? `<span class="deva" style="font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;background:var(--accent-soft);color:var(--accent);white-space:nowrap;">+${toDevaNum(b.teekaOptions.length)} व्याख्या</span>`
                               : ""
                           }
                         </div>
-                        <div style="font-size:12px;color:var(--muted);margin-top:2px;">${escapeHtml(b.titleEn)} • ${b.chapterCount} ch</div>
+                        <div class="deva" style="font-size:12px;color:var(--muted);margin-top:3px;">${toDevaNum(b.chapterCount)} अध्यायाः</div>
                         <div class="deva" style="font-size:11px;color:var(--muted);margin-top:4px;">${escapeHtml(b.authorSa)}</div>
                       </div>
                       ${
@@ -525,7 +529,7 @@ function renderBookmarksGrid(): string {
         <button class="book-card" data-jump-bm="${bm.bookId}:${bm.chapterNumber}:${bm.entryIndex}">
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <span class="deva" style="font-weight:700;color:var(--accent);">${escapeHtml(bm.bookTitleSa)} • ${escapeHtml(bm.heading)}</span>
-            <span style="font-size:11px;color:var(--muted);">Ch. ${bm.chapterNumber}</span>
+            <span class="deva" style="font-size:11px;color:var(--muted);">अध्यायः ${toDevaNum(bm.chapterNumber)}</span>
           </div>
           <div class="deva" style="font-size:13px;color:var(--text);">${escapeHtml(bm.moolaPreview)}</div>
         </button>
@@ -543,8 +547,8 @@ function renderReaderView(): string {
   return `
     <div class="topbar">
       <div class="topbar-group">
-        <button class="btn" id="btn-back-lib">← Library</button>
-        <button class="btn btn-soft" id="btn-toggle-toc">☰ ${state.showTocPane ? "Hide TOC" : "Show TOC"}</button>
+        <button class="btn deva" id="btn-back-lib">← ग्रन्थालयः</button>
+        <button class="btn btn-soft deva" id="btn-toggle-toc">☰ ${state.showTocPane ? "सूचीं गोपयतु" : "सूचीं दर्शयतु"}</button>
         <div style="min-width:0;">
           <div class="deva" style="font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(book.titleSa)}</div>
           <div class="deva" style="font-size:11px;color:var(--accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(chap?.titleSa ?? "")}</div>
@@ -552,18 +556,18 @@ function renderReaderView(): string {
       </div>
 
       <div class="topbar-group">
-        <button class="btn ${state.showMoola ? "btn-soft" : ""}" id="btn-layer-moola">मूलम्</button>
-        <button class="btn ${state.showBhashya ? "btn-soft" : ""}" id="btn-layer-bhashya">भाष्यम्</button>
+        <button class="btn deva ${state.showMoola ? "btn-soft" : ""}" id="btn-layer-moola">मूलम्</button>
+        <button class="btn deva ${state.showBhashya ? "btn-soft" : ""}" id="btn-layer-bhashya">भाष्यम्</button>
         ${
           book.teekaOptions.length
-            ? `<button class="btn ${state.showTeeka ? "btn-soft" : ""}" id="btn-layer-teeka">टीका</button>
-               <button class="btn ${state.sideBySide ? "btn-accent" : ""}" id="btn-parshve">पार्श्वे (Side-by-Side)</button>`
+            ? `<button class="btn deva ${state.showTeeka ? "btn-soft" : ""}" id="btn-layer-teeka">टीका</button>
+               <button class="btn deva ${state.sideBySide ? "btn-accent" : ""}" id="btn-parshve">पार्श्वे</button>`
             : ""
         }
-        <button class="btn" id="btn-open-search">🔍 ⌘F</button>
-        <button class="btn" id="btn-new-win" title="Cross-Reference Window (⌘N)">⧉ ⌘N</button>
-        <button class="btn" id="btn-print-pdf" title="Print / Export PDF (⌘P)">⎙ PDF</button>
-        <button class="btn btn-soft" id="btn-aa">Aa</button>
+        <button class="btn deva" id="btn-open-search">🔍 अन्वेषणम्</button>
+        <button class="btn deva" id="btn-new-win" title="नूतनसन्दर्भगवाक्षः (⌘N)">⧉ सन्दर्भः</button>
+        <button class="btn deva" id="btn-print-pdf" title="मुद्रणम् (⌘P)">⎙ मुद्रणम्</button>
+        <button class="btn btn-soft deva" id="btn-aa">अआ</button>
       </div>
     </div>
 
@@ -573,14 +577,14 @@ function renderReaderView(): string {
           ? `
         <aside class="toc-pane">
           <div class="deva" style="font-size:12px;font-weight:700;color:var(--accent);padding-bottom:6px;border-bottom:1px solid var(--border);">
-            विषयसूची (Navigator)
+            विषयसूची
           </div>
           <div class="chapter-pills">
             ${state.chapters
               .map(
                 (c) => `
-              <button class="chap-pill ${c.number === state.activeChapterNum ? "active" : ""}" data-chap="${c.number}" title="${escapeHtml(c.titleEn)}">
-                ${c.number}
+              <button class="chap-pill deva ${c.number === state.activeChapterNum ? "active" : ""}" data-chap="${c.number}" title="${escapeHtml(c.titleSa)}">
+                ${toDevaNum(c.number)}
               </button>
             `
               )
@@ -613,7 +617,7 @@ function renderReaderView(): string {
           book.teekaOptions.length && state.showTeeka
             ? `
           <div class="teeka-bar">
-            <span style="font-size:11px;font-weight:600;color:var(--muted);">Commentary:</span>
+            <span class="deva" style="font-size:11px;font-weight:600;color:var(--muted);">व्याख्याः :</span>
             ${book.teekaOptions
               .map(
                 (t) => `
@@ -639,12 +643,12 @@ function renderReaderView(): string {
 function renderAaPopover(): string {
   if (!state.showAaPopover) return "";
   return `
-    <div class="popover-card no-print" id="aa-popover">
-      <div style="font-size:12px;font-weight:700;margin-bottom:8px;">Theme & Typography</div>
+    <div class="popover-card no-print deva" id="aa-popover">
+      <div style="font-size:13px;font-weight:700;margin-bottom:8px;">वर्णः अक्षरविन्यासश्च</div>
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:12px;">
-        <button class="btn ${state.theme === "sepia" ? "btn-accent" : ""}" data-set-theme="sepia">पत्रम् (Sepia)</button>
-        <button class="btn ${state.theme === "light" ? "btn-accent" : ""}" data-set-theme="light">शुक्लम्</button>
-        <button class="btn ${state.theme === "dark" ? "btn-accent" : ""}" data-set-theme="dark">रात्रिः</button>
+        <button class="btn deva ${state.theme === "sepia" ? "btn-accent" : ""}" data-set-theme="sepia">पत्रम्</button>
+        <button class="btn deva ${state.theme === "light" ? "btn-accent" : ""}" data-set-theme="light">शुक्लम्</button>
+        <button class="btn deva ${state.theme === "dark" ? "btn-accent" : ""}" data-set-theme="dark">रात्रिः</button>
       </div>
 
       ${
@@ -652,7 +656,7 @@ function renderAaPopover(): string {
           ? `
         <div style="margin-bottom:10px;">
           <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);">
-            <span>Sepia Warmth</span><span>${state.sepiaWarmth}%</span>
+            <span>पत्रोष्णता</span><span>${toDevaNum(state.sepiaWarmth)}%</span>
           </div>
           <input id="rng-warmth" type="range" min="0" max="100" value="${state.sepiaWarmth}" style="width:100%;" />
         </div>
@@ -662,14 +666,14 @@ function renderAaPopover(): string {
 
       <div style="margin-bottom:10px;">
         <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);">
-          <span>Font Size (⌘+/⌘-)</span><span>${state.fontSize}px</span>
+          <span>अक्षरप्रमाणम्</span><span>${toDevaNum(state.fontSize)}</span>
         </div>
         <input id="rng-fontsize" type="range" min="13" max="26" value="${state.fontSize}" style="width:100%;" />
       </div>
 
       <div>
         <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);">
-          <span>Line Spacing</span><span>${state.lineHeight.toFixed(2)}</span>
+          <span>पङ्क्त्यन्तरम्</span><span>${toDevaNum(state.lineHeight.toFixed(2))}</span>
         </div>
         <input id="rng-lineheight" type="range" min="1.4" max="2.2" step="0.05" value="${state.lineHeight}" style="width:100%;" />
       </div>
@@ -685,21 +689,21 @@ function renderSearchModal(): string {
       <div class="modal-card">
         <div style="padding:12px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;">
           <input id="search-modal-input" type="text" class="deva" value="${escapeHtml(state.searchQuery)}"
-            placeholder="अन्वेषणम् — Type Sanskrit or English (e.g. ब्रह्मजिज्ञासा)..."
+            placeholder="अन्वेषणम् — पदं वा वाक्यं लिखतु (उदा. ब्रह्मजिज्ञासा)..."
             style="flex:1;padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:14px;outline:none;" />
           ${
             state.activeBook
-              ? `<label style="font-size:11px;display:flex;align-items:center;gap:4px;white-space:nowrap;cursor:pointer;">
-                  <input id="chk-cur-book" type="checkbox" ${state.searchCurrentBookOnly ? "checked" : ""} /> This book
+              ? `<label class="deva" style="font-size:11px;display:flex;align-items:center;gap:4px;white-space:nowrap;cursor:pointer;">
+                  <input id="chk-cur-book" type="checkbox" ${state.searchCurrentBookOnly ? "checked" : ""} /> अस्मिन् ग्रन्थे
                  </label>`
               : ""
           }
-          <button class="btn" id="btn-close-search">Esc</button>
+          <button class="btn deva" id="btn-close-search">पिदधातु</button>
         </div>
 
-        <div style="padding:6px 14px;font-size:11px;color:var(--muted);border-bottom:1px solid var(--border);display:flex;justify-content:space-between;">
-          <span>${res ? `${res.hits.length} results (${res.elapsedMs.toFixed(2)} ms)` : "SQLite FTS5 instant search"}</span>
-          <span>Click any result to jump</span>
+        <div class="deva" style="padding:6px 14px;font-size:11px;color:var(--muted);border-bottom:1px solid var(--border);display:flex;justify-content:space-between;">
+          <span>${res ? `${toDevaNum(res.hits.length)} परिणामानि (${toDevaNum(res.elapsedMs.toFixed(2))} मिलिसेकण्ड्)` : "द्रुतान्वेषणम्"}</span>
+          <span>गन्तुं परिणामं स्पृशतु</span>
         </div>
 
         <div style="flex:1;overflow-y:auto;padding:10px 14px;display:flex;flex-direction:column;gap:8px;">
@@ -711,14 +715,14 @@ function renderSearchModal(): string {
               <button class="book-card" data-hit="${h.bookId}:${h.chapterNumber}:${h.entryIndex}" style="padding:10px 12px;">
                 <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--accent);font-weight:700;">
                   <span class="deva">${escapeHtml(h.bookTitleSa)} • ${escapeHtml(h.heading || h.entryId)}</span>
-                  <span>Ch. ${h.chapterNumber}</span>
+                  <span class="deva">अध्यायः ${toDevaNum(h.chapterNumber)}</span>
                 </div>
                 <div class="deva" style="font-size:13px;line-height:1.55;">${h.snippetHtml}</div>
               </button>
             `
                   )
                   .join("")
-              : `<div style="padding:28px;text-align:center;color:var(--muted);font-size:13px;">${state.searchQuery ? "No matching passages found." : "Type a Sanskrit word or phrase to search the entire corpus."}</div>`
+              : `<div class="deva" style="padding:28px;text-align:center;color:var(--muted);font-size:13px;">${state.searchQuery ? "न किमपि प्राप्तम् ।" : "समग्रग्रन्थेषु अन्वेष्टुं संस्कृतपदं लिखतु ।"}</div>`
           }
         </div>
       </div>
