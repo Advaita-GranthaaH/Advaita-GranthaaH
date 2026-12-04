@@ -342,9 +342,9 @@ fun ReaderScreen(
                             Text("पूर्वः")
                         }
                         val centerLabel = if (subSections.size > 1 && activeSubSection.isNotBlank()) {
-                            "Ch $currentChapterNum • $activeSubSection"
+                            "अध्यायः $currentChapterNum • $activeSubSection"
                         } else {
-                            "Chapter $currentChapterNum / ${book.chapters.size}"
+                            "अध्यायः $currentChapterNum / ${book.chapters.size}"
                         }
                         Text(
                             centerLabel,
@@ -383,7 +383,7 @@ fun ReaderScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 6.dp),
-                    placeholder = { Text("Search across all chapters...") },
+                    placeholder = { Text("ग्रन्थे अन्वेषणम्...") },
                     trailingIcon = {
                         if (searchQuery.isNotEmpty()) {
                             IconButton(onClick = { searchQuery = "" }) {
@@ -405,7 +405,7 @@ fun ReaderScreen(
                     InputChip(
                         selected = true,
                         onClick = { activeHighlightQuery = "" },
-                        label = { Text("Highlighting: $activeHighlightQuery", maxLines = 1) },
+                        label = { Text("दीपनम् : $activeHighlightQuery", maxLines = 1) },
                         trailingIcon = {
                             Icon(
                                 Icons.Default.Close,
@@ -453,7 +453,7 @@ fun ReaderScreen(
                     FilterChip(
                         selected = sideBySide,
                         onClick = { sideBySide = !sideBySide },
-                        label = { Text("पार्श्वे (Side-by-Side)") }
+                        label = { Text("पार्श्वे") }
                     )
                 }
             }
@@ -524,7 +524,7 @@ fun ReaderScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = if (book.id == "brahmasutra") "Next Pada" else "Next Section",
+                                        text = if (book.id == "brahmasutra") "अग्रिमः पादः" else "अग्रिमः विभागः",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = accentColor,
                                         fontWeight = FontWeight.Bold
@@ -545,7 +545,7 @@ fun ReaderScreen(
 
             if (searchQuery.isNotBlank()) {
                 Text(
-                    text = "${wholeBookHits.size} matches across ${book.titleSa}",
+                    text = "${wholeBookHits.size} फलानि • ${book.titleSa}",
                     style = MaterialTheme.typography.labelSmall,
                     color = accentColor,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
@@ -573,7 +573,7 @@ fun ReaderScreen(
                         ) {
                             Column(modifier = Modifier.padding(12.dp)) {
                                 Text(
-                                    text = "Ch ${hit.chapterNumber} (${hit.chapterTitleSa}) • ${hit.entry.heading}",
+                                    text = "अध्यायः ${hit.chapterNumber} (${hit.chapterTitleSa}) • ${hit.entry.heading}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = accentColor,
                                     fontWeight = FontWeight.Bold
@@ -678,7 +678,7 @@ fun ReaderScreen(
                                     }.trim()
                                     clipboard.setText(AnnotatedString(copied))
                                     scope.launch {
-                                        snackbarHostState.showSnackbar("Copied with citation")
+                                        snackbarHostState.showSnackbar("सन्दर्भसहितं प्रतिलिपितम्")
                                     }
                                 },
                                 onToggleBookmark = {
@@ -753,10 +753,10 @@ fun ReaderScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 12.dp)
             ) {
-                Text("पठन-विन्यासः (Reading Settings)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("पठन-विन्यासः", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(14.dp))
 
-                Text("Font Size: ${fontSize.toInt()} sp", style = MaterialTheme.typography.labelLarge)
+                Text("अक्षर-परिमाणम् : ${fontSize.toInt()}", style = MaterialTheme.typography.labelLarge)
                 Slider(
                     value = fontSize,
                     onValueChange = onFontSizeChanged,
@@ -764,7 +764,7 @@ fun ReaderScreen(
                 )
 
                 Spacer(Modifier.height(8.dp))
-                Text("Line Spacing: ${"%.2f".format(lineSpacing)}x", style = MaterialTheme.typography.labelLarge)
+                Text("पङ्क्ति-अन्तरालः : ${"%.2f".format(lineSpacing)}", style = MaterialTheme.typography.labelLarge)
                 Slider(
                     value = lineSpacing,
                     onValueChange = onLineSpacingChanged,
@@ -773,7 +773,7 @@ fun ReaderScreen(
 
                 if (readingTheme == ReadingTheme.SEPIA) {
                     Spacer(Modifier.height(8.dp))
-                    Text("Sepia Warmth / Dimming: ${(sepiaWarmth * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
+                    Text("पत्र-च्छाया : ${(sepiaWarmth * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
                     Slider(
                         value = sepiaWarmth,
                         onValueChange = onSepiaWarmthChanged,
@@ -782,7 +782,7 @@ fun ReaderScreen(
                 }
 
                 Spacer(Modifier.height(12.dp))
-                Text("Theme", style = MaterialTheme.typography.labelLarge)
+                Text("वर्ण-विन्यासः", style = MaterialTheme.typography.labelLarge)
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ReadingTheme.entries.forEach { theme ->
@@ -849,7 +849,7 @@ private fun NavigatorContent(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        "विषयसूची (Navigator)",
+                        "विषयसूची",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
