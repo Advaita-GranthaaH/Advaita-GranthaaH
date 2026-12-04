@@ -5,6 +5,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -61,6 +64,16 @@ jobs:
         run: |
           gradle assembleRelease --no-daemon
           cp app/build/outputs/apk/release/*-release.apk "app/build/outputs/apk/release/PrasthanaTrayi-Offline-v${APP_VERSION_NAME}.apk"
+
+      - name: Publish GitHub Release with Changelog
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: v1.0.${{ github.run_number }}
+          APK_PATH: app/build/outputs/apk/release/PrasthanaTrayi-Offline-v1.0.${{ github.run_number }}.apk
+        run: |
+          gh release create "$TAG_NAME" "$APK_PATH" \
+            --title "Prasthana Trayi Offline $TAG_NAME" \
+            --generate-notes
 
       - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v6

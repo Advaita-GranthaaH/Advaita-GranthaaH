@@ -14,7 +14,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
@@ -23,6 +22,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.*
@@ -92,7 +92,7 @@ fun ReaderScreen(
     }
 
     var showSettingsSheet by remember { mutableStateOf(false) }
-    var showNavigatorSheet by remember { mutableStateOf(false) }
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     var showSearch by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var activeHighlightQuery by remember(book.id, initialHighlightQuery) {
@@ -260,6 +260,22 @@ fun ReaderScreen(
         }
     }
 
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            NavigatorDrawerSheet(
+                book = book,
+                currentChapterNum = currentChapterNum,
+                cardColor = cardColor,
+                textColor = textColor,
+                accentColor = accentColor,
+                onSelectEntry = { chapNum, entryId ->
+                    scope.launch { drawerState.close() }
+                    jumpToEntryInChapter(chapNum, entryId)
+                }
+            )
+        }
+    ) {
     Scaffold(
         containerColor = bgColor,
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -275,7 +291,7 @@ fun ReaderScreen(
                     }
                 },
                 title = {
-                    Column(modifier = Modifier.clickable { showNavigatorSheet = true }) {
+                    Column(modifier = Modifier.clickable { scope.launch { drawerState.open() } }) {
                         Text(
                             book.titleSa,
                             style = MaterialTheme.typography.titleMedium,
@@ -293,8 +309,8 @@ fun ReaderScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { showNavigatorSheet = true }) {
-                        Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Section & Verse Navigator", tint = textColor)
+                    IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                        Icon(Icons.Default.Menu, contentDescription = "Section & Verse Navigator", tint = textColor)
                     }
                     IconButton(onClick = {
                         showSearch = !showSearch
@@ -338,7 +354,7 @@ fun ReaderScreen(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
                                 .weight(1f, fill = false)
-                                .clickable { showNavigatorSheet = true }
+                                .clickable { scope.launch { drawerState.open() } }
                         )
                         TextButton(
                             onClick = { navigateNext() },
@@ -462,7 +478,7 @@ fun ReaderScreen(
                         Row(
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable { showNavigatorSheet = true },
+                                .clickable { scope.launch { drawerState.open() } },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
@@ -658,18 +674,7 @@ fun ReaderScreen(
         }
     }
 
-    if (showNavigatorSheet) {
-        NavigatorBottomSheet(
-            book = book,
-            currentChapterNum = currentChapterNum,
-            accentColor = accentColor,
-            onDismiss = { showNavigatorSheet = false },
-            onSelectEntry = { chapNum, entryId ->
-                showNavigatorSheet = false
-                jumpToEntryInChapter(chapNum, entryId)
-            }
-        )
-    }
+    } // end ModalNavigationDrawer
 
     if (showSettingsSheet) {
         ModalBottomSheet(onDismissRequest = { showSettingsSheet = false }) {
@@ -724,13 +729,13 @@ fun ReaderScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NavigatorBottomSheet(
+private fun NavigatorDrawerSheet(
     book: ScriptureBook,
     currentChapterNum: Int,
+    cardColor: Color,
+    textColor: Color,
     accentColor: Color,
-    onDismiss: () -> Unit,
     onSelectEntry: (chapterNum: Int, entryId: String) -> Unit
 ) {
     var navChapterNum by remember(currentChapterNum) { mutableIntStateOf(currentChapterNum) }
@@ -741,11 +746,15 @@ private fun NavigatorBottomSheet(
         navChapter?.entries?.any { it.adhikarana.isNotBlank() } == true
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalDrawerSheet(
+        drawerContainerColor = cardColor,
+        drawerContentColor = textColor,
+        modifier = Modifier.widthIn(max = 320.dp)
+    ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -774,7 +783,7 @@ private fun NavigatorBottomSheet(
             }
 
             if (book.chapters.size > 1) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -791,7 +800,10 @@ private fun NavigatorBottomSheet(
                 }
             }
 
+            Spacer(Modifier.height(10.dp))
+            HorizontalDivider()
             Spacer(Modifier.height(8.dp))
+
             val entries = navChapter?.entries ?: emptyList()
             val displayEntries = if (filterAdhikaranaOnly) {
                 entries.filter { it.adhikarana.isNotBlank() }
@@ -802,7 +814,7 @@ private fun NavigatorBottomSheet(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 440.dp),
+                    .weight(1f),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 var lastSubSection = ""
@@ -849,7 +861,6 @@ private fun NavigatorBottomSheet(
                     }
                 }
             }
-            Spacer(Modifier.height(20.dp))
         }
     }
 }
