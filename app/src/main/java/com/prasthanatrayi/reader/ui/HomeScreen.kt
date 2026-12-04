@@ -111,7 +111,7 @@ fun HomeScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
-                placeholder = { Text("ग्रन्थान्वेषणम् / Search texts & verses...") },
+                placeholder = { Text("ग्रन्थान्वेषणम्") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
