@@ -1,5 +1,6 @@
 package com.prasthanatrayi.reader.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -11,10 +12,13 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkRemove
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -27,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.prasthanatrayi.reader.model.BookmarkItem
 import com.prasthanatrayi.reader.model.CatalogItem
 import com.prasthanatrayi.reader.model.GlobalSearchHit
+import com.prasthanatrayi.reader.model.ReadingTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -47,6 +52,11 @@ fun HomeScreen(
     catalog: List<CatalogItem>,
     bookmarks: List<BookmarkItem>,
     lastRead: Pair<String, Int>?,
+    readingTheme: ReadingTheme,
+    sepiaWarmth: Float,
+    onThemeChanged: (ReadingTheme) -> Unit,
+    onSepiaWarmthChanged: (Float) -> Unit,
+    onRemoveBookmark: (BookmarkItem) -> Unit,
     onSearchAll: suspend (String) -> List<GlobalSearchHit>,
     onOpenBook: (CatalogItem, Int, String?, String?) -> Unit
 ) {
@@ -78,9 +88,14 @@ fun HomeScreen(
     var selectedCollection by remember { mutableStateOf("prasthana") }
     var selectedSubFilter by remember { mutableStateOf("all") }
     var searchQuery by remember { mutableStateOf("") }
-    var showBookmarksSheet by remember { mutableStateOf(false) }
+    var showBookmarksView by remember { mutableStateOf(false) }
+    var showThemeDialog by remember { mutableStateOf(false) }
     var globalHits by remember { mutableStateOf<List<GlobalSearchHit>>(emptyList()) }
     var isSearching by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = showBookmarksView) {
+        showBookmarksView = false
+    }
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -145,8 +160,9 @@ fun HomeScreen(
             collections.forEach { col ->
                 val count = catalog.count { it.collection == col.id }
                 NavigationDrawerItem(
-                    selected = selectedCollection == col.id,
+                    selected = !showBookmarksView && selectedCollection == col.id,
                     onClick = {
+                        showBookmarksView = false
                         selectedCollection = col.id
                         selectedSubFilter = "all"
                         searchQuery = ""
@@ -172,10 +188,11 @@ fun HomeScreen(
             Spacer(Modifier.height(10.dp))
 
             NavigationDrawerItem(
-                selected = false,
+                selected = showBookmarksView,
                 onClick = {
+                    showBookmarksView = true
+                    searchQuery = ""
                     onItemSelected()
-                    showBookmarksSheet = true
                 },
                 icon = { Icon(Icons.Default.Bookmark, contentDescription = null) },
                 label = { Text("चिह्नितानि (Bookmarks)") },
@@ -201,18 +218,21 @@ fun HomeScreen(
                     title = {
                         Column {
                             Text(
-                                text = activeCollection.titleSa,
+                                text = if (showBookmarksView && searchQuery.isBlank()) "चिह्नितानि (Bookmarks)" else activeCollection.titleSa,
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "अद्वैतग्रन्थावलिः • Offline",
+                                text = if (showBookmarksView && searchQuery.isBlank()) "${bookmarks.size} Saved • अद्वैतग्रन्थावलिः" else "अद्वैतग्रन्थावलिः • Offline",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     },
                     actions = {
+                        IconButton(onClick = { showThemeDialog = true }) {
+                            Icon(Icons.Default.Palette, contentDescription = "Theme")
+                        }
                         BadgedBox(
                             badge = {
                                 if (bookmarks.isNotEmpty()) {
@@ -220,8 +240,15 @@ fun HomeScreen(
                                 }
                             }
                         ) {
-                            IconButton(onClick = { showBookmarksSheet = true }) {
-                                Icon(Icons.Default.Bookmark, contentDescription = "Bookmarks")
+                            IconButton(onClick = {
+                                showBookmarksView = !showBookmarksView
+                                if (showBookmarksView) searchQuery = ""
+                            }) {
+                                Icon(
+                                    Icons.Default.Bookmark,
+                                    contentDescription = "Bookmarks",
+                                    tint = if (showBookmarksView) MaterialTheme.colorScheme.primary else LocalContentColor.current
+                                )
                             }
                         }
                     }
@@ -251,181 +278,257 @@ fun HomeScreen(
                     singleLine = true
                 )
 
-                if (lastRead != null && searchQuery.isBlank()) {
-                    val lastItem = catalog.find { it.id == lastRead.first }
-                    if (lastItem != null) {
-                        ElevatedCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 4.dp)
-                                .clickable { onOpenBook(lastItem, lastRead.second, null, null) },
-                            colors = CardDefaults.elevatedCardColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer
-                            )
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    Icons.Default.MenuBook,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                                Spacer(Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        "Continue Reading",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
-                                    Text(
-                                        "${lastItem.titleSa} • Chapter ${lastRead.second}",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (searchQuery.isBlank() && activeSubFilters.isNotEmpty()) {
+                if (showBookmarksView && searchQuery.isBlank()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            .padding(horizontal = 12.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        activeSubFilters.forEach { sf ->
-                            FilterChip(
-                                selected = selectedSubFilter == sf.id,
-                                onClick = { selectedSubFilter = sf.id },
-                                label = { Text(sf.labelSa) }
+                        TextButton(onClick = { showBookmarksView = false }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                            Spacer(Modifier.width(4.dp))
+                            Text("ग्रन्थावलिः (Library)")
+                        }
+                        Text(
+                            text = "${bookmarks.size} Saved",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(end = 8.dp)
+                        )
+                    }
+                    if (bookmarks.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(24.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "No bookmarks saved yet. Tap the bookmark icon while reading any mantra or shloka.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                    }
-                } else if (isSearching) {
-                    LinearProgressIndicator(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp)
-                    )
-                }
-
-                if (isTablet) {
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 270.dp),
-                        contentPadding = PaddingValues(16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        if (filteredCatalog.isNotEmpty()) {
-                            if (searchQuery.isNotBlank()) {
-                                item(span = { GridItemSpan(maxLineSpan) }) {
-                                    Text(
-                                        "Texts (${filteredCatalog.size})",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                            items(filteredCatalog, key = { "book_${it.id}" }) { item ->
-                                HomeBookCard(
-                                    item = item,
-                                    searchQuery = searchQuery,
-                                    onClick = { onOpenBook(item, 1, null, null) }
+                    } else if (isTablet) {
+                        LazyVerticalGrid(
+                            columns = GridCells.Adaptive(minSize = 270.dp),
+                            contentPadding = PaddingValues(16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            items(bookmarks, key = { "bm_${it.bookId}_${it.chapterNumber}_${it.entryId}" }) { bm ->
+                                HomeBookmarkCard(
+                                    bm = bm,
+                                    onClick = {
+                                        val book = catalog.find { it.id == bm.bookId }
+                                        if (book != null) {
+                                            onOpenBook(book, bm.chapterNumber, bm.entryId, null)
+                                        }
+                                    },
+                                    onRemove = { onRemoveBookmark(bm) }
                                 )
                             }
                         }
-
-                        if (searchQuery.trim().length >= 2) {
-                            item(span = { GridItemSpan(maxLineSpan) }) {
-                                Text(
-                                    text = if (isSearching) "Searching all texts..."
-                                    else "Verse & Commentary Matches (${globalHits.size})",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(top = 4.dp)
-                                )
-                            }
-                            items(
-                                globalHits,
-                                key = { "hit_${it.catalogItem.id}_${it.chapterNumber}_${it.entry.id}" }
-                            ) { hit ->
-                                HomeSearchHitCard(
-                                    hit = hit,
-                                    searchQuery = searchQuery,
+                    } else {
+                        LazyColumn(
+                            contentPadding = PaddingValues(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            items(bookmarks, key = { "bm_${it.bookId}_${it.chapterNumber}_${it.entryId}" }) { bm ->
+                                HomeBookmarkCard(
+                                    bm = bm,
                                     onClick = {
-                                        onOpenBook(
-                                            hit.catalogItem,
-                                            hit.chapterNumber,
-                                            hit.entry.id,
-                                            searchQuery.trim()
-                                        )
-                                    }
+                                        val book = catalog.find { it.id == bm.bookId }
+                                        if (book != null) {
+                                            onOpenBook(book, bm.chapterNumber, bm.entryId, null)
+                                        }
+                                    },
+                                    onRemove = { onRemoveBookmark(bm) }
                                 )
                             }
                         }
                     }
                 } else {
-                    LazyColumn(
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        if (filteredCatalog.isNotEmpty()) {
-                            if (searchQuery.isNotBlank()) {
-                                item {
-                                    Text(
-                                        "Texts (${filteredCatalog.size})",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        fontWeight = FontWeight.Bold
+                    if (lastRead != null && searchQuery.isBlank()) {
+                        val lastItem = catalog.find { it.id == lastRead.first }
+                        if (lastItem != null) {
+                            ElevatedCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                                    .clickable { onOpenBook(lastItem, lastRead.second, null, null) },
+                                colors = CardDefaults.elevatedCardColors(
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        Icons.Default.MenuBook,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            "Continue Reading",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                        Text(
+                                            "${lastItem.titleSa} • Chapter ${lastRead.second}",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                    }
                                 }
                             }
-                            items(filteredCatalog, key = { "book_${it.id}" }) { item ->
-                                HomeBookCard(
-                                    item = item,
-                                    searchQuery = searchQuery,
-                                    onClick = { onOpenBook(item, 1, null, null) }
+                        }
+                    }
+
+                    if (searchQuery.isBlank() && activeSubFilters.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            activeSubFilters.forEach { sf ->
+                                FilterChip(
+                                    selected = selectedSubFilter == sf.id,
+                                    onClick = { selectedSubFilter = sf.id },
+                                    label = { Text(sf.labelSa) }
                                 )
                             }
                         }
+                    } else if (isSearching) {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp)
+                        )
+                    }
 
-                        if (searchQuery.trim().length >= 2) {
-                            item {
-                                Text(
-                                    text = if (isSearching) "Searching all texts..."
-                                    else "Verse & Commentary Matches (${globalHits.size})",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(top = 4.dp)
-                                )
-                            }
-                            items(
-                                globalHits,
-                                key = { "hit_${it.catalogItem.id}_${it.chapterNumber}_${it.entry.id}" }
-                            ) { hit ->
-                                HomeSearchHitCard(
-                                    hit = hit,
-                                    searchQuery = searchQuery,
-                                    onClick = {
-                                        onOpenBook(
-                                            hit.catalogItem,
-                                            hit.chapterNumber,
-                                            hit.entry.id,
-                                            searchQuery.trim()
+                    if (isTablet) {
+                        LazyVerticalGrid(
+                            columns = GridCells.Adaptive(minSize = 270.dp),
+                            contentPadding = PaddingValues(16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            if (filteredCatalog.isNotEmpty()) {
+                                if (searchQuery.isNotBlank()) {
+                                    item(span = { GridItemSpan(maxLineSpan) }) {
+                                        Text(
+                                            "Texts (${filteredCatalog.size})",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.Bold
                                         )
                                     }
-                                )
+                                }
+                                items(filteredCatalog, key = { "book_${it.id}" }) { item ->
+                                    HomeBookCard(
+                                        item = item,
+                                        searchQuery = searchQuery,
+                                        onClick = { onOpenBook(item, 1, null, null) }
+                                    )
+                                }
+                            }
+
+                            if (searchQuery.trim().length >= 2) {
+                                item(span = { GridItemSpan(maxLineSpan) }) {
+                                    Text(
+                                        text = if (isSearching) "Searching all texts..."
+                                        else "Verse & Commentary Matches (${globalHits.size})",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(top = 4.dp)
+                                    )
+                                }
+                                items(
+                                    globalHits,
+                                    key = { "hit_${it.catalogItem.id}_${it.chapterNumber}_${it.entry.id}" }
+                                ) { hit ->
+                                    HomeSearchHitCard(
+                                        hit = hit,
+                                        searchQuery = searchQuery,
+                                        onClick = {
+                                            onOpenBook(
+                                                hit.catalogItem,
+                                                hit.chapterNumber,
+                                                hit.entry.id,
+                                                searchQuery.trim()
+                                            )
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        LazyColumn(
+                            contentPadding = PaddingValues(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            if (filteredCatalog.isNotEmpty()) {
+                                if (searchQuery.isNotBlank()) {
+                                    item {
+                                        Text(
+                                            "Texts (${filteredCatalog.size})",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                                items(filteredCatalog, key = { "book_${it.id}" }) { item ->
+                                    HomeBookCard(
+                                        item = item,
+                                        searchQuery = searchQuery,
+                                        onClick = { onOpenBook(item, 1, null, null) }
+                                    )
+                                }
+                            }
+
+                            if (searchQuery.trim().length >= 2) {
+                                item {
+                                    Text(
+                                        text = if (isSearching) "Searching all texts..."
+                                        else "Verse & Commentary Matches (${globalHits.size})",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(top = 4.dp)
+                                    )
+                                }
+                                items(
+                                    globalHits,
+                                    key = { "hit_${it.catalogItem.id}_${it.chapterNumber}_${it.entry.id}" }
+                                ) { hit ->
+                                    HomeSearchHitCard(
+                                        hit = hit,
+                                        searchQuery = searchQuery,
+                                        onClick = {
+                                            onOpenBook(
+                                                hit.catalogItem,
+                                                hit.chapterNumber,
+                                                hit.entry.id,
+                                                searchQuery.trim()
+                                            )
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -463,60 +566,85 @@ fun HomeScreen(
         }
     }
 
-    if (showBookmarksSheet) {
-        ModalBottomSheet(onDismissRequest = { showBookmarksSheet = false }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-            ) {
+    if (showThemeDialog) {
+        AlertDialog(
+            onDismissRequest = { showThemeDialog = false },
+            title = {
                 Text(
-                    "चिह्नितानि (Bookmarks)",
+                    "वर्ण-विन्यासः (Theme)",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
-                Spacer(Modifier.height(12.dp))
-                if (bookmarks.isEmpty()) {
-                    Text(
-                        "No bookmarks saved yet. Tap the bookmark icon while reading any mantra or shloka.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(bottom = 24.dp)
-                    )
-                } else {
-                    LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.heightIn(max = 400.dp)
-                    ) {
-                        items(bookmarks) { bm ->
-                            OutlinedCard(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        val book = catalog.find { it.id == bm.bookId }
-                                        if (book != null) {
-                                            showBookmarksSheet = false
-                                            onOpenBook(book, bm.chapterNumber, bm.entryId, null)
-                                        }
-                                    }
-                            ) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Text(
-                                        "${bm.bookTitleSa} • ${bm.heading}",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        bm.preview,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
-                                }
-                            }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ReadingTheme.entries.forEach { theme ->
+                            FilterChip(
+                                selected = readingTheme == theme,
+                                onClick = { onThemeChanged(theme) },
+                                label = { Text(theme.label) }
+                            )
                         }
                     }
-                    Spacer(Modifier.height(24.dp))
+                    if (readingTheme == ReadingTheme.SEPIA) {
+                        Text(
+                            "Sepia Warmth / Dimming: ${(sepiaWarmth * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                        Slider(
+                            value = sepiaWarmth,
+                            onValueChange = onSepiaWarmthChanged,
+                            valueRange = 0f..1f
+                        )
+                    }
                 }
+            },
+            confirmButton = {
+                TextButton(onClick = { showThemeDialog = false }) {
+                    Text("OK")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun HomeBookmarkCard(
+    bm: BookmarkItem,
+    onClick: () -> Unit,
+    onRemove: () -> Unit
+) {
+    ElevatedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "${bm.bookTitleSa} • ${bm.heading}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = bm.preview,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            IconButton(onClick = onRemove) {
+                Icon(
+                    Icons.Default.BookmarkRemove,
+                    contentDescription = "Remove bookmark",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
