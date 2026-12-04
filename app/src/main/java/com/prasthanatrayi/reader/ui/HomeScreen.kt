@@ -1,4 +1,4 @@
-package net.advaitasharada.prasthanatrayi.ui
+package com.prasthanatrayi.reader.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -15,8 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import net.advaitasharada.prasthanatrayi.model.BookmarkItem
-import net.advaitasharada.prasthanatrayi.model.CatalogItem
+import com.prasthanatrayi.reader.model.BookmarkItem
+import com.prasthanatrayi.reader.model.CatalogItem
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -174,7 +174,7 @@ fun HomeScreen(
                             )
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                text = "शाङ्करभाष्यम् + ${item.teekaNameSa} • ${item.chapterCount} Sections",
+                                text = "शाङ्करभाष्यम् + ${item.teekaNameSa} • ${item.chapterCount} ${if (item.chapterCount == 1) "Chapter" else "Chapters"}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary
                             )

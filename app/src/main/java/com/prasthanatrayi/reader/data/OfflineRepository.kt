@@ -1,12 +1,13 @@
-package net.advaitasharada.prasthanatrayi.data
+package com.prasthanatrayi.reader.data
 
 import android.content.Context
-import net.advaitasharada.prasthanatrayi.model.BookmarkItem
-import net.advaitasharada.prasthanatrayi.model.CatalogItem
-import net.advaitasharada.prasthanatrayi.model.Chapter
-import net.advaitasharada.prasthanatrayi.model.ReadingTheme
-import net.advaitasharada.prasthanatrayi.model.ScriptureBook
-import net.advaitasharada.prasthanatrayi.model.VerseEntry
+import com.prasthanatrayi.reader.model.BookmarkItem
+import com.prasthanatrayi.reader.model.CatalogItem
+import com.prasthanatrayi.reader.model.Chapter
+import com.prasthanatrayi.reader.model.ReadingTheme
+import com.prasthanatrayi.reader.model.ScriptureBook
+import com.prasthanatrayi.reader.model.TeekaOption
+import com.prasthanatrayi.reader.model.VerseEntry
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -42,18 +43,50 @@ class OfflineRepository(private val context: Context) {
             val jsonStr = context.assets.open("$assetDir/$fileName")
                 .bufferedReader().use { it.readText() }
             val obj = JSONObject(jsonStr)
+
+            val teekaOptionsArr = obj.optJSONArray("teekaOptions")
+            val teekaOptions = if (teekaOptionsArr != null && teekaOptionsArr.length() > 0) {
+                List(teekaOptionsArr.length()) { idx ->
+                    val tObj = teekaOptionsArr.getJSONObject(idx)
+                    TeekaOption(
+                        id = tObj.optString("id"),
+                        nameSa = tObj.optString("nameSa")
+                    )
+                }
+            } else {
+                val fallbackName = obj.optString("teekaNameSa").ifBlank { "आनन्दगिरिटीका" }
+                listOf(TeekaOption(id = "default", nameSa = fallbackName))
+            }
+
             val chaptersArr = obj.optJSONArray("chapters") ?: JSONArray()
             val chapters = List(chaptersArr.length()) { cIdx ->
                 val cObj = chaptersArr.getJSONObject(cIdx)
                 val entriesArr = cObj.optJSONArray("entries") ?: JSONArray()
                 val entries = List(entriesArr.length()) { eIdx ->
                     val eObj = entriesArr.getJSONObject(eIdx)
+                    val teekaFallback = eObj.optString("teeka")
+                    val teekasObj = eObj.optJSONObject("teekas")
+                    val teekasMap = buildMap {
+                        if (teekasObj != null) {
+                            val keys = teekasObj.keys()
+                            while (keys.hasNext()) {
+                                val k = keys.next()
+                                val v = teekasObj.optString(k)
+                                if (v.isNotBlank()) put(k, v)
+                            }
+                        } else if (teekaFallback.isNotBlank()) {
+                            put(teekaOptions.first().id, teekaFallback)
+                        }
+                    }
                     VerseEntry(
                         id = eObj.optString("id"),
                         heading = eObj.optString("heading"),
+                        subSection = eObj.optString("subSection"),
+                        adhikarana = eObj.optString("adhikarana"),
                         moola = eObj.optString("moola"),
                         bhashya = eObj.optString("bhashya"),
-                        teeka = eObj.optString("teeka")
+                        teeka = teekaFallback,
+                        teekas = teekasMap
                     )
                 }
                 Chapter(
@@ -69,6 +102,7 @@ class OfflineRepository(private val context: Context) {
                 titleSa = obj.optString("titleSa"),
                 titleEn = obj.optString("titleEn"),
                 teekaNameSa = obj.optString("teekaNameSa"),
+                teekaOptions = teekaOptions,
                 chapters = chapters
             )
         } catch (e: Exception) {

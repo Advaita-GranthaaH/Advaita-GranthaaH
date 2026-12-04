@@ -26,7 +26,7 @@ jobs:
       - name: Fetch Prasthana Trayi corpus from advaitasharada.sringeri.net
         run: |
           python scripts/fetch_advaita_sharada.py
-          python -c "import json, os; d='app/src/main/assets/prasthana_trayi'; c=json.load(open(os.path.join(d,'catalog.json'))); assert len(c)==13, f'Expected 13 texts, got {len(c)}'; counts=[sum(len(ch['entries']) for ch in json.load(open(os.path.join(d,x['file'])))['chapters']) for x in c]; assert all(n>0 for n in counts), f'Empty text found: {counts}'; print('Verified corpus:', len(c), 'texts,', sum(counts), 'total entries')"
+          python -c "import json, os; d='app/src/main/assets/prasthana_trayi'; c=json.load(open(os.path.join(d,'catalog.json'))); assert len(c)==13, f'Expected 13 texts, got {len(c)}'; counts=[sum(len(ch['entries']) for ch in json.load(open(os.path.join(d,x['file'])))['chapters']) for x in c]; assert all(n>0 for n in counts), f'Empty text found: {counts}'; bs=json.load(open(os.path.join(d,'brahmasutra.json'))); assert len(bs['chapters'])==4, f'Expected 4 BS chapters, got {len(bs[\"chapters\"])}'; print('Verified corpus:', len(c), 'texts,', sum(counts), 'total entries, BS chapters:', len(bs['chapters']))"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
@@ -55,11 +55,13 @@ jobs:
           RELEASE_STORE_PASSWORD: prasthana123
           RELEASE_KEY_ALIAS: prasthana
           RELEASE_KEY_PASSWORD: prasthana123
-        run: gradle assembleRelease --no-daemon
+        run: |
+          gradle assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/*-release.apk app/build/outputs/apk/release/PrasthanaTrayi-Offline-v1.0.0.apk
 
       - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v6
         with:
-          name: PrasthanaTrayi-Offline-Release-APK
-          path: app/build/outputs/apk/release/app-release.apk
+          name: PrasthanaTrayi-Offline-v1.0.0
+          path: app/build/outputs/apk/release/PrasthanaTrayi-Offline-v1.0.0.apk
           retention-days: 30
