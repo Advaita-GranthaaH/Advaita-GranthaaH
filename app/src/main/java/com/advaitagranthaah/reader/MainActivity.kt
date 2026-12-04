@@ -1,4 +1,4 @@
-package com.prasthanatrayi.reader
+package com.advaitagranthaah.reader
 
 import android.app.Activity
 import android.os.Bundle
@@ -21,11 +21,11 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
-import com.prasthanatrayi.reader.data.OfflineRepository
-import com.prasthanatrayi.reader.model.ReadingTheme
-import com.prasthanatrayi.reader.model.ScriptureBook
-import com.prasthanatrayi.reader.ui.HomeScreen
-import com.prasthanatrayi.reader.ui.ReaderScreen
+import com.advaitagranthaah.reader.data.OfflineRepository
+import com.advaitagranthaah.reader.model.ReadingTheme
+import com.advaitagranthaah.reader.model.ScriptureBook
+import com.advaitagranthaah.reader.ui.HomeScreen
+import com.advaitagranthaah.reader.ui.ReaderScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext

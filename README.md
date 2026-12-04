@@ -1,6 +1,6 @@
-# Advaita Granthavali Android (अद्वैतग्रन्थावलिः)
+# Advaita GranthaaH Android (अद्वैतग्रन्थावलिः)
 
-Offline Sanskrit Android reader (`com.prasthanatrayi.reader`) for the **Advaita Granthavali** (Prasthana Trayi, Prakarana Granthas, Stotras, Disciple Works, and Commentaries), sourced at build time from [Advaita Sharada (Sringeri)](https://advaitasharada.sringeri.net/).
+Offline Sanskrit Android reader (`com.advaitagranthaah.reader`) for the **Advaita Granthavali** (Prasthana Trayi, Prakarana Granthas, Stotras, Disciple Works, and Commentaries), sourced at build time from [Advaita Sharada (Sringeri)](https://advaitasharada.sringeri.net/).
 
 ## UI Preview
 
@@ -29,10 +29,10 @@ Offline Sanskrit Android reader (`com.prasthanatrayi.reader`) for the **Advaita 
 
 ## How to Get the APK (GitHub Releases — Recommended)
 
-Every push to `main` automatically builds a signed release APK (`AdvaitaGranthavali-Offline-v1.0.<build>.apk`) via GitHub Actions and publishes it to **Releases**:
+Every push to `main` automatically builds a signed release APK (`AdvaitaGranthaaH-Offline-v1.0.<build>.apk`) via GitHub Actions and publishes it to **Releases**:
 
 1. Open the **Releases** tab on the right side of this GitHub repository (or `/releases`).
 2. Pick the latest release to view the auto-generated **Changelog**.
-3. Download **`AdvaitaGranthavali-Offline-v1.0.<build>.apk`** directly onto your Android phone and install it.
+3. Download **`AdvaitaGranthaaH-Offline-v1.0.<build>.apk`** directly onto your Android phone and install it.
 
 *(Alternatively, the APK is also uploaded under **Actions → latest run → Artifacts** with 7-day retention.)*
