@@ -1,0 +1,32 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Open Grantha / Manuscript -->
+    <path
+        android:fillColor="#FCF8F0"
+        android:pathData="M52,36 C44,33 34,33 27,36 L27,70 C34,67 44,67 52,70 Z" />
+    <path
+        android:fillColor="#F3E2C7"
+        android:pathData="M56,36 C64,33 74,33 81,36 L81,70 C74,67 64,67 56,70 Z" />
+    <!-- Spine / Binding -->
+    <path
+        android:fillColor="#D4A373"
+        android:pathData="M52,36 L56,36 L56,72 L52,72 Z" />
+    <!-- Manuscript lines -->
+    <path
+        android:strokeColor="#8B4513"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:pathData="M33,44 L47,44 M33,51 L47,51 M33,58 L45,58" />
+    <path
+        android:strokeColor="#8B4513"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:pathData="M61,44 L75,44 M61,51 L75,51 M61,58 L73,58" />
+    <!-- Sacred Tilak / Flame accent at top -->
+    <path
+        android:fillColor="#F6EFE2"
+        android:pathData="M54,20 C57,25 57,29 54,32 C51,29 51,25 54,20 Z" />
+</vector>
