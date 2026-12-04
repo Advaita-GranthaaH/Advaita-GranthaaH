@@ -1,0 +1,55 @@
+name: Release Desktop App
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-tauri:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            args: --target universal-apple-darwin
+          - platform: windows-latest
+            args: ""
+
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Verify SQLite FTS5 corpus database
+        run: |
+          if [ ! -f src-tauri/resources/corpus.sqlite ]; then
+            python3 scripts/build_corpus_db.py --seed-demo
+          fi
+
+      - name: Build Tauri app
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: v1.0.${{ github.run_number }}
+          releaseName: "Advaita Granthavali Desktop v1.0.${{ github.run_number }}"
+          releaseBody: "100% offline cross-platform desktop release built with Rust + Tauri v2 + SQLite FTS5."
+          releaseDraft: false
+          prerelease: false
+          args: ${{ matrix.args }}
