@@ -24,7 +24,7 @@ fun HomeScreen(
     catalog: List<CatalogItem>,
     bookmarks: List<BookmarkItem>,
     lastRead: Pair<String, Int>?,
-    onOpenBook: (CatalogItem, Int) -> Unit
+    onOpenBook: (CatalogItem, Int, String?) -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
@@ -104,7 +104,7 @@ fun HomeScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 6.dp)
-                            .clickable { onOpenBook(lastItem, lastRead.second) },
+                            .clickable { onOpenBook(lastItem, lastRead.second, null) },
                         colors = CardDefaults.elevatedCardColors(
                             containerColor = MaterialTheme.colorScheme.primaryContainer
                         )
@@ -126,7 +126,7 @@ fun HomeScreen(
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                                 Text(
-                                    "${lastItem.titleSa} • Section ${lastRead.second}",
+                                    "${lastItem.titleSa} • Chapter ${lastRead.second}",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -158,7 +158,7 @@ fun HomeScreen(
                     ElevatedCard(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onOpenBook(item, 1) }
+                            .clickable { onOpenBook(item, 1, null) }
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text(
@@ -217,7 +217,7 @@ fun HomeScreen(
                                         val book = catalog.find { it.id == bm.bookId }
                                         if (book != null) {
                                             showBookmarksSheet = false
-                                            onOpenBook(book, bm.chapterNumber)
+                                            onOpenBook(book, bm.chapterNumber, bm.entryId)
                                         }
                                     }
                             ) {
