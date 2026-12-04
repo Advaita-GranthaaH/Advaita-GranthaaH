@@ -141,7 +141,7 @@ fun HomeScreen(
                 .padding(horizontal = 14.dp, vertical = 18.dp)
         ) {
             Text(
-                text = "अद्वैतग्रन्थावलिः",
+                text = "अद्वैतग्रन्थाः",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
@@ -216,7 +216,7 @@ fun HomeScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = if (showBookmarksView && searchQuery.isBlank()) "${bookmarks.size} चिह्नितानि • अद्वैतग्रन्थावलिः" else "अद्वैतग्रन्थावलिः",
+                                text = if (showBookmarksView && searchQuery.isBlank()) "${bookmarks.size} चिह्नितानि • अद्वैतग्रन्थाः" else "अद्वैतग्रन्थाः",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
