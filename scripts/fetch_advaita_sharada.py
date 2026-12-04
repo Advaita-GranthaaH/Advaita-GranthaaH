@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """
-Fetches the Prasthana Trayi corpus (10 Upanishads, Brahma Sutras, Bhagavad Gita)
-with Moola Mantra/Shloka/Sutra, Sri Shankara Bhashya, and Anandagiri Teeka
-(plus Ratnaprabha for Brahma Sutras) from https://advaitasharada.sringeri.net/
-and writes structured JSON files into app/src/main/assets/prasthana_trayi/
-for 100% offline reading in the Android APK.
+Fetches the complete Advaita Granthavali corpus from https://advaitasharada.sringeri.net/
+(Prasthana Trayi + Commentaries, Shankara & Post-Shankara Prakarana Granthas,
+Stotras, and Disciple Works) and writes structured JSON files into
+app/src/main/assets/prasthana_trayi/ for 100% offline reading in the Android APK.
 """
 
 import json
@@ -26,144 +25,434 @@ HEADERS = {
     "Accept-Language": "sa,en-US;q=0.9,en;q=0.8",
 }
 
+SHANKARA = "श्रीशङ्करभगवत्पूज्यपादाः"
+
 TEXTS = [
-    # --- Shruti Prasthanam (10 Principal Upanishads) ---
+    # =========================================================================
+    # 1. PRASTHANA TRAYI (13 Texts)
+    # =========================================================================
     {
         "id": "isha",
-        "category": "upanishad",
+        "collection": "prasthana",
+        "subCategory": "upanishad",
         "titleSa": "ईशावास्योपनिषत्",
         "titleEn": "Isha Upanishad",
+        "authorSa": SHANKARA,
+        "proseLabelSa": "श्रीशाङ्करभाष्यम्",
         "teekaNameSa": "आनन्दगिरिटीका",
         "work": "isha-bhashya",
+        "startChunk": "1",
         "teekaOptions": [{"id": "AIS", "nameSa": "आनन्दगिरिटीका"}],
         "entryLabel": "मन्त्रः",
     },
     {
         "id": "kena_pada",
-        "category": "upanishad",
+        "collection": "prasthana",
+        "subCategory": "upanishad",
         "titleSa": "केनोपनिषत् (पदभाष्यम्)",
         "titleEn": "Kena Upanishad (Pada Bhashya)",
+        "authorSa": SHANKARA,
+        "proseLabelSa": "श्रीशाङ्करभाष्यम्",
         "teekaNameSa": "आनन्दगिरिटीका",
         "work": "kena-pada-bhashya",
+        "startChunk": "1",
         "teekaOptions": [{"id": "AKP", "nameSa": "आनन्दगिरिटीका"}],
         "entryLabel": "मन्त्रः",
     },
     {
         "id": "kena_vakya",
-        "category": "upanishad",
+        "collection": "prasthana",
+        "subCategory": "upanishad",
         "titleSa": "केनोपनिषत् (वाक्यभाष्यम्)",
         "titleEn": "Kena Upanishad (Vakya Bhashya)",
+        "authorSa": SHANKARA,
+        "proseLabelSa": "श्रीशाङ्करभाष्यम्",
         "teekaNameSa": "आनन्दगिरिटीका",
         "work": "kena-vakya-bhashya",
+        "startChunk": "1",
         "teekaOptions": [{"id": "AKV", "nameSa": "आनन्दगिरिटीका"}],
         "entryLabel": "मन्त्रः",
     },
     {
         "id": "katha",
-        "category": "upanishad",
+        "collection": "prasthana",
+        "subCategory": "upanishad",
         "titleSa": "कठोपनिषत्",
         "titleEn": "Katha Upanishad",
+        "authorSa": SHANKARA,
+        "proseLabelSa": "श्रीशाङ्करभाष्यम्",
         "teekaNameSa": "आनन्दगिरिटीका",
         "work": "kathaka-bhashya",
+        "startChunk": "1",
         "teekaOptions": [{"id": "AK", "nameSa": "आनन्दगिरिटीका"}],
         "entryLabel": "मन्त्रः",
     },
     {
         "id": "prashna",
-        "category": "upanishad",
+        "collection": "prasthana",
+        "subCategory": "upanishad",
         "titleSa": "प्रश्नोपनिषत्",
         "titleEn": "Prashna Upanishad",
+        "authorSa": SHANKARA,
+        "proseLabelSa": "श्रीशाङ्करभाष्यम्",
         "teekaNameSa": "आनन्दगिरिटीका",
         "work": "prashna-bhashya",
+        "startChunk": "1",
         "teekaOptions": [{"id": "AP", "nameSa": "आनन्दगिरिटीका"}],
         "entryLabel": "मन्त्रः",
     },
     {
         "id": "mundaka",
-        "category": "upanishad",
+        "collection": "prasthana",
+        "subCategory": "upanishad",
         "titleSa": "मुण्डकोपनिषत्",
         "titleEn": "Mundaka Upanishad",
+        "authorSa": SHANKARA,
+        "proseLabelSa": "श्रीशाङ्करभाष्यम्",
         "teekaNameSa": "आनन्दगिरिटीका",
         "work": "mundaka-bhashya",
+        "startChunk": "1",
         "teekaOptions": [{"id": "AM", "nameSa": "आनन्दगिरिटीका"}],
         "entryLabel": "मन्त्रः",
     },
     {
         "id": "mandukya",
-        "category": "upanishad",
+        "collection": "prasthana",
+        "subCategory": "upanishad",
         "titleSa": "माण्डूक्योपनिषत्",
         "titleEn": "Mandukya Upanishad & Karika",
+        "authorSa": SHANKARA,
+        "proseLabelSa": "श्रीशाङ्करभाष्यम्",
         "teekaNameSa": "आनन्दगिरिटीका",
         "work": "mandukya-karika-bhashya",
+        "startChunk": "1",
         "teekaOptions": [{"id": "AY", "nameSa": "आनन्दगिरिटीका"}],
         "entryLabel": "मन्त्रः / कारिका",
     },
     {
         "id": "taittiriya",
-        "category": "upanishad",
+        "collection": "prasthana",
+        "subCategory": "upanishad",
         "titleSa": "तैत्तिरीयोपनिषत्",
         "titleEn": "Taittiriya Upanishad",
-        "teekaNameSa": "आनन्दगिरिटीका",
+        "authorSa": SHANKARA,
+        "proseLabelSa": "श्रीशाङ्करभाष्यम्",
+        "teekaNameSa": "आनन्दगिरिः • वनमाला • वार्तिकम्",
         "work": "taittiriya-bhashya",
-        "teekaOptions": [{"id": "AT", "nameSa": "आनन्दगिरिटीका"}],
+        "startChunk": "1",
+        "teekaOptions": [
+            {"id": "AT", "nameSa": "आनन्दगिरिटीका"},
+            {"id": "TVN", "nameSa": "वनमालाव्याख्या"},
+            {"id": "TV", "nameSa": "तैत्तिरीयवार्तिकम्"},
+        ],
         "entryLabel": "अनुवाकः",
     },
     {
         "id": "aitareya",
-        "category": "upanishad",
+        "collection": "prasthana",
+        "subCategory": "upanishad",
         "titleSa": "ऐतरेयोपनिषत्",
         "titleEn": "Aitareya Upanishad",
+        "authorSa": SHANKARA,
+        "proseLabelSa": "श्रीशाङ्करभाष्यम्",
         "teekaNameSa": "आनन्दगिरिटीका",
         "work": "aitareya-bhashya",
+        "startChunk": "1",
         "teekaOptions": [{"id": "AA", "nameSa": "आनन्दगिरिटीका"}],
         "entryLabel": "मन्त्रः",
     },
     {
         "id": "chandogya",
-        "category": "upanishad",
+        "collection": "prasthana",
+        "subCategory": "upanishad",
         "titleSa": "छान्दोग्योपनिषत्",
         "titleEn": "Chandogya Upanishad",
+        "authorSa": SHANKARA,
+        "proseLabelSa": "श्रीशाङ्करभाष्यम्",
         "teekaNameSa": "आनन्दगिरिटीका",
         "work": "chandogya-bhashya",
+        "startChunk": "1",
         "teekaOptions": [{"id": "AC", "nameSa": "आनन्दगिरिटीका"}],
         "entryLabel": "मन्त्रः",
     },
     {
         "id": "brihadaranyaka",
-        "category": "upanishad",
+        "collection": "prasthana",
+        "subCategory": "upanishad",
         "titleSa": "बृहदारण्यकोपनिषत्",
         "titleEn": "Brihadaranyaka Upanishad",
-        "teekaNameSa": "आनन्दगिरिटीका",
+        "authorSa": SHANKARA,
+        "proseLabelSa": "श्रीशाङ्करभाष्यम्",
+        "teekaNameSa": "आनन्दगिरिः • वार्तिकम्",
         "work": "brihadaranyaka-bhashya",
-        "teekaOptions": [{"id": "AB", "nameSa": "आनन्दगिरिटीका"}],
+        "startChunk": "1",
+        "teekaOptions": [
+            {"id": "AB", "nameSa": "आनन्दगिरिटीका"},
+            {"id": "BRV", "nameSa": "बृहदारण्यकवार्तिकम्"},
+        ],
         "entryLabel": "मन्त्रः",
     },
-    # --- Nyaya Prasthanam (Brahma Sutras) ---
     {
         "id": "brahmasutra",
-        "category": "brahmasutra",
+        "collection": "prasthana",
+        "subCategory": "brahmasutra",
         "titleSa": "ब्रह्मसूत्राणि",
         "titleEn": "Brahma Sutras",
-        "teekaNameSa": "न्यायनिर्णयः / रत्नप्रभा",
+        "authorSa": SHANKARA,
+        "proseLabelSa": "श्रीशाङ्करभाष्यम्",
+        "teekaNameSa": "रत्नप्रभा • न्यायनिर्णयः • भामती • पञ्चपादिका",
         "work": "brahmasutra-bhashya",
+        "startChunk": "1",
         "teekaOptions": [
-            {"id": "NY", "nameSa": "न्यायनिर्णयः (आनन्दगिरिः)"},
             {"id": "RP", "nameSa": "रत्नप्रभा"},
+            {"id": "NY", "nameSa": "न्यायनिर्णयः (आनन्दगिरिः)"},
+            {"id": "BM", "nameSa": "भामतीव्याख्या"},
+            {"id": "PP", "nameSa": "पञ्चपादिका"},
         ],
         "entryLabel": "सूत्रम्",
         "mergeSplitChapters": True,
     },
-    # --- Smriti Prasthanam (Bhagavad Gita) ---
     {
         "id": "gita",
-        "category": "gita",
+        "collection": "prasthana",
+        "subCategory": "gita",
         "titleSa": "श्रीमद्भगवद्गीता",
         "titleEn": "Srimad Bhagavad Gita",
+        "authorSa": SHANKARA,
+        "proseLabelSa": "श्रीशाङ्करभाष्यम्",
         "teekaNameSa": "आनन्दगिरिटीका",
         "work": "bhagavadgita-bhashya",
+        "startChunk": "1",
         "teekaOptions": [{"id": "AG", "nameSa": "आनन्दगिरिटीका"}],
         "entryLabel": "श्लोकः",
     },
+
+    # =========================================================================
+    # 2. PRAKARANA GRANTHAS — SHANKARA (5 Texts)
+    # =========================================================================
+    {
+        "id": "vivekachudamani",
+        "collection": "prakarana",
+        "subCategory": "shankara",
+        "titleSa": "विवेकचूडामणिः",
+        "titleEn": "Vivekachudamani",
+        "authorSa": f"{SHANKARA} (श्रीचन्द्रशेखरभारतीव्याख्या)",
+        "proseLabelSa": "श्रीचन्द्रशेखरभारतीव्याख्या",
+        "teekaNameSa": "",
+        "work": "vivekachudamani",
+        "startChunk": "1-1",
+        "teekaOptions": [],
+        "entryLabel": "श्लोकः",
+    },
+    {
+        "id": "aparokshanubhuti",
+        "collection": "prakarana",
+        "subCategory": "shankara",
+        "titleSa": "अपरोक्षानुभूतिः",
+        "titleEn": "Aparokshanubhuti",
+        "authorSa": SHANKARA,
+        "proseLabelSa": "मूलपाठः",
+        "teekaNameSa": "",
+        "work": "aparoksanubhutih",
+        "startChunk": "1",
+        "teekaOptions": [],
+        "entryLabel": "श्लोकः",
+    },
+    {
+        "id": "shatashloki",
+        "collection": "prakarana",
+        "subCategory": "shankara",
+        "titleSa": "शतश्लोकी",
+        "titleEn": "Shatashloki",
+        "authorSa": SHANKARA,
+        "proseLabelSa": "मूलपाठः",
+        "teekaNameSa": "",
+        "work": "shatashloki",
+        "startChunk": "0",
+        "teekaOptions": [],
+        "entryLabel": "श्लोकः",
+    },
+    {
+        "id": "sarvavedanta_siddhanta",
+        "collection": "prakarana",
+        "subCategory": "shankara",
+        "titleSa": "सर्ववेदान्तसिद्धान्तसारसङ्ग्रहः",
+        "titleEn": "Sarva Vedanta Siddhanta Sara Sangraha",
+        "authorSa": SHANKARA,
+        "proseLabelSa": "मूलपाठः",
+        "teekaNameSa": "",
+        "work": "sarvavedantasiddhantasarasangraha",
+        "startChunk": "0-1",
+        "teekaOptions": [],
+        "entryLabel": "श्लोकः",
+    },
+    {
+        "id": "hastamalakiya_bhashya",
+        "collection": "prakarana",
+        "subCategory": "shankara",
+        "titleSa": "हस्तामलकीयभाष्यम्",
+        "titleEn": "Hastamalakiya Bhashya",
+        "authorSa": SHANKARA,
+        "proseLabelSa": "श्रीशाङ्करभाष्यम्",
+        "teekaNameSa": "",
+        "work": "hastamalakiya-bhashya",
+        "startChunk": "0",
+        "teekaOptions": [],
+        "entryLabel": "श्लोकः",
+    },
+
+    # =========================================================================
+    # 3. PRAKARANA GRANTHAS — POST-SHANKARA (6 Texts)
+    # =========================================================================
+    {
+        "id": "vedantasara",
+        "collection": "prakarana",
+        "subCategory": "post",
+        "titleSa": "वेदान्तसारः",
+        "titleEn": "Vedantasara",
+        "authorSa": "श्रीसदानन्दयोगीन्द्रसरस्वती",
+        "proseLabelSa": "मूलपाठः",
+        "teekaNameSa": "",
+        "work": "vedantasara",
+        "startChunk": "0",
+        "teekaOptions": [],
+        "entryLabel": "प्रकरणम्",
+    },
+    {
+        "id": "vedantaparibhasha",
+        "collection": "prakarana",
+        "subCategory": "post",
+        "titleSa": "वेदान्तपरिभाषा",
+        "titleEn": "Vedanta Paribhasha",
+        "authorSa": "श्रीधर्मराजाध्वरीन्द्रः",
+        "proseLabelSa": "मूलपाठः",
+        "teekaNameSa": "",
+        "work": "vedantaparibhasha",
+        "startChunk": "1",
+        "teekaOptions": [],
+        "entryLabel": "प्रकरणम्",
+    },
+    {
+        "id": "advaitasiddhi",
+        "collection": "prakarana",
+        "subCategory": "post",
+        "titleSa": "अद्वैतसिद्धिः",
+        "titleEn": "Advaita Siddhi",
+        "authorSa": "श्रीमत्परमहंसमधुसूदनसरस्वती",
+        "proseLabelSa": "मूलपाठः",
+        "teekaNameSa": "",
+        "work": "advaitasiddhi",
+        "startChunk": "1",
+        "teekaOptions": [],
+        "entryLabel": "विभागः",
+    },
+    {
+        "id": "siddhantalesha",
+        "collection": "prakarana",
+        "subCategory": "post",
+        "titleSa": "शास्त्रसिद्धान्तलेशसङ्ग्रहः",
+        "titleEn": "Shastra Siddhantalesha Sangraha",
+        "authorSa": "श्रीमदप्पय्यदीक्षितः",
+        "proseLabelSa": "मूलपाठः",
+        "teekaNameSa": "कृष्णालङ्कारः",
+        "work": "shastra-siddanthalesha-sangraha",
+        "startChunk": "1",
+        "teekaOptions": [{"id": "SLSK", "nameSa": "कृष्णालङ्कारः"}],
+        "entryLabel": "विभागः",
+    },
+    {
+        "id": "vivaranaprameya",
+        "collection": "prakarana",
+        "subCategory": "post",
+        "titleSa": "विवरणप्रमेयसङ्ग्रहः",
+        "titleEn": "Vivaranaprameya Sangraha",
+        "authorSa": "श्रीविद्यारण्यमुनिः",
+        "proseLabelSa": "मूलपाठः",
+        "teekaNameSa": "",
+        "work": "vivaranaprameyasangraha",
+        "startChunk": "1",
+        "teekaOptions": [],
+        "entryLabel": "विभागः",
+    },
+    {
+        "id": "nyayarakshamani",
+        "collection": "prakarana",
+        "subCategory": "post",
+        "titleSa": "न्यायरक्षामणिः",
+        "titleEn": "Nyayarakshamani",
+        "authorSa": "श्रीमदप्पय्यदीक्षितः",
+        "proseLabelSa": "मूलपाठः",
+        "teekaNameSa": "",
+        "work": "nyayarakshamani",
+        "startChunk": "1-1",
+        "teekaOptions": [],
+        "entryLabel": "विभागः",
+    },
+
+    # =========================================================================
+    # 4. STOTRAS (13 Texts: Dakshinamurti + 12 Pancharatna Stotras)
+    # =========================================================================
+    {
+        "id": "sridakshinamurti_stotram",
+        "collection": "stotra",
+        "subCategory": "stotra",
+        "titleSa": "श्रीदक्षिणामूर्तिस्तोत्रम्",
+        "titleEn": "Sri Dakshinamurti Stotram",
+        "authorSa": SHANKARA,
+        "proseLabelSa": "मूलपाठः",
+        "teekaNameSa": "",
+        "work": "sridaksinamurtistotram",
+        "startChunk": "1",
+        "teekaOptions": [],
+        "entryLabel": "श्लोकः",
+    },
+
+    # =========================================================================
+    # 5. SHISHYA GRANTHAS (2 Texts)
+    # =========================================================================
+    {
+        "id": "hastamalakiyam",
+        "collection": "shishya",
+        "subCategory": "shishya",
+        "titleSa": "हस्तामलकीयम्",
+        "titleEn": "Hastamalakiyam",
+        "authorSa": "श्रीहस्तामलकाचार्यः",
+        "proseLabelSa": "मूलपाठः",
+        "teekaNameSa": "",
+        "work": "hastamalakiyam",
+        "startChunk": "0",
+        "teekaOptions": [],
+        "entryLabel": "श्लोकः",
+    },
+    {
+        "id": "shrutisarasamuddharanam",
+        "collection": "shishya",
+        "subCategory": "shishya",
+        "titleSa": "श्रुतिसारसमुद्धरणम्",
+        "titleEn": "Shrutisara Samuddharanam",
+        "authorSa": "श्रीतोटकाचार्यः",
+        "proseLabelSa": "मूलपाठः",
+        "teekaNameSa": "",
+        "work": "shrutisarasamuddharanam",
+        "startChunk": "0",
+        "teekaOptions": [],
+        "entryLabel": "श्लोकः",
+    },
+]
+
+PANCHARATNA_STOTRAS = [
+    ("ganesha_pancharatnam", "1", "श्रीगणेशपञ्चरत्नम्", "Sri Ganesha Pancharatnam"),
+    ("shiva_panchakshara", "2", "शिवपञ्चाक्षरस्तोत्रम्", "Shiva Panchakshara Stotram"),
+    ("lakshmi_nrisimha", "3", "श्रीलक्ष्मीनृसिंहपञ्चरत्नम्", "Sri Lakshmi Nrisimha Pancharatnam"),
+    ("hanumat_pancharatnam", "4", "हनुमत्पञ्चरत्नम्", "Hanumat Pancharatnam"),
+    ("upadesha_panchakam", "5", "उपदेशपञ्चकम्", "Upadesha Panchakam"),
+    ("advaita_pancharatnam", "6", "अद्वैतपञ्चरत्नम्", "Advaita Pancharatnam"),
+    ("yati_panchakam", "7", "यतिपञ्चकम्", "Yati Panchakam"),
+    ("maya_panchakam", "8", "मायापञ्चकम्", "Maya Panchakam"),
+    ("meenakshi_pancharatnam", "9", "मीनाक्षीपञ्चकम्", "Meenakshi Panchakam"),
+    ("jagrat_panchakam", "10", "जाग्रत्पञ्चकम् - विवेकपञ्चकम्", "Jagrat / Viveka Panchakam"),
+    ("manisha_panchakam", "11", "मनीषापञ्चकम्", "Manisha Panchakam"),
+    ("kashi_panchakam", "12", "काशीपञ्चकम्", "Kashi Panchakam"),
 ]
 
 
@@ -215,9 +504,8 @@ def extract_html_text(el: Tag | str, preserve_breaks: bool = True) -> str:
     return clean_text(soup.get_text(" " if not preserve_breaks else ""))
 
 
-def discover_chunks(session: requests.Session, work: str) -> list[tuple[str, str]]:
-    """Fetches chunk 1 of a work and extracts all (chunk_slug, title_sa) from the sidebar TOC."""
-    first_url = f"{BASE_URL}/read/{work}/1"
+def discover_chunks(session: requests.Session, work: str, start_chunk: str = "1") -> list[tuple[str, str]]:
+    first_url = f"{BASE_URL}/read/{work}/{start_chunk}"
     html = fetch_url(session, first_url)
     if not html:
         return []
@@ -233,16 +521,11 @@ def discover_chunks(session: requests.Session, work: str) -> list[tuple[str, str
             title = clean_text(a.get_text(" ", strip=True))
             chunks.append((slug, title))
     if not chunks:
-        chunks.append(("1", "प्रथमः विभागः"))
+        chunks.append((start_chunk, "प्रथमः विभागः"))
     return chunks
 
 
 def extract_sidebar_metadata(soup: BeautifulSoup) -> tuple[dict[str, str], dict[str, str]]:
-    """
-    Extracts anchor metadata from .side:
-    - section_map: unit_id -> section name (e.g. प्रथमः पादः, प्रथमा वल्ली)
-    - adhikarana_map: unit_id -> adhikarana name (e.g. जिज्ञासाधिकरणम्)
-    """
     section_map: dict[str, str] = {}
     adhikarana_map: dict[str, str] = {}
     for a in soup.select('.side a[href^="#"]'):
@@ -253,7 +536,6 @@ def extract_sidebar_metadata(soup: BeautifulSoup) -> tuple[dict[str, str], dict[
         if "धिकरण" in label:
             adhikarana_map[target_id] = label
         elif not re.fullmatch(r"[०-९0-9.\-]+", label):
-            # Non-numeric anchor label (e.g. प्रथमः पादः, प्रथमा वल्ली, प्रथमोऽनुवाकः)
             section_map[target_id] = label
     return section_map, adhikarana_map
 
@@ -274,7 +556,6 @@ def parse_chunk_entries(
     chapter_title = clean_text(head_el.get_text(" ", strip=True)) if head_el else fallback_title
     if not chapter_title:
         chapter_title = fallback_title
-    # Clean split-chapter suffix like "तृतीयोऽध्यायः (१)" -> "तृतीयोऽध्यायः"
     chapter_title = re.sub(r"\s*\([०-९0-9]+\)\s*$", "", chapter_title).strip()
 
     section_map, adhikarana_map = extract_sidebar_metadata(soup)
@@ -282,7 +563,6 @@ def parse_chunk_entries(
     entries = []
     idx = start_idx
     sub_heading = ""
-    current_adhikarana = ""
 
     def new_cur(heading: str) -> dict:
         return {
@@ -362,12 +642,7 @@ def parse_chunk_entries(
 
             adh = adhikarana_map.get(unit_id, "")
             if adh:
-                current_adhikarana = adh
                 cur["adhikarana"] = adh
-            elif current_adhikarana:
-                # Keep tracking current adhikarana for navigation context if needed,
-                # but only mark the starting verse with the adhikarana badge
-                pass
 
             base_h = f"{entry_label} {v_no}" if v_no else f"{entry_label} {idx}"
             cur["subSection"] = sub_heading
@@ -378,14 +653,51 @@ def parse_chunk_entries(
             append_teeka_for(unit_id)
             continue
 
-        # Prose / Bhashya / Avatarika / Colophon
         prose_txt = extract_html_text(unit, preserve_breaks=True)
         if prose_txt:
             cur["bhashya"].append(prose_txt)
         append_teeka_for(unit_id)
 
+        # For pure-prose works (no verses), split into readable cards every ~1500 chars
+        if not cur["moola"] and sum(len(p) for p in cur["bhashya"]) >= 1500 and len(cur["bhashya"]) >= 3:
+            flush()
+
     flush()
     return chapter_title, entries, idx
+
+
+def write_book_and_catalog_entry(item: dict, chapters: list[dict], catalog: list[dict]):
+    out_file = f"{item['id']}.json"
+    teeka_opts = item.get("teekaOptions", [])
+    payload = {
+        "id": item["id"],
+        "collection": item["collection"],
+        "category": item["subCategory"],
+        "titleSa": item["titleSa"],
+        "titleEn": item["titleEn"],
+        "authorSa": item.get("authorSa", ""),
+        "proseLabelSa": item.get("proseLabelSa", "श्रीशाङ्करभाष्यम्"),
+        "teekaNameSa": item.get("teekaNameSa", ""),
+        "teekaOptions": teeka_opts,
+        "chapters": chapters,
+    }
+    with open(os.path.join(OUT_DIR, out_file), "w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False, indent=2)
+
+    catalog.append(
+        {
+            "id": item["id"],
+            "collection": item["collection"],
+            "category": item["subCategory"],
+            "titleSa": item["titleSa"],
+            "titleEn": item["titleEn"],
+            "authorSa": item.get("authorSa", ""),
+            "teekaNameSa": item.get("teekaNameSa", ""),
+            "teekaNames": [t["nameSa"] for t in teeka_opts],
+            "chapterCount": len(chapters),
+            "file": out_file,
+        }
+    )
 
 
 def main():
@@ -395,13 +707,12 @@ def main():
 
     for item in TEXTS:
         work = item["work"]
-        teeka_opts = item["teekaOptions"]
-        primary_vy_id = teeka_opts[0]["id"]
+        teeka_opts = item.get("teekaOptions", [])
+        primary_vy_id = teeka_opts[0]["id"] if teeka_opts else ""
         merge_split = item.get("mergeSplitChapters", False)
-        chunks = discover_chunks(session, work)
+        chunks = discover_chunks(session, work, item.get("startChunk", "1"))
         print(f"\nFetching {item['titleEn']} (work={work}, teekas={[t['id'] for t in teeka_opts]}, chunks={len(chunks)})...")
 
-        # Group chunks by logical chapter number (e.g. "3-1" and "3-2" -> chapter 3)
         grouped_chunks: list[tuple[int, list[tuple[str, str]]]] = []
         if merge_split:
             by_chap: dict[int, list[tuple[str, str]]] = {}
@@ -447,7 +758,7 @@ def main():
                 else:
                     print(f"  [ERROR] Could not fetch {page_url}")
 
-                time.sleep(0.15)
+                time.sleep(0.12)
 
             chapters.append(
                 {
@@ -458,30 +769,43 @@ def main():
                 }
             )
 
-        out_file = f"{item['id']}.json"
-        payload = {
-            "id": item["id"],
-            "category": item["category"],
-            "titleSa": item["titleSa"],
-            "titleEn": item["titleEn"],
-            "teekaNameSa": item["teekaNameSa"],
-            "teekaOptions": teeka_opts,
-            "chapters": chapters,
-        }
-        with open(os.path.join(OUT_DIR, out_file), "w", encoding="utf-8") as f:
-            json.dump(payload, f, ensure_ascii=False, indent=2)
+        write_book_and_catalog_entry(item, chapters, catalog)
 
-        catalog.append(
-            {
-                "id": item["id"],
-                "category": item["category"],
-                "titleSa": item["titleSa"],
-                "titleEn": item["titleEn"],
-                "teekaNameSa": item["teekaNameSa"],
-                "chapterCount": len(chapters),
-                "file": out_file,
+    # Fetch 12 individual Pancharatna / Panchakam Stotras
+    print("\nFetching Pancharatna Stotras (12 works)...")
+    for sid, chunk_slug, title_sa, title_en in PANCHARATNA_STOTRAS:
+        page_url = f"{BASE_URL}/read/pancharatna-stotrani/{chunk_slug}"
+        html = fetch_url(session, page_url)
+        if html:
+            chap_title, ents, _ = parse_chunk_entries(
+                html=html,
+                vy_maps={},
+                primary_vy_id="",
+                chapter_num=1,
+                fallback_title=title_sa,
+                entry_label="श्लोकः",
+                start_idx=1,
+            )
+            stotra_item = {
+                "id": sid,
+                "collection": "stotra",
+                "subCategory": "stotra",
+                "titleSa": title_sa,
+                "titleEn": title_en,
+                "authorSa": SHANKARA,
+                "proseLabelSa": "मूलपाठः",
+                "teekaNameSa": "",
+                "teekaOptions": [],
             }
-        )
+            write_book_and_catalog_entry(
+                stotra_item,
+                [{"number": 1, "titleSa": chap_title or title_sa, "titleEn": "Stotram", "entries": ents}],
+                catalog,
+            )
+            print(f"  {title_en}: {len(ents)} entries")
+        else:
+            print(f"  [ERROR] Could not fetch {page_url}")
+        time.sleep(0.12)
 
     with open(os.path.join(OUT_DIR, "catalog.json"), "w", encoding="utf-8") as f:
         json.dump(catalog, f, ensure_ascii=False, indent=2)
