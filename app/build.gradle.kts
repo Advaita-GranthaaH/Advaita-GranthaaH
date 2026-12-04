@@ -4,15 +4,19 @@ plugins {
 }
 
 android {
-    namespace = "net.advaitasharada.prasthanatrayi"
+    namespace = "com.prasthanatrayi.reader"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "net.advaitasharada.prasthanatrayi"
+        applicationId = "com.prasthanatrayi.reader"
         minSdk = 24
         targetSdk = 34
         versionCode = 1
         versionName = "1.0.0"
+    }
+
+    base {
+        archivesName.set("PrasthanaTrayi-Offline-v${defaultConfig.versionName}")
     }
 
     signingConfigs {

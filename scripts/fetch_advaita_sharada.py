@@ -2,7 +2,7 @@
 """
 Fetches the Prasthana Trayi corpus (10 Upanishads, Brahma Sutras, Bhagavad Gita)
 with Moola Mantra/Shloka/Sutra, Sri Shankara Bhashya, and Anandagiri Teeka
-(Nyayanirnaya for Brahma Sutras) from https://advaitasharada.sringeri.net/
+(plus Ratnaprabha for Brahma Sutras) from https://advaitasharada.sringeri.net/
 and writes structured JSON files into app/src/main/assets/prasthana_trayi/
 for 100% offline reading in the Android APK.
 """
@@ -11,7 +11,6 @@ import json
 import os
 import re
 import time
-from urllib.parse import urljoin
 
 import requests
 from bs4 import BeautifulSoup, NavigableString, Tag
@@ -36,7 +35,7 @@ TEXTS = [
         "titleEn": "Isha Upanishad",
         "teekaNameSa": "आनन्दगिरिटीका",
         "work": "isha-bhashya",
-        "vy": "AIS",
+        "teekaOptions": [{"id": "AIS", "nameSa": "आनन्दगिरिटीका"}],
         "entryLabel": "मन्त्रः",
     },
     {
@@ -46,7 +45,7 @@ TEXTS = [
         "titleEn": "Kena Upanishad (Pada Bhashya)",
         "teekaNameSa": "आनन्दगिरिटीका",
         "work": "kena-pada-bhashya",
-        "vy": "AKP",
+        "teekaOptions": [{"id": "AKP", "nameSa": "आनन्दगिरिटीका"}],
         "entryLabel": "मन्त्रः",
     },
     {
@@ -56,7 +55,7 @@ TEXTS = [
         "titleEn": "Kena Upanishad (Vakya Bhashya)",
         "teekaNameSa": "आनन्दगिरिटीका",
         "work": "kena-vakya-bhashya",
-        "vy": "AKV",
+        "teekaOptions": [{"id": "AKV", "nameSa": "आनन्दगिरिटीका"}],
         "entryLabel": "मन्त्रः",
     },
     {
@@ -66,7 +65,7 @@ TEXTS = [
         "titleEn": "Katha Upanishad",
         "teekaNameSa": "आनन्दगिरिटीका",
         "work": "kathaka-bhashya",
-        "vy": "AK",
+        "teekaOptions": [{"id": "AK", "nameSa": "आनन्दगिरिटीका"}],
         "entryLabel": "मन्त्रः",
     },
     {
@@ -76,7 +75,7 @@ TEXTS = [
         "titleEn": "Prashna Upanishad",
         "teekaNameSa": "आनन्दगिरिटीका",
         "work": "prashna-bhashya",
-        "vy": "AP",
+        "teekaOptions": [{"id": "AP", "nameSa": "आनन्दगिरिटीका"}],
         "entryLabel": "मन्त्रः",
     },
     {
@@ -86,7 +85,7 @@ TEXTS = [
         "titleEn": "Mundaka Upanishad",
         "teekaNameSa": "आनन्दगिरिटीका",
         "work": "mundaka-bhashya",
-        "vy": "AM",
+        "teekaOptions": [{"id": "AM", "nameSa": "आनन्दगिरिटीका"}],
         "entryLabel": "मन्त्रः",
     },
     {
@@ -96,7 +95,7 @@ TEXTS = [
         "titleEn": "Mandukya Upanishad & Karika",
         "teekaNameSa": "आनन्दगिरिटीका",
         "work": "mandukya-karika-bhashya",
-        "vy": "AY",
+        "teekaOptions": [{"id": "AY", "nameSa": "आनन्दगिरिटीका"}],
         "entryLabel": "मन्त्रः / कारिका",
     },
     {
@@ -106,7 +105,7 @@ TEXTS = [
         "titleEn": "Taittiriya Upanishad",
         "teekaNameSa": "आनन्दगिरिटीका",
         "work": "taittiriya-bhashya",
-        "vy": "AT",
+        "teekaOptions": [{"id": "AT", "nameSa": "आनन्दगिरिटीका"}],
         "entryLabel": "अनुवाकः",
     },
     {
@@ -116,7 +115,7 @@ TEXTS = [
         "titleEn": "Aitareya Upanishad",
         "teekaNameSa": "आनन्दगिरिटीका",
         "work": "aitareya-bhashya",
-        "vy": "AA",
+        "teekaOptions": [{"id": "AA", "nameSa": "आनन्दगिरिटीका"}],
         "entryLabel": "मन्त्रः",
     },
     {
@@ -126,7 +125,7 @@ TEXTS = [
         "titleEn": "Chandogya Upanishad",
         "teekaNameSa": "आनन्दगिरिटीका",
         "work": "chandogya-bhashya",
-        "vy": "AC",
+        "teekaOptions": [{"id": "AC", "nameSa": "आनन्दगिरिटीका"}],
         "entryLabel": "मन्त्रः",
     },
     {
@@ -136,7 +135,7 @@ TEXTS = [
         "titleEn": "Brihadaranyaka Upanishad",
         "teekaNameSa": "आनन्दगिरिटीका",
         "work": "brihadaranyaka-bhashya",
-        "vy": "AB",
+        "teekaOptions": [{"id": "AB", "nameSa": "आनन्दगिरिटीका"}],
         "entryLabel": "मन्त्रः",
     },
     # --- Nyaya Prasthanam (Brahma Sutras) ---
@@ -145,10 +144,14 @@ TEXTS = [
         "category": "brahmasutra",
         "titleSa": "ब्रह्मसूत्राणि",
         "titleEn": "Brahma Sutras",
-        "teekaNameSa": "न्यायनिर्णयव्याख्या (आनन्दगिरिः)",
+        "teekaNameSa": "न्यायनिर्णयः / रत्नप्रभा",
         "work": "brahmasutra-bhashya",
-        "vy": "NY",
+        "teekaOptions": [
+            {"id": "NY", "nameSa": "न्यायनिर्णयः (आनन्दगिरिः)"},
+            {"id": "RP", "nameSa": "रत्नप्रभा"},
+        ],
         "entryLabel": "सूत्रम्",
+        "mergeSplitChapters": True,
     },
     # --- Smriti Prasthanam (Bhagavad Gita) ---
     {
@@ -158,7 +161,7 @@ TEXTS = [
         "titleEn": "Srimad Bhagavad Gita",
         "teekaNameSa": "आनन्दगिरिटीका",
         "work": "bhagavadgita-bhashya",
-        "vy": "AG",
+        "teekaOptions": [{"id": "AG", "nameSa": "आनन्दगिरिटीका"}],
         "entryLabel": "श्लोकः",
     },
 ]
@@ -199,18 +202,13 @@ def fetch_json(session: requests.Session, url: str, retries: int = 3) -> dict | 
 def clean_text(text: str) -> str:
     if not text:
         return ""
-    # Strip invisible soft hyphens inserted for Devanagari line-breaking
     text = text.replace("\u00ad", "").replace("\u200b", "")
-    # Collapse spaces/tabs per line while preserving explicit newlines
     lines = [re.sub(r"[ \t]+", " ", line).strip() for line in text.splitlines()]
     return "\n".join(line for line in lines if line)
 
 
 def extract_html_text(el: Tag | str, preserve_breaks: bool = True) -> str:
-    if isinstance(el, str):
-        soup = BeautifulSoup(el, "lxml")
-    else:
-        soup = el
+    soup = BeautifulSoup(el, "lxml") if isinstance(el, str) else el
     if preserve_breaks:
         for br in soup.find_all("br"):
             br.replace_with(NavigableString("\n"))
@@ -239,13 +237,36 @@ def discover_chunks(session: requests.Session, work: str) -> list[tuple[str, str
     return chunks
 
 
-def parse_chunk(
+def extract_sidebar_metadata(soup: BeautifulSoup) -> tuple[dict[str, str], dict[str, str]]:
+    """
+    Extracts anchor metadata from .side:
+    - section_map: unit_id -> section name (e.g. प्रथमः पादः, प्रथमा वल्ली)
+    - adhikarana_map: unit_id -> adhikarana name (e.g. जिज्ञासाधिकरणम्)
+    """
+    section_map: dict[str, str] = {}
+    adhikarana_map: dict[str, str] = {}
+    for a in soup.select('.side a[href^="#"]'):
+        target_id = a.get("href", "").lstrip("#").strip()
+        label = clean_text(a.get_text(" ", strip=True))
+        if not target_id or not label:
+            continue
+        if "धिकरण" in label:
+            adhikarana_map[target_id] = label
+        elif not re.fullmatch(r"[०-९0-9.\-]+", label):
+            # Non-numeric anchor label (e.g. प्रथमः पादः, प्रथमा वल्ली, प्रथमोऽनुवाकः)
+            section_map[target_id] = label
+    return section_map, adhikarana_map
+
+
+def parse_chunk_entries(
     html: str,
-    vy_data: dict | None,
+    vy_maps: dict[str, dict],
+    primary_vy_id: str,
     chapter_num: int,
     fallback_title: str,
     entry_label: str,
-) -> dict:
+    start_idx: int = 1,
+) -> tuple[str, list[dict], int]:
     soup = BeautifulSoup(html, "lxml")
     main = soup.select_one("main.text") or soup.select_one("main") or soup.body
 
@@ -253,56 +274,85 @@ def parse_chunk(
     chapter_title = clean_text(head_el.get_text(" ", strip=True)) if head_el else fallback_title
     if not chapter_title:
         chapter_title = fallback_title
+    # Clean split-chapter suffix like "तृतीयोऽध्यायः (१)" -> "तृतीयोऽध्यायः"
+    chapter_title = re.sub(r"\s*\([०-९0-9]+\)\s*$", "", chapter_title).strip()
 
-    vy_map = vy_data if isinstance(vy_data, dict) else {}
+    section_map, adhikarana_map = extract_sidebar_metadata(soup)
 
     entries = []
-    cur = {"heading": "उपोद्घातः", "moola": [], "bhashya": [], "teeka": []}
+    idx = start_idx
     sub_heading = ""
-    idx = 1
+    current_adhikarana = ""
+
+    def new_cur(heading: str) -> dict:
+        return {
+            "heading": heading,
+            "subSection": sub_heading,
+            "adhikarana": "",
+            "moola": [],
+            "bhashya": [],
+            "teekas": {vy_id: [] for vy_id in vy_maps},
+        }
+
+    cur = new_cur("उपोद्घातः")
 
     def append_teeka_for(unit_id: str | None):
-        if not unit_id or unit_id not in vy_map:
+        if not unit_id:
             return
-        for item in vy_map[unit_id]:
-            raw_html = item.get("html", "")
-            txt = extract_html_text(raw_html, preserve_breaks=True)
-            if txt:
-                cur["teeka"].append(txt)
+        for vy_id, vy_map in vy_maps.items():
+            if unit_id in vy_map:
+                for item in vy_map[unit_id]:
+                    raw_html = item.get("html", "")
+                    txt = extract_html_text(raw_html, preserve_breaks=True)
+                    if txt:
+                        cur["teekas"][vy_id].append(txt)
+
+    def has_content(c: dict) -> bool:
+        return bool(c["moola"] or c["bhashya"] or any(c["teekas"].values()))
 
     def flush():
         nonlocal idx, cur
-        if cur["moola"] or cur["bhashya"] or cur["teeka"]:
+        if has_content(cur):
+            teekas_joined = {
+                vy_id: "\n\n".join(parts).strip()
+                for vy_id, parts in cur["teekas"].items()
+                if parts
+            }
+            primary_teeka = teekas_joined.get(primary_vy_id, "")
+            if not primary_teeka and teekas_joined:
+                primary_teeka = next(iter(teekas_joined.values()))
             entries.append(
                 {
                     "id": f"{chapter_num}.{idx}",
                     "heading": cur["heading"],
+                    "subSection": cur["subSection"],
+                    "adhikarana": cur["adhikarana"],
                     "moola": "\n\n".join(cur["moola"]).strip(),
                     "bhashya": "\n\n".join(cur["bhashya"]).strip(),
-                    "teeka": "\n\n".join(cur["teeka"]).strip(),
+                    "teeka": primary_teeka,
+                    "teekas": teekas_joined,
                 }
             )
             idx += 1
-            cur = {"heading": f"{entry_label} {idx}", "moola": [], "bhashya": [], "teeka": []}
+            cur = new_cur(f"{entry_label} {idx}")
 
     for unit in main.select(".unit"):
         classes = set(unit.get("class", []))
         unit_id = unit.get("id", "")
 
         if "kind-heading" in classes:
-            heading_txt = extract_html_text(unit, preserve_breaks=False)
+            heading_txt = extract_html_text(unit, preserve_breaks=False) or section_map.get(unit_id, "")
             if heading_txt:
-                # If we already accumulated content, flush before starting a new section heading
-                if cur["moola"] or cur["bhashya"] or cur["teeka"]:
+                if has_content(cur):
                     flush()
                 sub_heading = heading_txt
+                cur["subSection"] = sub_heading
                 cur["heading"] = heading_txt
             append_teeka_for(unit_id)
             continue
 
         if "verse" in classes:
-            # New Moola verse/sutra/shloka starts a new entry if the current one already has content
-            if cur["moola"] or cur["bhashya"] or cur["teeka"]:
+            if has_content(cur):
                 flush()
 
             verse_text_el = unit.select_one(".verse-text")
@@ -310,10 +360,17 @@ def parse_chunk(
             moola_txt = extract_html_text(verse_text_el or unit, preserve_breaks=True)
             v_no = clean_text(verse_no_el.get_text(" ", strip=True)) if verse_no_el else ""
 
-            if v_no:
-                base_h = f"{entry_label} {v_no}"
-            else:
-                base_h = f"{entry_label} {idx}"
+            adh = adhikarana_map.get(unit_id, "")
+            if adh:
+                current_adhikarana = adh
+                cur["adhikarana"] = adh
+            elif current_adhikarana:
+                # Keep tracking current adhikarana for navigation context if needed,
+                # but only mark the starting verse with the adhikarana badge
+                pass
+
+            base_h = f"{entry_label} {v_no}" if v_no else f"{entry_label} {idx}"
+            cur["subSection"] = sub_heading
             cur["heading"] = f"{sub_heading} • {base_h}" if sub_heading else base_h
 
             if moola_txt:
@@ -328,13 +385,7 @@ def parse_chunk(
         append_teeka_for(unit_id)
 
     flush()
-
-    return {
-        "number": chapter_num,
-        "titleSa": chapter_title,
-        "titleEn": f"Section {chapter_num}",
-        "entries": entries,
-    }
+    return chapter_title, entries, idx
 
 
 def main():
@@ -344,38 +395,68 @@ def main():
 
     for item in TEXTS:
         work = item["work"]
-        vy = item["vy"]
+        teeka_opts = item["teekaOptions"]
+        primary_vy_id = teeka_opts[0]["id"]
+        merge_split = item.get("mergeSplitChapters", False)
         chunks = discover_chunks(session, work)
-        print(f"\nFetching {item['titleEn']} (work={work}, vy={vy}, chunks={len(chunks)})...")
+        print(f"\nFetching {item['titleEn']} (work={work}, teekas={[t['id'] for t in teeka_opts]}, chunks={len(chunks)})...")
+
+        # Group chunks by logical chapter number (e.g. "3-1" and "3-2" -> chapter 3)
+        grouped_chunks: list[tuple[int, list[tuple[str, str]]]] = []
+        if merge_split:
+            by_chap: dict[int, list[tuple[str, str]]] = {}
+            for slug, title in chunks:
+                m = re.match(r"^(\d+)", slug)
+                c_num = int(m.group(1)) if m else len(by_chap) + 1
+                by_chap.setdefault(c_num, []).append((slug, title))
+            for c_num in sorted(by_chap):
+                grouped_chunks.append((c_num, by_chap[c_num]))
+        else:
+            for idx, ch_pair in enumerate(chunks, start=1):
+                grouped_chunks.append((idx, [ch_pair]))
 
         chapters = []
-        for idx, (chunk_slug, chunk_title) in enumerate(chunks, start=1):
-            page_url = f"{BASE_URL}/read/{work}/{chunk_slug}"
-            vy_url = f"{BASE_URL}/vyakhya/{work}/{chunk_slug}.{vy}.json"
+        for chap_num, chunk_list in grouped_chunks:
+            merged_entries = []
+            chap_title = ""
+            next_idx = 1
 
-            html = fetch_url(session, page_url)
-            vy_data = fetch_json(session, vy_url)
+            for chunk_slug, chunk_title in chunk_list:
+                page_url = f"{BASE_URL}/read/{work}/{chunk_slug}"
+                html = fetch_url(session, page_url)
+                vy_maps = {}
+                for opt in teeka_opts:
+                    vy_id = opt["id"]
+                    vy_url = f"{BASE_URL}/vyakhya/{work}/{chunk_slug}.{vy_id}.json"
+                    vy_maps[vy_id] = fetch_json(session, vy_url) or {}
 
-            if html:
-                chap = parse_chunk(
-                    html=html,
-                    vy_data=vy_data,
-                    chapter_num=idx,
-                    fallback_title=chunk_title or f"अध्यायः {idx}",
-                    entry_label=item["entryLabel"],
-                )
-                m_cnt = sum(1 for e in chap["entries"] if e["moola"])
-                b_cnt = sum(1 for e in chap["entries"] if e["bhashya"])
-                t_cnt = sum(1 for e in chap["entries"] if e["teeka"])
-                print(
-                    f"  Chunk {idx}/{len(chunks)} ({chunk_slug}): {len(chap['entries'])} entries "
-                    f"(moola={m_cnt}, bhashya={b_cnt}, teeka={t_cnt})"
-                )
-                chapters.append(chap)
-            else:
-                print(f"  [ERROR] Could not fetch {page_url}")
+                if html:
+                    parsed_title, chunk_entries, next_idx = parse_chunk_entries(
+                        html=html,
+                        vy_maps=vy_maps,
+                        primary_vy_id=primary_vy_id,
+                        chapter_num=chap_num,
+                        fallback_title=chunk_title or f"अध्यायः {chap_num}",
+                        entry_label=item["entryLabel"],
+                        start_idx=next_idx,
+                    )
+                    if not chap_title:
+                        chap_title = parsed_title
+                    merged_entries.extend(chunk_entries)
+                    print(f"  Chunk {chunk_slug} -> Ch.{chap_num}: +{len(chunk_entries)} entries")
+                else:
+                    print(f"  [ERROR] Could not fetch {page_url}")
 
-            time.sleep(0.15)
+                time.sleep(0.15)
+
+            chapters.append(
+                {
+                    "number": chap_num,
+                    "titleSa": chap_title or f"अध्यायः {chap_num}",
+                    "titleEn": f"Chapter {chap_num}",
+                    "entries": merged_entries,
+                }
+            )
 
         out_file = f"{item['id']}.json"
         payload = {
@@ -384,6 +465,7 @@ def main():
             "titleSa": item["titleSa"],
             "titleEn": item["titleEn"],
             "teekaNameSa": item["teekaNameSa"],
+            "teekaOptions": teeka_opts,
             "chapters": chapters,
         }
         with open(os.path.join(OUT_DIR, out_file), "w", encoding="utf-8") as f:

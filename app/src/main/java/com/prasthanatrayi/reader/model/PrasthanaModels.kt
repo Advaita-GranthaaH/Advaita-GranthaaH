@@ -1,4 +1,4 @@
-package net.advaitasharada.prasthanatrayi.model
+package com.prasthanatrayi.reader.model
 
 data class CatalogItem(
     val id: String,
@@ -10,12 +10,18 @@ data class CatalogItem(
     val file: String
 )
 
+data class TeekaOption(
+    val id: String,
+    val nameSa: String
+)
+
 data class ScriptureBook(
     val id: String,
     val category: String,
     val titleSa: String,
     val titleEn: String,
     val teekaNameSa: String,
+    val teekaOptions: List<TeekaOption> = emptyList(),
     val chapters: List<Chapter>
 )
 
@@ -29,9 +35,12 @@ data class Chapter(
 data class VerseEntry(
     val id: String,
     val heading: String,
+    val subSection: String = "",
+    val adhikarana: String = "",
     val moola: String,
     val bhashya: String,
-    val teeka: String
+    val teeka: String,
+    val teekas: Map<String, String> = emptyMap()
 )
 
 enum class ReadingTheme(val label: String) {

@@ -1,4 +1,4 @@
-package net.advaitasharada.prasthanatrayi
+package com.prasthanatrayi.reader
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -15,13 +15,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import com.prasthanatrayi.reader.data.OfflineRepository
+import com.prasthanatrayi.reader.model.ScriptureBook
+import com.prasthanatrayi.reader.ui.HomeScreen
+import com.prasthanatrayi.reader.ui.ReaderScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import net.advaitasharada.prasthanatrayi.data.OfflineRepository
-import net.advaitasharada.prasthanatrayi.model.ScriptureBook
-import net.advaitasharada.prasthanatrayi.ui.HomeScreen
-import net.advaitasharada.prasthanatrayi.ui.ReaderScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
