@@ -59,7 +59,12 @@ fun ReaderScreen(
         }
     }
     var enabledTeekas by remember(book.id) {
-        mutableStateOf(setOf(teekaOptions.first().id))
+        val defaultTeeka = if (book.id == "brahmasutra" && teekaOptions.any { it.id == "RP" }) {
+            "RP"
+        } else {
+            teekaOptions.first().id
+        }
+        mutableStateOf(setOf(defaultTeeka))
     }
 
     var showSettingsSheet by remember { mutableStateOf(false) }
@@ -135,13 +140,54 @@ fun ReaderScreen(
         }
     }
 
-    // Jump directly to requested entry once chapter/list updates (no dizzying fast-scroll)
+    // Jump directly to requested entry once chapter/list updates
     LaunchedEffect(currentChapterNum, pendingScrollEntryId, filteredEntries) {
         val targetId = pendingScrollEntryId ?: return@LaunchedEffect
         val targetIndex = filteredEntries.indexOfFirst { it.id == targetId }
         if (targetIndex >= 0) {
             listState.scrollToItem(targetIndex)
             pendingScrollEntryId = null
+        }
+    }
+
+    val activeSubIdx = subSections.indexOfFirst { it.first == activeSubSection }
+    val hasPrevTarget = currentChapterNum > 1 || (subSections.size > 1 && activeSubIdx > 0)
+    val hasNextTarget = currentChapterNum < book.chapters.size || (subSections.size > 1 && activeSubIdx in 0 until subSections.lastIndex)
+
+    fun jumpToSubSection(firstEntryId: String) {
+        if (searchQuery.isNotEmpty()) {
+            searchQuery = ""
+            pendingScrollEntryId = firstEntryId
+        } else {
+            val idx = filteredEntries.indexOfFirst { it.id == firstEntryId }
+            if (idx >= 0) {
+                scope.launch { listState.scrollToItem(idx) }
+            }
+        }
+    }
+
+    fun navigatePrev() {
+        if (subSections.size > 1 && activeSubIdx > 0) {
+            jumpToSubSection(subSections[activeSubIdx - 1].second)
+        } else if (currentChapterNum > 1) {
+            val prevChap = book.chapters.find { it.number == currentChapterNum - 1 }
+            val lastSub = prevChap?.entries?.lastOrNull { it.subSection.isNotBlank() }?.subSection
+            val lastSubFirstId = if (lastSub != null) {
+                prevChap.entries.firstOrNull { it.subSection == lastSub }?.id
+            } else null
+            searchQuery = ""
+            pendingScrollEntryId = lastSubFirstId ?: prevChap?.entries?.firstOrNull()?.id
+            currentChapterNum--
+        }
+    }
+
+    fun navigateNext() {
+        if (subSections.size > 1 && activeSubIdx in 0 until subSections.lastIndex) {
+            jumpToSubSection(subSections[activeSubIdx + 1].second)
+        } else if (currentChapterNum < book.chapters.size) {
+            searchQuery = ""
+            currentChapterNum++
+            scope.launch { listState.scrollToItem(0) }
         }
     }
 
@@ -190,7 +236,7 @@ fun ReaderScreen(
             )
         },
         bottomBar = {
-            if (book.chapters.size > 1) {
+            if (book.chapters.size > 1 || subSections.size > 1) {
                 Surface(color = cardColor, tonalElevation = 4.dp) {
                     Row(
                         modifier = Modifier
@@ -200,31 +246,30 @@ fun ReaderScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         TextButton(
-                            onClick = {
-                                if (currentChapterNum > 1) {
-                                    currentChapterNum--
-                                    scope.launch { listState.scrollToItem(0) }
-                                }
-                            },
-                            enabled = currentChapterNum > 1
+                            onClick = { navigatePrev() },
+                            enabled = hasPrevTarget
                         ) {
                             Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null)
                             Text("पूर्वः")
                         }
+                        val centerLabel = if (subSections.size > 1 && activeSubSection.isNotBlank()) {
+                            "Ch $currentChapterNum • $activeSubSection"
+                        } else {
+                            "Chapter $currentChapterNum / ${book.chapters.size}"
+                        }
                         Text(
-                            "Chapter $currentChapterNum / ${book.chapters.size}",
+                            centerLabel,
                             style = MaterialTheme.typography.labelMedium,
                             color = textColor,
-                            modifier = Modifier.clickable { showNavigatorSheet = true }
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .clickable { showNavigatorSheet = true }
                         )
                         TextButton(
-                            onClick = {
-                                if (currentChapterNum < book.chapters.size) {
-                                    currentChapterNum++
-                                    scope.launch { listState.scrollToItem(0) }
-                                }
-                            },
-                            enabled = currentChapterNum < book.chapters.size
+                            onClick = { navigateNext() },
+                            enabled = hasNextTarget
                         ) {
                             Text("अग्रिमः")
                             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
@@ -328,17 +373,7 @@ fun ReaderScreen(
                     subSections.forEach { (secName, firstId) ->
                         val isActive = secName == activeSubSection
                         AssistChip(
-                            onClick = {
-                                if (searchQuery.isNotEmpty()) {
-                                    searchQuery = ""
-                                    pendingScrollEntryId = firstId
-                                } else {
-                                    val idx = filteredEntries.indexOfFirst { it.id == firstId }
-                                    if (idx >= 0) {
-                                        scope.launch { listState.scrollToItem(idx) }
-                                    }
-                                }
-                            },
+                            onClick = { jumpToSubSection(firstId) },
                             label = {
                                 Text(
                                     secName,

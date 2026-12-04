@@ -55,13 +55,15 @@ jobs:
           RELEASE_STORE_PASSWORD: prasthana123
           RELEASE_KEY_ALIAS: prasthana
           RELEASE_KEY_PASSWORD: prasthana123
+          APP_VERSION_CODE: ${{ github.run_number }}
+          APP_VERSION_NAME: 1.0.${{ github.run_number }}
         run: |
           gradle assembleRelease --no-daemon
-          cp app/build/outputs/apk/release/*-release.apk app/build/outputs/apk/release/PrasthanaTrayi-Offline-v1.0.0.apk
+          cp app/build/outputs/apk/release/*-release.apk "app/build/outputs/apk/release/PrasthanaTrayi-Offline-v${APP_VERSION_NAME}.apk"
 
       - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v6
         with:
-          name: PrasthanaTrayi-Offline-v1.0.0
-          path: app/build/outputs/apk/release/PrasthanaTrayi-Offline-v1.0.0.apk
+          name: PrasthanaTrayi-Offline-v1.0.${{ github.run_number }}
+          path: app/build/outputs/apk/release/PrasthanaTrayi-Offline-v1.0.${{ github.run_number }}.apk
           retention-days: 30
