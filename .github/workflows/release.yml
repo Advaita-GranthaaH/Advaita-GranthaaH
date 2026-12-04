@@ -37,6 +37,7 @@ jobs:
         run: npm ci
 
       - name: Verify SQLite FTS5 corpus database
+        shell: bash
         run: |
           if [ ! -f src-tauri/resources/corpus.sqlite ]; then
             python3 scripts/build_corpus_db.py --seed-demo
