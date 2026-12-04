@@ -4,17 +4,20 @@ import android.content.Context
 import com.prasthanatrayi.reader.model.BookmarkItem
 import com.prasthanatrayi.reader.model.CatalogItem
 import com.prasthanatrayi.reader.model.Chapter
+import com.prasthanatrayi.reader.model.GlobalSearchHit
 import com.prasthanatrayi.reader.model.ReadingTheme
 import com.prasthanatrayi.reader.model.ScriptureBook
 import com.prasthanatrayi.reader.model.TeekaOption
 import com.prasthanatrayi.reader.model.VerseEntry
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
 
 class OfflineRepository(private val context: Context) {
 
     private val prefs = context.getSharedPreferences("prasthana_prefs", Context.MODE_PRIVATE)
     private val assetDir = "prasthana_trayi"
+    private val bookCache = ConcurrentHashMap<String, ScriptureBook>()
 
     fun loadCatalog(): List<CatalogItem> {
         return try {
@@ -39,6 +42,7 @@ class OfflineRepository(private val context: Context) {
     }
 
     fun loadBook(fileName: String): ScriptureBook? {
+        bookCache[fileName]?.let { return it }
         return try {
             val jsonStr = context.assets.open("$assetDir/$fileName")
                 .bufferedReader().use { it.readText() }
@@ -104,10 +108,34 @@ class OfflineRepository(private val context: Context) {
                 teekaNameSa = obj.optString("teekaNameSa"),
                 teekaOptions = teekaOptions,
                 chapters = chapters
-            )
+            ).also { bookCache[fileName] = it }
         } catch (e: Exception) {
             null
         }
+    }
+
+    fun searchAllBooks(catalog: List<CatalogItem>, rawQuery: String, maxResults: Int = 80): List<GlobalSearchHit> {
+        val query = rawQuery.trim()
+        if (query.length < 2) return emptyList()
+        val hits = ArrayList<GlobalSearchHit>(maxResults)
+        for (item in catalog) {
+            val book = loadBook(item.file) ?: continue
+            for (ch in book.chapters) {
+                for (entry in ch.entries) {
+                    val matched = entry.moola.contains(query, ignoreCase = true) ||
+                        entry.bhashya.contains(query, ignoreCase = true) ||
+                        entry.teeka.contains(query, ignoreCase = true) ||
+                        entry.teekas.values.any { it.contains(query, ignoreCase = true) } ||
+                        entry.heading.contains(query, ignoreCase = true) ||
+                        entry.adhikarana.contains(query, ignoreCase = true)
+                    if (matched) {
+                        hits.add(GlobalSearchHit(item, ch.number, ch.titleSa, entry))
+                        if (hits.size >= maxResults) return hits
+                    }
+                }
+            }
+        }
+        return hits
     }
 
     fun getFontSize(): Float = prefs.getFloat("font_size", 18f)

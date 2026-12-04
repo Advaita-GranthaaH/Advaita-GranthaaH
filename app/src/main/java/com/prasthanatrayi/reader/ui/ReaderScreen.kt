@@ -18,6 +18,7 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -56,6 +57,7 @@ fun ReaderScreen(
     book: ScriptureBook,
     initialChapter: Int,
     initialEntryId: String? = null,
+    initialHighlightQuery: String? = null,
     fontSize: Float,
     sepiaWarmth: Float,
     lineSpacing: Float,
@@ -93,6 +95,9 @@ fun ReaderScreen(
     var showNavigatorSheet by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
+    var activeHighlightQuery by remember(book.id, initialHighlightQuery) {
+        mutableStateOf(initialHighlightQuery.orEmpty())
+    }
     var pendingScrollEntryId by remember(book.id, initialEntryId) { mutableStateOf(initialEntryId) }
     var collapsedEntries by remember(book.id, currentChapterNum) { mutableStateOf(emptySet<String>()) }
 
@@ -111,7 +116,7 @@ fun ReaderScreen(
         ReadingTheme.SEPIA -> listOf(
             lerp(Color(0xFFF6EFE2), Color(0xFFD3BE97), sepiaWarmth),
             lerp(Color(0xFFFCF8F0), Color(0xFFDFCCA8), sepiaWarmth),
-            lerp(Color(0xFF2B2118), Color(0xFF221810), sepiaWarmth),
+            Color(0xFF2B2118),
             Color(0xFF8B4513)
         )
         ReadingTheme.LIGHT -> listOf(
@@ -132,17 +137,18 @@ fun ReaderScreen(
 
     // Whole-book search across all chapters when searchQuery is non-blank
     val wholeBookHits = remember(book, searchQuery) {
-        if (searchQuery.isBlank()) emptyList()
+        val q = searchQuery.trim()
+        if (q.isEmpty()) emptyList()
         else buildList {
             for (ch in book.chapters) {
                 for (entry in ch.entries) {
                     if (
-                        entry.moola.contains(searchQuery, ignoreCase = true) ||
-                        entry.bhashya.contains(searchQuery, ignoreCase = true) ||
-                        entry.teeka.contains(searchQuery, ignoreCase = true) ||
-                        entry.teekas.values.any { it.contains(searchQuery, ignoreCase = true) } ||
-                        entry.heading.contains(searchQuery, ignoreCase = true) ||
-                        entry.adhikarana.contains(searchQuery, ignoreCase = true)
+                        entry.moola.contains(q, ignoreCase = true) ||
+                        entry.bhashya.contains(q, ignoreCase = true) ||
+                        entry.teeka.contains(q, ignoreCase = true) ||
+                        entry.teekas.values.any { it.contains(q, ignoreCase = true) } ||
+                        entry.heading.contains(q, ignoreCase = true) ||
+                        entry.adhikarana.contains(q, ignoreCase = true)
                     ) {
                         add(BookSearchHit(ch.number, ch.titleSa, entry))
                     }
@@ -151,7 +157,6 @@ fun ReaderScreen(
         }
     }
 
-    // Distinct sub-sections (e.g. Pada / Valli / Anuvaka / Khanda / Brahmana) in the current chapter
     val subSections = remember(chapter) {
         val seen = LinkedHashSet<String>()
         val result = mutableListOf<Pair<String, String>>()
@@ -173,7 +178,6 @@ fun ReaderScreen(
         }
     }
 
-    // Jump directly to requested entry once chapter/entries update
     LaunchedEffect(currentChapterNum, pendingScrollEntryId, entries) {
         val targetId = pendingScrollEntryId ?: return@LaunchedEffect
         val targetIndex = entries.indexOfFirst { it.id == targetId }
@@ -187,7 +191,11 @@ fun ReaderScreen(
     val hasPrevTarget = currentChapterNum > 1 || (subSections.size > 1 && activeSubIdx > 0)
     val hasNextTarget = currentChapterNum < book.chapters.size || (subSections.size > 1 && activeSubIdx in 0 until subSections.lastIndex)
 
-    fun jumpToEntryInChapter(chapNum: Int, entryId: String) {
+    fun jumpToEntryInChapter(chapNum: Int, entryId: String, highlightQuery: String? = null) {
+        if (!highlightQuery.isNullOrBlank()) {
+            activeHighlightQuery = highlightQuery.trim()
+        }
+        collapsedEntries = collapsedEntries - entryId
         searchQuery = ""
         showSearch = false
         if (chapNum != currentChapterNum) {
@@ -357,8 +365,37 @@ fun ReaderScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     placeholder = { Text("Search across all chapters...") },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(Icons.Default.Close, contentDescription = "Clear search")
+                            }
+                        }
+                    },
                     singleLine = true
                 )
+            }
+
+            if (activeHighlightQuery.isNotBlank() && searchQuery.isBlank()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    InputChip(
+                        selected = true,
+                        onClick = { activeHighlightQuery = "" },
+                        label = { Text("Highlighting: $activeHighlightQuery", maxLines = 1) },
+                        trailingIcon = {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = "Clear highlight",
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    )
+                }
             }
 
             // Layer toggles: Moola / Shankara Bhashya / Teekas
@@ -395,7 +432,7 @@ fun ReaderScreen(
                 }
             }
 
-            // Single Compact Breadcrumb Bar (frees vertical reading space) + Next Sub-section (↓) button
+            // Single Compact Breadcrumb Bar + Next Section (↓)
             if (searchQuery.isBlank() && (book.chapters.size > 1 || subSections.isNotEmpty())) {
                 Surface(
                     color = cardColor.copy(alpha = 0.85f),
@@ -478,7 +515,6 @@ fun ReaderScreen(
             }
 
             if (searchQuery.isNotBlank()) {
-                // Whole-book search results
                 Text(
                     text = "${wholeBookHits.size} matches across ${book.titleSa}",
                     style = MaterialTheme.typography.labelSmall,
@@ -491,11 +527,20 @@ fun ReaderScreen(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     items(wholeBookHits, key = { "${it.chapterNumber}_${it.entry.id}" }) { hit ->
+                        val snippet = remember(hit.entry.id, searchQuery) {
+                            extractMatchSnippet(hit.entry, searchQuery)
+                        }
                         ElevatedCard(
                             colors = CardDefaults.elevatedCardColors(containerColor = cardColor),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { jumpToEntryInChapter(hit.chapterNumber, hit.entry.id) }
+                                .clickable {
+                                    jumpToEntryInChapter(
+                                        chapNum = hit.chapterNumber,
+                                        entryId = hit.entry.id,
+                                        highlightQuery = searchQuery
+                                    )
+                                }
                         ) {
                             Column(modifier = Modifier.padding(12.dp)) {
                                 Text(
@@ -506,17 +551,16 @@ fun ReaderScreen(
                                 )
                                 if (hit.entry.adhikarana.isNotBlank()) {
                                     Text(
-                                        text = hit.entry.adhikarana,
+                                        text = highlightQueryText(hit.entry.adhikarana, searchQuery),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = textColor.copy(alpha = 0.75f)
                                     )
                                 }
-                                val preview = hit.entry.moola.ifBlank { hit.entry.bhashya }
-                                if (preview.isNotBlank()) {
+                                if (snippet.isNotBlank()) {
                                     Spacer(Modifier.height(4.dp))
                                     Text(
-                                        text = preview,
-                                        maxLines = 2,
+                                        text = highlightQueryText(snippet, searchQuery),
+                                        maxLines = 3,
                                         overflow = TextOverflow.Ellipsis,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = textColor
@@ -551,6 +595,7 @@ fun ReaderScreen(
                             showMoola = showMoola,
                             showBhashya = showBhashya,
                             isCollapsed = isCollapsed,
+                            highlightQuery = activeHighlightQuery,
                             fontSize = fontSize,
                             lineSpacing = lineSpacing,
                             cardColor = cardColor,
@@ -817,6 +862,7 @@ private fun VerseCard(
     showMoola: Boolean,
     showBhashya: Boolean,
     isCollapsed: Boolean,
+    highlightQuery: String,
     fontSize: Float,
     lineSpacing: Float,
     cardColor: Color,
@@ -836,7 +882,6 @@ private fun VerseCard(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            // Adhikaranam badge + downward arrow for Next Adhikaranam
             if (entry.adhikarana.isNotBlank()) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -847,7 +892,7 @@ private fun VerseCard(
                         shape = MaterialTheme.shapes.extraSmall
                     ) {
                         Text(
-                            text = entry.adhikarana,
+                            text = highlightQueryText(entry.adhikarana, highlightQuery),
                             style = MaterialTheme.typography.labelMedium,
                             color = accentColor,
                             fontWeight = FontWeight.Bold,
@@ -871,7 +916,6 @@ private fun VerseCard(
                 }
             }
 
-            // Entry heading + Next Sutra/Mantra downward arrow + Copy + Collapse + Bookmark
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -882,7 +926,7 @@ private fun VerseCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = entry.heading,
+                        text = highlightQueryText(entry.heading, highlightQuery),
                         style = MaterialTheme.typography.labelLarge,
                         color = accentColor,
                         fontWeight = FontWeight.Bold,
@@ -933,7 +977,7 @@ private fun VerseCard(
             if (showMoola && entry.moola.isNotBlank()) {
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = entry.moola,
+                    text = highlightQueryText(entry.moola, highlightQuery),
                     fontSize = (fontSize + 1f).sp,
                     lineHeight = (fontSize * lineSpacing).sp,
                     fontWeight = FontWeight.SemiBold,
@@ -945,7 +989,6 @@ private fun VerseCard(
             if (!isCollapsed) {
                 if (showBhashya && entry.bhashya.isNotBlank()) {
                     Spacer(Modifier.height(12.dp))
-                    // Subtle left-accent commentary block
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -970,7 +1013,7 @@ private fun VerseCard(
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = entry.bhashya,
+                                text = highlightQueryText(entry.bhashya, highlightQuery),
                                 fontSize = fontSize.sp,
                                 lineHeight = (fontSize * lineSpacing).sp,
                                 color = textColor
@@ -1008,7 +1051,7 @@ private fun VerseCard(
                                     )
                                     Spacer(Modifier.height(4.dp))
                                     Text(
-                                        text = teekaText,
+                                        text = highlightQueryText(teekaText, highlightQuery),
                                         fontSize = (fontSize - 1f).sp,
                                         lineHeight = (fontSize * (lineSpacing - 0.05f)).sp,
                                         color = textColor.copy(alpha = 0.9f)

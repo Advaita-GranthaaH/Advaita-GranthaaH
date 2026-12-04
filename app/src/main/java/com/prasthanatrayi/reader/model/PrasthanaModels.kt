@@ -57,3 +57,10 @@ data class BookmarkItem(
     val heading: String,
     val preview: String
 )
+
+data class GlobalSearchHit(
+    val catalogItem: CatalogItem,
+    val chapterNumber: Int,
+    val chapterTitleSa: String,
+    val entry: VerseEntry
+)
