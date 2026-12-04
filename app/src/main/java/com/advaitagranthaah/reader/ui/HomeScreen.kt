@@ -1,4 +1,4 @@
-package com.prasthanatrayi.reader.ui
+package com.advaitagranthaah.reader.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
@@ -28,10 +28,10 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.prasthanatrayi.reader.model.BookmarkItem
-import com.prasthanatrayi.reader.model.CatalogItem
-import com.prasthanatrayi.reader.model.GlobalSearchHit
-import com.prasthanatrayi.reader.model.ReadingTheme
+import com.advaitagranthaah.reader.model.BookmarkItem
+import com.advaitagranthaah.reader.model.CatalogItem
+import com.advaitagranthaah.reader.model.GlobalSearchHit
+import com.advaitagranthaah.reader.model.ReadingTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 

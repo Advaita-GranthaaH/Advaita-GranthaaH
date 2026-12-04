@@ -1,4 +1,4 @@
-package com.prasthanatrayi.reader.model
+package com.advaitagranthaah.reader.model
 
 data class CatalogItem(
     val id: String,

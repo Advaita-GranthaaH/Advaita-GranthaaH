@@ -1,14 +1,14 @@
-package com.prasthanatrayi.reader.data
+package com.advaitagranthaah.reader.data
 
 import android.content.Context
-import com.prasthanatrayi.reader.model.BookmarkItem
-import com.prasthanatrayi.reader.model.CatalogItem
-import com.prasthanatrayi.reader.model.Chapter
-import com.prasthanatrayi.reader.model.GlobalSearchHit
-import com.prasthanatrayi.reader.model.ReadingTheme
-import com.prasthanatrayi.reader.model.ScriptureBook
-import com.prasthanatrayi.reader.model.TeekaOption
-import com.prasthanatrayi.reader.model.VerseEntry
+import com.advaitagranthaah.reader.model.BookmarkItem
+import com.advaitagranthaah.reader.model.CatalogItem
+import com.advaitagranthaah.reader.model.Chapter
+import com.advaitagranthaah.reader.model.GlobalSearchHit
+import com.advaitagranthaah.reader.model.ReadingTheme
+import com.advaitagranthaah.reader.model.ScriptureBook
+import com.advaitagranthaah.reader.model.TeekaOption
+import com.advaitagranthaah.reader.model.VerseEntry
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap

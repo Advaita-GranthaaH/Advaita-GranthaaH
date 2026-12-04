@@ -1,11 +1,11 @@
-package com.prasthanatrayi.reader.ui
+package com.advaitagranthaah.reader.ui
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import com.prasthanatrayi.reader.model.VerseEntry
+import com.advaitagranthaah.reader.model.VerseEntry
 
 fun highlightQueryText(
     text: String,

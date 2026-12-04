@@ -7,11 +7,11 @@ val appVersionCode = System.getenv("APP_VERSION_CODE")?.toIntOrNull() ?: 1
 val appVersionName = System.getenv("APP_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.0.0"
 
 android {
-    namespace = "com.prasthanatrayi.reader"
+    namespace = "com.advaitagranthaah.reader"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.prasthanatrayi.reader"
+        applicationId = "com.advaitagranthaah.reader"
         minSdk = 24
         targetSdk = 35
         versionCode = appVersionCode
@@ -19,7 +19,7 @@ android {
     }
 
     base {
-        archivesName.set("AdvaitaGranthavali-Offline-v$appVersionName")
+        archivesName.set("AdvaitaGranthaaH-Offline-v$appVersionName")
     }
 
     signingConfigs {

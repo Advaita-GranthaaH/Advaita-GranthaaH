@@ -1,4 +1,4 @@
-package com.prasthanatrayi.reader.ui
+package com.advaitagranthaah.reader.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -39,11 +39,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.prasthanatrayi.reader.model.BookmarkItem
-import com.prasthanatrayi.reader.model.ReadingTheme
-import com.prasthanatrayi.reader.model.ScriptureBook
-import com.prasthanatrayi.reader.model.TeekaOption
-import com.prasthanatrayi.reader.model.VerseEntry
+import com.advaitagranthaah.reader.model.BookmarkItem
+import com.advaitagranthaah.reader.model.ReadingTheme
+import com.advaitagranthaah.reader.model.ScriptureBook
+import com.advaitagranthaah.reader.model.TeekaOption
+import com.advaitagranthaah.reader.model.VerseEntry
 import kotlinx.coroutines.launch
 
 private data class BookSearchHit(
