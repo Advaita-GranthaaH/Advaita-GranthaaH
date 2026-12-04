@@ -3,6 +3,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val appVersionCode = System.getenv("APP_VERSION_CODE")?.toIntOrNull() ?: 1
+val appVersionName = System.getenv("APP_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.0.0"
+
 android {
     namespace = "com.prasthanatrayi.reader"
     compileSdk = 35
@@ -11,12 +14,12 @@ android {
         applicationId = "com.prasthanatrayi.reader"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
     }
 
     base {
-        archivesName.set("PrasthanaTrayi-Offline-v${defaultConfig.versionName}")
+        archivesName.set("PrasthanaTrayi-Offline-v$appVersionName")
     }
 
     signingConfigs {
