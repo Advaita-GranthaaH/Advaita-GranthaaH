@@ -58,7 +58,6 @@ fun ReaderScreen(
             listOf(TeekaOption("default", book.teekaNameSa.ifBlank { "आनन्दगिरिटीका" }))
         }
     }
-    // Enable the primary commentary by default; allow independent toggling (or switching) of all commentaries
     var enabledTeekas by remember(book.id) {
         mutableStateOf(setOf(teekaOptions.first().id))
     }
@@ -125,12 +124,23 @@ fun ReaderScreen(
         result
     }
 
-    // Scroll to requested entry once chapter/list updates
+    // Track the currently visible sub-section so the active Pada / Valli / Khanda chip stays highlighted
+    val activeSubSection by remember(filteredEntries) {
+        derivedStateOf {
+            if (filteredEntries.isEmpty()) ""
+            else {
+                val idx = listState.firstVisibleItemIndex.coerceIn(0, filteredEntries.lastIndex)
+                filteredEntries[idx].subSection
+            }
+        }
+    }
+
+    // Jump directly to requested entry once chapter/list updates (no dizzying fast-scroll)
     LaunchedEffect(currentChapterNum, pendingScrollEntryId, filteredEntries) {
         val targetId = pendingScrollEntryId ?: return@LaunchedEffect
         val targetIndex = filteredEntries.indexOfFirst { it.id == targetId }
         if (targetIndex >= 0) {
-            listState.animateScrollToItem(targetIndex)
+            listState.scrollToItem(targetIndex)
             pendingScrollEntryId = null
         }
     }
@@ -298,7 +308,8 @@ fun ReaderScreen(
                                 )
                             },
                             colors = AssistChipDefaults.assistChipColors(
-                                containerColor = if (ch.number == currentChapterNum) accentColor.copy(alpha = 0.2f) else cardColor
+                                containerColor = if (ch.number == currentChapterNum) accentColor.copy(alpha = 0.2f) else cardColor,
+                                labelColor = if (ch.number == currentChapterNum) accentColor else textColor
                             )
                         )
                     }
@@ -315,24 +326,31 @@ fun ReaderScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     subSections.forEach { (secName, firstId) ->
+                        val isActive = secName == activeSubSection
                         AssistChip(
                             onClick = {
-                                searchQuery = ""
-                                val idx = filteredEntries.indexOfFirst { it.id == firstId }
-                                if (idx >= 0) {
-                                    scope.launch { listState.animateScrollToItem(idx) }
-                                } else {
+                                if (searchQuery.isNotEmpty()) {
+                                    searchQuery = ""
                                     pendingScrollEntryId = firstId
+                                } else {
+                                    val idx = filteredEntries.indexOfFirst { it.id == firstId }
+                                    if (idx >= 0) {
+                                        scope.launch { listState.scrollToItem(idx) }
+                                    }
                                 }
                             },
                             label = {
                                 Text(
                                     secName,
                                     style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
                                     maxLines = 1
                                 )
                             },
-                            colors = AssistChipDefaults.assistChipColors(containerColor = cardColor)
+                            colors = AssistChipDefaults.assistChipColors(
+                                containerColor = if (isActive) accentColor.copy(alpha = 0.2f) else cardColor,
+                                labelColor = if (isActive) accentColor else textColor
+                            )
                         )
                     }
                 }
@@ -385,14 +403,14 @@ fun ReaderScreen(
             onDismiss = { showNavigatorSheet = false },
             onSelectEntry = { chapNum, entryId ->
                 showNavigatorSheet = false
-                searchQuery = ""
-                if (chapNum != currentChapterNum) {
+                if (chapNum != currentChapterNum || searchQuery.isNotEmpty()) {
+                    searchQuery = ""
                     pendingScrollEntryId = entryId
                     currentChapterNum = chapNum
                 } else {
                     val idx = chapter?.entries?.indexOfFirst { it.id == entryId } ?: -1
                     if (idx >= 0) {
-                        scope.launch { listState.animateScrollToItem(idx) }
+                        scope.launch { listState.scrollToItem(idx) }
                     }
                 }
             }
