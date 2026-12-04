@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -96,6 +97,12 @@ fun ReaderScreen(
     }
     var pendingScrollEntryId by remember(book.id, initialEntryId) { mutableStateOf(initialEntryId) }
     var collapsedEntries by remember(book.id, currentChapterNum) { mutableStateOf(emptySet<String>()) }
+
+    val config = LocalConfiguration.current
+    val isTablet = config.smallestScreenWidthDp >= 600
+    val useTwoPane = isTablet && config.screenWidthDp >= 720
+    var showTabletToc by remember { mutableStateOf(true) }
+    var sideBySide by remember(book.id) { mutableStateOf(true) }
 
     val listState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -256,25 +263,12 @@ fun ReaderScreen(
         }
     }
 
-    ModalNavigationDrawer(
-        drawerState = drawerState,
-        drawerContent = {
-            NavigatorDrawerSheet(
-                book = book,
-                currentChapterNum = currentChapterNum,
-                cardColor = cardColor,
-                textColor = textColor,
-                accentColor = accentColor,
-                onSelectEntry = { chapNum, entryId ->
-                    scope.launch { drawerState.close() }
-                    jumpToEntryInChapter(chapNum, entryId)
-                }
-            )
-        }
-    ) {
-    Scaffold(
-        containerColor = bgColor,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+    @Composable
+    fun ReaderScaffoldContent(modifier: Modifier = Modifier) {
+        Scaffold(
+            modifier = modifier,
+            containerColor = bgColor,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -287,7 +281,12 @@ fun ReaderScreen(
                     }
                 },
                 title = {
-                    Column(modifier = Modifier.clickable { scope.launch { drawerState.open() } }) {
+                    Column(
+                        modifier = Modifier.clickable {
+                            if (useTwoPane) showTabletToc = !showTabletToc
+                            else scope.launch { drawerState.open() }
+                        }
+                    ) {
                         Text(
                             book.titleSa,
                             style = MaterialTheme.typography.titleMedium,
@@ -305,7 +304,12 @@ fun ReaderScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                    IconButton(
+                        onClick = {
+                            if (useTwoPane) showTabletToc = !showTabletToc
+                            else scope.launch { drawerState.open() }
+                        }
+                    ) {
                         Icon(Icons.Default.Menu, contentDescription = "Section & Verse Navigator", tint = textColor)
                     }
                     IconButton(onClick = {
@@ -350,7 +354,10 @@ fun ReaderScreen(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
                                 .weight(1f, fill = false)
-                                .clickable { scope.launch { drawerState.open() } }
+                                .clickable {
+                                    if (useTwoPane) showTabletToc = !showTabletToc
+                                    else scope.launch { drawerState.open() }
+                                }
                         )
                         TextButton(
                             onClick = { navigateNext() },
@@ -442,6 +449,13 @@ fun ReaderScreen(
                         label = { Text(opt.nameSa) }
                     )
                 }
+                if (useTwoPane && teekaOptions.isNotEmpty()) {
+                    FilterChip(
+                        selected = sideBySide,
+                        onClick = { sideBySide = !sideBySide },
+                        label = { Text("पार्श्वे (Side-by-Side)") }
+                    )
+                }
             }
 
             // Single Compact Breadcrumb Bar + Next Section (↓)
@@ -474,7 +488,10 @@ fun ReaderScreen(
                         Row(
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable { scope.launch { drawerState.open() } },
+                                .clickable {
+                                    if (useTwoPane) showTabletToc = !showTabletToc
+                                    else scope.launch { drawerState.open() }
+                                },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
@@ -583,95 +600,151 @@ fun ReaderScreen(
                     }
                 }
             } else {
-                LazyColumn(
-                    state = listState,
-                    contentPadding = PaddingValues(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxSize()
+                val maxCardWidth = when {
+                    useTwoPane && sideBySide -> 1040.dp
+                    isTablet -> 780.dp
+                    else -> 2000.dp
+                }
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.TopCenter
                 ) {
-                    itemsIndexed(entries, key = { _, entry -> entry.id }) { index, entry ->
-                        val isBookmarked = bookmarks.any {
-                            it.bookId == book.id && it.chapterNumber == currentChapterNum && it.entryId == entry.id
-                        }
-                        val hasNextAdh = entry.adhikarana.isNotBlank() && (
-                            (index + 1 until entries.size).any { entries[it].adhikarana.isNotBlank() } ||
-                                currentChapterNum < book.chapters.size
-                            )
-                        val hasNextVerse = index + 1 < entries.size || currentChapterNum < book.chapters.size
-                        val isCollapsed = entry.id in collapsedEntries
+                    LazyColumn(
+                        state = listState,
+                        contentPadding = PaddingValues(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier
+                            .widthIn(max = maxCardWidth)
+                            .fillMaxSize()
+                    ) {
+                        itemsIndexed(entries, key = { _, entry -> entry.id }) { index, entry ->
+                            val isBookmarked = bookmarks.any {
+                                it.bookId == book.id && it.chapterNumber == currentChapterNum && it.entryId == entry.id
+                            }
+                            val hasNextAdh = entry.adhikarana.isNotBlank() && (
+                                (index + 1 until entries.size).any { entries[it].adhikarana.isNotBlank() } ||
+                                    currentChapterNum < book.chapters.size
+                                )
+                            val hasNextVerse = index + 1 < entries.size || currentChapterNum < book.chapters.size
+                            val isCollapsed = entry.id in collapsedEntries
 
-                        VerseCard(
-                            entry = entry,
-                            proseLabelSa = book.proseLabelSa.ifBlank { "श्रीशाङ्करभाष्यम्" },
-                            teekaOptions = teekaOptions,
-                            enabledTeekas = enabledTeekas,
-                            showMoola = showMoola,
-                            showBhashya = showBhashya,
-                            isCollapsed = isCollapsed,
-                            highlightQuery = activeHighlightQuery,
-                            fontSize = fontSize,
-                            lineSpacing = lineSpacing,
-                            cardColor = cardColor,
-                            textColor = textColor,
-                            accentColor = accentColor,
-                            isBookmarked = isBookmarked,
-                            hasNextAdhikarana = hasNextAdh,
-                            hasNextVerse = hasNextVerse,
-                            onJumpNextAdhikarana = { jumpToNextAdhikaranam(index) },
-                            onJumpNextVerse = { jumpToNextVerse(index) },
-                            onToggleCollapse = {
-                                collapsedEntries = if (isCollapsed) {
-                                    collapsedEntries - entry.id
-                                } else {
-                                    collapsedEntries + entry.id
-                                }
-                            },
-                            onCopy = {
-                                val copied = buildString {
-                                    if (entry.moola.isNotBlank()) appendLine(entry.moola)
-                                    if (showBhashya && entry.bhashya.isNotBlank()) {
-                                        appendLine()
-                                        appendLine("॥ ${book.proseLabelSa.ifBlank { "श्रीशाङ्करभाष्यम्" }} ॥")
-                                        appendLine(entry.bhashya)
+                            VerseCard(
+                                entry = entry,
+                                proseLabelSa = book.proseLabelSa.ifBlank { "श्रीशाङ्करभाष्यम्" },
+                                teekaOptions = teekaOptions,
+                                enabledTeekas = enabledTeekas,
+                                showMoola = showMoola,
+                                showBhashya = showBhashya,
+                                sideBySide = useTwoPane && sideBySide,
+                                isCollapsed = isCollapsed,
+                                highlightQuery = activeHighlightQuery,
+                                fontSize = fontSize,
+                                lineSpacing = lineSpacing,
+                                cardColor = cardColor,
+                                textColor = textColor,
+                                accentColor = accentColor,
+                                isBookmarked = isBookmarked,
+                                hasNextAdhikarana = hasNextAdh,
+                                hasNextVerse = hasNextVerse,
+                                onJumpNextAdhikarana = { jumpToNextAdhikaranam(index) },
+                                onJumpNextVerse = { jumpToNextVerse(index) },
+                                onToggleCollapse = {
+                                    collapsedEntries = if (isCollapsed) {
+                                        collapsedEntries - entry.id
+                                    } else {
+                                        collapsedEntries + entry.id
                                     }
-                                    teekaOptions.forEach { opt ->
-                                        if (opt.id in enabledTeekas) {
-                                            val t = entry.teekas[opt.id]
-                                                ?: if (opt.id == teekaOptions.first().id) entry.teeka else ""
-                                            if (t.isNotBlank()) {
-                                                appendLine()
-                                                appendLine("॥ ${opt.nameSa} ॥")
-                                                appendLine(t)
+                                },
+                                onCopy = {
+                                    val copied = buildString {
+                                        if (entry.moola.isNotBlank()) appendLine(entry.moola)
+                                        if (showBhashya && entry.bhashya.isNotBlank()) {
+                                            appendLine()
+                                            appendLine("॥ ${book.proseLabelSa.ifBlank { "श्रीशाङ्करभाष्यम्" }} ॥")
+                                            appendLine(entry.bhashya)
+                                        }
+                                        teekaOptions.forEach { opt ->
+                                            if (opt.id in enabledTeekas) {
+                                                val t = entry.teekas[opt.id]
+                                                    ?: if (opt.id == teekaOptions.first().id) entry.teeka else ""
+                                                if (t.isNotBlank()) {
+                                                    appendLine()
+                                                    appendLine("॥ ${opt.nameSa} ॥")
+                                                    appendLine(t)
+                                                }
                                             }
                                         }
+                                        append("\n— ${book.titleSa} (${entry.heading})")
+                                    }.trim()
+                                    clipboard.setText(AnnotatedString(copied))
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar("Copied with citation")
                                     }
-                                    append("\n— ${book.titleSa} (${entry.heading})")
-                                }.trim()
-                                clipboard.setText(AnnotatedString(copied))
-                                scope.launch {
-                                    snackbarHostState.showSnackbar("Copied with citation")
-                                }
-                            },
-                            onToggleBookmark = {
-                                onToggleBookmark(
-                                    BookmarkItem(
-                                        bookId = book.id,
-                                        bookTitleSa = book.titleSa,
-                                        chapterNumber = currentChapterNum,
-                                        entryId = entry.id,
-                                        heading = entry.heading,
-                                        preview = entry.moola.ifBlank { entry.bhashya }.take(120)
+                                },
+                                onToggleBookmark = {
+                                    onToggleBookmark(
+                                        BookmarkItem(
+                                            bookId = book.id,
+                                            bookTitleSa = book.titleSa,
+                                            chapterNumber = currentChapterNum,
+                                            entryId = entry.id,
+                                            heading = entry.heading,
+                                            preview = entry.moola.ifBlank { entry.bhashya }.take(120)
+                                        )
                                     )
-                                )
-                            }
-                        )
+                                }
+                            )
+                        }
                     }
                 }
             }
         }
     }
+    } // end ReaderScaffoldContent
 
-    } // end ModalNavigationDrawer
+    if (useTwoPane) {
+        Row(modifier = Modifier.fillMaxSize()) {
+            if (showTabletToc) {
+                Surface(
+                    color = cardColor,
+                    contentColor = textColor,
+                    modifier = Modifier
+                        .width(275.dp)
+                        .fillMaxHeight()
+                ) {
+                    NavigatorContent(
+                        book = book,
+                        currentChapterNum = currentChapterNum,
+                        accentColor = accentColor,
+                        onSelectEntry = { chapNum, entryId ->
+                            jumpToEntryInChapter(chapNum, entryId)
+                        }
+                    )
+                }
+                VerticalDivider()
+            }
+            ReaderScaffoldContent(modifier = Modifier.weight(1f).fillMaxHeight())
+        }
+    } else {
+        ModalNavigationDrawer(
+            drawerState = drawerState,
+            drawerContent = {
+                NavigatorDrawerSheet(
+                    book = book,
+                    currentChapterNum = currentChapterNum,
+                    cardColor = cardColor,
+                    textColor = textColor,
+                    accentColor = accentColor,
+                    onSelectEntry = { chapNum, entryId ->
+                        scope.launch { drawerState.close() }
+                        jumpToEntryInChapter(chapNum, entryId)
+                    }
+                )
+            }
+        ) {
+            ReaderScaffoldContent(modifier = Modifier.fillMaxSize())
+        }
+    }
 
     if (showSettingsSheet) {
         ModalBottomSheet(onDismissRequest = { showSettingsSheet = false }) {
@@ -735,6 +808,27 @@ private fun NavigatorDrawerSheet(
     accentColor: Color,
     onSelectEntry: (chapterNum: Int, entryId: String) -> Unit
 ) {
+    ModalDrawerSheet(
+        drawerContainerColor = cardColor,
+        drawerContentColor = textColor,
+        modifier = Modifier.widthIn(max = 320.dp)
+    ) {
+        NavigatorContent(
+            book = book,
+            currentChapterNum = currentChapterNum,
+            accentColor = accentColor,
+            onSelectEntry = onSelectEntry
+        )
+    }
+}
+
+@Composable
+private fun NavigatorContent(
+    book: ScriptureBook,
+    currentChapterNum: Int,
+    accentColor: Color,
+    onSelectEntry: (chapterNum: Int, entryId: String) -> Unit
+) {
     var navChapterNum by remember(currentChapterNum) { mutableIntStateOf(currentChapterNum) }
     var filterAdhikaranaOnly by remember { mutableStateOf(false) }
 
@@ -743,16 +837,11 @@ private fun NavigatorDrawerSheet(
         navChapter?.entries?.any { it.adhikarana.isNotBlank() } == true
     }
 
-    ModalDrawerSheet(
-        drawerContainerColor = cardColor,
-        drawerContentColor = textColor,
-        modifier = Modifier.widthIn(max = 320.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 14.dp)
-        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -870,6 +959,7 @@ private fun VerseCard(
     enabledTeekas: Set<String>,
     showMoola: Boolean,
     showBhashya: Boolean,
+    sideBySide: Boolean,
     isCollapsed: Boolean,
     highlightQuery: String,
     fontSize: Float,
@@ -996,11 +1086,19 @@ private fun VerseCard(
             }
 
             if (!isCollapsed) {
-                if (showBhashya && entry.bhashya.isNotBlank()) {
-                    Spacer(Modifier.height(12.dp))
+                val activeTeekaItems = teekaOptions.mapNotNull { opt ->
+                    if (opt.id in enabledTeekas) {
+                        val teekaText = entry.teekas[opt.id]
+                            ?: if (opt.id == teekaOptions.first().id) entry.teeka else ""
+                        if (teekaText.isNotBlank()) opt to teekaText else null
+                    } else null
+                }
+                val hasBhashyaBlock = showBhashya && entry.bhashya.isNotBlank()
+
+                @Composable
+                fun BhashyaBlock(modifier: Modifier = Modifier) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
+                        modifier = modifier
                             .height(IntrinsicSize.Min)
                             .background(accentColor.copy(alpha = 0.06f), shape = MaterialTheme.shapes.small)
                             .padding(end = 10.dp, top = 8.dp, bottom = 8.dp)
@@ -1031,12 +1129,10 @@ private fun VerseCard(
                     }
                 }
 
-                teekaOptions.forEach { opt ->
-                    if (opt.id in enabledTeekas) {
-                        val teekaText = entry.teekas[opt.id]
-                            ?: if (opt.id == teekaOptions.first().id) entry.teeka else ""
-                        if (teekaText.isNotBlank()) {
-                            Spacer(Modifier.height(10.dp))
+                @Composable
+                fun TeekaBlocks(modifier: Modifier = Modifier) {
+                    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        activeTeekaItems.forEach { (opt, teekaText) ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1068,6 +1164,27 @@ private fun VerseCard(
                                 }
                             }
                         }
+                    }
+                }
+
+                if (sideBySide && hasBhashyaBlock && activeTeekaItems.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        BhashyaBlock(modifier = Modifier.weight(1f))
+                        TeekaBlocks(modifier = Modifier.weight(1f))
+                    }
+                } else {
+                    if (hasBhashyaBlock) {
+                        Spacer(Modifier.height(12.dp))
+                        BhashyaBlock(modifier = Modifier.fillMaxWidth())
+                    }
+                    if (activeTeekaItems.isNotEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        TeekaBlocks(modifier = Modifier.fillMaxWidth())
                     }
                 }
             }
