@@ -11,12 +11,12 @@ import json
 import os
 import re
 import time
-from urllib.parse import urljoin, urlparse, parse_qs
+from urllib.parse import urljoin
 
 import requests
-from bs4 import BeautifulSoup, Tag
+from bs4 import BeautifulSoup, NavigableString, Tag
 
-BASE_URL = "https://advaitasharada.sringeri.net/"
+BASE_URL = "https://advaitasharada.sringeri.net"
 OUT_DIR = os.path.join("app", "src", "main", "assets", "prasthana_trayi")
 
 HEADERS = {
@@ -35,10 +35,9 @@ TEXTS = [
         "titleSa": "ईशावास्योपनिषत्",
         "titleEn": "Isha Upanishad",
         "teekaNameSa": "आनन्दगिरिटीका",
-        "keywords": ["ईशावास्य", "आनन्दगिरिटीका"],
-        "slug": "Isha",
-        "vyakhya": "AG",
-        "pages": 1,
+        "work": "isha-bhashya",
+        "vy": "AIS",
+        "entryLabel": "मन्त्रः",
     },
     {
         "id": "kena_pada",
@@ -46,10 +45,9 @@ TEXTS = [
         "titleSa": "केनोपनिषत् (पदभाष्यम्)",
         "titleEn": "Kena Upanishad (Pada Bhashya)",
         "teekaNameSa": "आनन्दगिरिटीका",
-        "keywords": ["केन", "पदभाष्य"],
-        "slug": "KenaPada",
-        "vyakhya": "AG",
-        "pages": 4,
+        "work": "kena-pada-bhashya",
+        "vy": "AKP",
+        "entryLabel": "मन्त्रः",
     },
     {
         "id": "kena_vakya",
@@ -57,10 +55,9 @@ TEXTS = [
         "titleSa": "केनोपनिषत् (वाक्यभाष्यम्)",
         "titleEn": "Kena Upanishad (Vakya Bhashya)",
         "teekaNameSa": "आनन्दगिरिटीका",
-        "keywords": ["केन", "वाक्यभाष्य"],
-        "slug": "KenaVakya",
-        "vyakhya": "AG",
-        "pages": 4,
+        "work": "kena-vakya-bhashya",
+        "vy": "AKV",
+        "entryLabel": "मन्त्रः",
     },
     {
         "id": "katha",
@@ -68,10 +65,9 @@ TEXTS = [
         "titleSa": "कठोपनिषत्",
         "titleEn": "Katha Upanishad",
         "teekaNameSa": "आनन्दगिरिटीका",
-        "keywords": ["काठक"],
-        "slug": "Kathaka",
-        "vyakhya": "AG",
-        "pages": 2,
+        "work": "kathaka-bhashya",
+        "vy": "AK",
+        "entryLabel": "मन्त्रः",
     },
     {
         "id": "prashna",
@@ -79,10 +75,9 @@ TEXTS = [
         "titleSa": "प्रश्नोपनिषत्",
         "titleEn": "Prashna Upanishad",
         "teekaNameSa": "आनन्दगिरिटीका",
-        "keywords": ["प्रश्न"],
-        "slug": "Prashna",
-        "vyakhya": "AG",
-        "pages": 6,
+        "work": "prashna-bhashya",
+        "vy": "AP",
+        "entryLabel": "मन्त्रः",
     },
     {
         "id": "mundaka",
@@ -90,10 +85,9 @@ TEXTS = [
         "titleSa": "मुण्डकोपनिषत्",
         "titleEn": "Mundaka Upanishad",
         "teekaNameSa": "आनन्दगिरिटीका",
-        "keywords": ["मुण्डक"],
-        "slug": "Mundaka",
-        "vyakhya": "AG",
-        "pages": 3,
+        "work": "mundaka-bhashya",
+        "vy": "AM",
+        "entryLabel": "मन्त्रः",
     },
     {
         "id": "mandukya",
@@ -101,10 +95,9 @@ TEXTS = [
         "titleSa": "माण्डूक्योपनिषत्",
         "titleEn": "Mandukya Upanishad & Karika",
         "teekaNameSa": "आनन्दगिरिटीका",
-        "keywords": ["माण्डूक्य"],
-        "slug": "Mandukya",
-        "vyakhya": "AG",
-        "pages": 4,
+        "work": "mandukya-karika-bhashya",
+        "vy": "AY",
+        "entryLabel": "मन्त्रः / कारिका",
     },
     {
         "id": "taittiriya",
@@ -112,10 +105,9 @@ TEXTS = [
         "titleSa": "तैत्तिरीयोपनिषत्",
         "titleEn": "Taittiriya Upanishad",
         "teekaNameSa": "आनन्दगिरिटीका",
-        "keywords": ["तैत्तिरीय"],
-        "slug": "Taitiriya",
-        "vyakhya": "AG",
-        "pages": 3,
+        "work": "taittiriya-bhashya",
+        "vy": "AT",
+        "entryLabel": "अनुवाकः",
     },
     {
         "id": "aitareya",
@@ -123,10 +115,9 @@ TEXTS = [
         "titleSa": "ऐतरेयोपनिषत्",
         "titleEn": "Aitareya Upanishad",
         "teekaNameSa": "आनन्दगिरिटीका",
-        "keywords": ["ऐतरेय"],
-        "slug": "Aitareya",
-        "vyakhya": "AG",
-        "pages": 3,
+        "work": "aitareya-bhashya",
+        "vy": "AA",
+        "entryLabel": "मन्त्रः",
     },
     {
         "id": "chandogya",
@@ -134,10 +125,9 @@ TEXTS = [
         "titleSa": "छान्दोग्योपनिषत्",
         "titleEn": "Chandogya Upanishad",
         "teekaNameSa": "आनन्दगिरिटीका",
-        "keywords": ["छान्दोग्य"],
-        "slug": "Chandogya",
-        "vyakhya": "AG",
-        "pages": 8,
+        "work": "chandogya-bhashya",
+        "vy": "AC",
+        "entryLabel": "मन्त्रः",
     },
     {
         "id": "brihadaranyaka",
@@ -145,10 +135,9 @@ TEXTS = [
         "titleSa": "बृहदारण्यकोपनिषत्",
         "titleEn": "Brihadaranyaka Upanishad",
         "teekaNameSa": "आनन्दगिरिटीका",
-        "keywords": ["बृहदारण्यक"],
-        "slug": "Brha",
-        "vyakhya": "AG",
-        "pages": 6,
+        "work": "brihadaranyaka-bhashya",
+        "vy": "AB",
+        "entryLabel": "मन्त्रः",
     },
     # --- Nyaya Prasthanam (Brahma Sutras) ---
     {
@@ -157,10 +146,9 @@ TEXTS = [
         "titleSa": "ब्रह्मसूत्राणि",
         "titleEn": "Brahma Sutras",
         "teekaNameSa": "न्यायनिर्णयव्याख्या (आनन्दगिरिः)",
-        "keywords": ["न्यायनिर्णय"],
-        "slug": "BS",
-        "vyakhya": "NN",
-        "pages": 4,
+        "work": "brahmasutra-bhashya",
+        "vy": "NY",
+        "entryLabel": "सूत्रम्",
     },
     # --- Smriti Prasthanam (Bhagavad Gita) ---
     {
@@ -169,26 +157,11 @@ TEXTS = [
         "titleSa": "श्रीमद्भगवद्गीता",
         "titleEn": "Srimad Bhagavad Gita",
         "teekaNameSa": "आनन्दगिरिटीका",
-        "keywords": ["गीताभाष्य"],
-        "slug": "Gita",
-        "vyakhya": "AG",
-        "pages": 18,
+        "work": "bhagavadgita-bhashya",
+        "vy": "AG",
+        "entryLabel": "श्लोकः",
     },
 ]
-
-UI_CHROME_SKIP = (
-    "अद्वैतशारदा",
-    "दक्षिणाम्नाय श्रीशारदापीठम्",
-    "मुख्यपृष्ठम्",
-    "अन्वेषणम्",
-    "चिह्नितानि",
-    "सङ्केताक्षराणि",
-    "इतिहासः",
-    "अभिप्रायः",
-    "For feedback",
-    "All rights reserved",
-    "देवनागरी IAST",
-)
 
 
 def fetch_url(session: requests.Session, url: str, retries: int = 3) -> str | None:
@@ -198,195 +171,168 @@ def fetch_url(session: requests.Session, url: str, retries: int = 3) -> str | No
             if resp.status_code == 200:
                 resp.encoding = "utf-8"
                 return resp.text
+            if resp.status_code == 404:
+                return None
             print(f"  [WARN] HTTP {resp.status_code} for {url}")
         except requests.RequestException as exc:
             print(f"  [WARN] Attempt {attempt + 1} failed for {url}: {exc}")
-        time.sleep(1.0 + attempt)
+        time.sleep(0.8 + attempt)
     return None
 
 
-def discover_homepage_links(session: requests.Session) -> list[tuple[str, str]]:
-    html = fetch_url(session, BASE_URL)
-    if not html:
-        return []
-    soup = BeautifulSoup(html, "lxml")
-    links = []
-    for a in soup.find_all("a", href=True):
-        text = " ".join(a.get_text(" ", strip=True).split())
-        href = urljoin(BASE_URL, a["href"])
-        if "/display/" in href:
-            links.append((text, href))
-    print(f"Discovered {len(links)} display links on homepage.")
-    return links
-
-
-def resolve_base_url(item: dict, homepage_links: list[tuple[str, str]]) -> tuple[str, str]:
-    kws = item["keywords"]
-    for text, href in homepage_links:
-        if "/display/bhashyaVyakhya/" in href and all(k in text for k in kws):
-            parsed = urlparse(href)
-            parts = [p for p in parsed.path.split("/") if p]
-            if len(parts) >= 3:
-                slug = parts[2]
-                qs = parse_qs(parsed.query)
-                vyakhya = qs.get("vyakhya", [item["vyakhya"]])[0]
-                return slug, vyakhya
-    return item["slug"], item["vyakhya"]
+def fetch_json(session: requests.Session, url: str, retries: int = 3) -> dict | None:
+    for attempt in range(retries):
+        try:
+            resp = session.get(url, headers=HEADERS, timeout=30)
+            if resp.status_code == 200:
+                resp.encoding = "utf-8"
+                return resp.json()
+            if resp.status_code == 404:
+                return None
+            print(f"  [WARN] HTTP {resp.status_code} for {url}")
+        except (requests.RequestException, ValueError) as exc:
+            print(f"  [WARN] Attempt {attempt + 1} failed for {url}: {exc}")
+        time.sleep(0.8 + attempt)
+    return None
 
 
 def clean_text(text: str) -> str:
-    return re.sub(r"\s+", " ", text or "").strip()
+    if not text:
+        return ""
+    # Strip invisible soft hyphens inserted for Devanagari line-breaking
+    text = text.replace("\u00ad", "").replace("\u200b", "")
+    # Collapse spaces/tabs per line while preserving explicit newlines
+    lines = [re.sub(r"[ \t]+", " ", line).strip() for line in text.splitlines()]
+    return "\n".join(line for line in lines if line)
 
 
-def ancestor_hints(tag: Tag) -> str:
-    """Collects self + up to 4 ancestor classes/ids to identify moola/bhashya/teeka."""
-    hints = []
-    cur = tag
-    for _ in range(5):
-        if not cur or not isinstance(cur, Tag):
-            break
-        cls = " ".join(cur.get("class", []))
-        tid = str(cur.get("id", ""))
-        if cls:
-            hints.append(cls)
-        if tid:
-            hints.append(tid)
-        cur = cur.parent
-    return " ".join(hints).lower()
+def extract_html_text(el: Tag | str, preserve_breaks: bool = True) -> str:
+    if isinstance(el, str):
+        soup = BeautifulSoup(el, "lxml")
+    else:
+        soup = el
+    if preserve_breaks:
+        for br in soup.find_all("br"):
+            br.replace_with(NavigableString("\n"))
+    return clean_text(soup.get_text(" " if not preserve_breaks else ""))
 
 
-def iter_leaf_blocks(root: Tag):
-    """Yields block-level elements in document order that don't contain nested block tags."""
-    block_tags = {"p", "div", "section", "article", "li", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6"}
-    for el in root.find_all(block_tags):
-        # Skip if it wraps other block-level elements (we'll visit its children instead)
-        if el.find(block_tags):
-            continue
-        txt = clean_text(el.get_text(" ", strip=True))
-        if txt:
-            yield el, txt
-
-
-def split_inline_markers(text: str) -> list[tuple[str | None, str]]:
-    """
-    If a single paragraph combines Moola + भाष्यम् + आनन्दगिरिटीका,
-    splits it cleanly into labeled segments.
-    """
-    pattern = re.compile(
-        r"(आनन्दगिरिटीका\.?|न्यायनिर्णयव्याख्या\.?|न्यायनिर्णयः\.?|श्रीशाङ्करभाष्यम्\.?|भाष्यम्\.?)"
-    )
-    parts = pattern.split(text)
-    if len(parts) <= 1:
-        return [(None, text)]
-
-    segments = []
-    current_label = None
-    for part in parts:
-        p = part.strip()
-        if not p:
-            continue
-        if any(k in p for k in ("आनन्दगिरि", "न्यायनिर्णय")):
-            current_label = "teeka"
-            segments.append(("teeka", p))
-        elif "भाष्यम्" in p:
-            current_label = "bhashya"
-            segments.append(("bhashya", p))
-        else:
-            segments.append((current_label, p))
-    return segments
-
-
-def parse_chapter_html(html: str, page_num: int, debug_dump: bool = False) -> dict:
+def discover_chunks(session: requests.Session, work: str) -> list[tuple[str, str]]:
+    """Fetches chunk 1 of a work and extracts all (chunk_slug, title_sa) from the sidebar TOC."""
+    first_url = f"{BASE_URL}/read/{work}/1"
+    html = fetch_url(session, first_url)
+    if not html:
+        return []
     soup = BeautifulSoup(html, "lxml")
+    chunks: list[tuple[str, str]] = []
+    seen = set()
+    prefix = f"/read/{work}/"
+    for a in soup.select(f'.side ol a[href^="{prefix}"]'):
+        href = a.get("href", "").split("#")[0].split("?")[0]
+        slug = href[len(prefix):].strip("/")
+        if slug and slug not in seen:
+            seen.add(slug)
+            title = clean_text(a.get_text(" ", strip=True))
+            chunks.append((slug, title))
+    if not chunks:
+        chunks.append(("1", "प्रथमः विभागः"))
+    return chunks
 
-    for tag in soup(["script", "style", "nav", "header", "footer"]):
-        tag.decompose()
 
-    title_el = soup.find(["h1", "h2", "h3"])
-    chapter_title = clean_text(title_el.get_text(" ", strip=True)) if title_el else f"अध्यायः {page_num}"
+def parse_chunk(
+    html: str,
+    vy_data: dict | None,
+    chapter_num: int,
+    fallback_title: str,
+    entry_label: str,
+) -> dict:
+    soup = BeautifulSoup(html, "lxml")
+    main = soup.select_one("main.text") or soup.select_one("main") or soup.body
 
-    main_container = (
-        soup.find(id="main")
-        or soup.find(class_=re.compile(r"(content|display|bhashya|vyakhya|container)", re.I))
-        or soup.body
-        or soup
-    )
+    head_el = main.select_one(".chapter-head")
+    chapter_title = clean_text(head_el.get_text(" ", strip=True)) if head_el else fallback_title
+    if not chapter_title:
+        chapter_title = fallback_title
+
+    vy_map = vy_data if isinstance(vy_data, dict) else {}
 
     entries = []
-    cur = {"moola": [], "bhashya": [], "teeka": []}
-    current_heading = f"पाठः १"
-    mode = "moola"
+    cur = {"heading": "उपोद्घातः", "moola": [], "bhashya": [], "teeka": []}
+    sub_heading = ""
     idx = 1
-    seen_texts = set()
+
+    def append_teeka_for(unit_id: str | None):
+        if not unit_id or unit_id not in vy_map:
+            return
+        for item in vy_map[unit_id]:
+            raw_html = item.get("html", "")
+            txt = extract_html_text(raw_html, preserve_breaks=True)
+            if txt:
+                cur["teeka"].append(txt)
 
     def flush():
-        nonlocal idx, cur, current_heading
+        nonlocal idx, cur
         if cur["moola"] or cur["bhashya"] or cur["teeka"]:
             entries.append(
                 {
-                    "id": f"{page_num}.{idx}",
-                    "heading": current_heading,
+                    "id": f"{chapter_num}.{idx}",
+                    "heading": cur["heading"],
                     "moola": "\n\n".join(cur["moola"]).strip(),
                     "bhashya": "\n\n".join(cur["bhashya"]).strip(),
                     "teeka": "\n\n".join(cur["teeka"]).strip(),
                 }
             )
             idx += 1
-            cur = {"moola": [], "bhashya": [], "teeka": []}
-            current_heading = f"पाठः {idx}"
+            cur = {"heading": f"{entry_label} {idx}", "moola": [], "bhashya": [], "teeka": []}
 
-    for el, raw_txt in iter_leaf_blocks(main_container):
-        if len(raw_txt) < 3 or raw_txt in seen_texts:
+    for unit in main.select(".unit"):
+        classes = set(unit.get("class", []))
+        unit_id = unit.get("id", "")
+
+        if "kind-heading" in classes:
+            heading_txt = extract_html_text(unit, preserve_breaks=False)
+            if heading_txt:
+                # If we already accumulated content, flush before starting a new section heading
+                if cur["moola"] or cur["bhashya"] or cur["teeka"]:
+                    flush()
+                sub_heading = heading_txt
+                cur["heading"] = heading_txt
+            append_teeka_for(unit_id)
             continue
-        if any(skip in raw_txt for skip in UI_CHROME_SKIP):
-            continue
-        seen_texts.add(raw_txt)
 
-        hints = ancestor_hints(el)
-        segments = split_inline_markers(raw_txt)
-
-        for seg_label, txt in segments:
-            # Determine layer from explicit inline marker, CSS hints, or Sanskrit text markers
-            if seg_label == "teeka" or any(k in hints for k in ("vyakhya", "teeka", "tika", "anandagiri", "nyaya")):
-                layer = "teeka"
-            elif seg_label == "bhashya" or ("bhashya" in hints and "moola" not in hints):
-                layer = "bhashya"
-            elif any(k in hints for k in ("moola", "mantra", "shloka", "sutra", "verse")):
-                layer = "moola"
-            elif any(txt.startswith(k) for k in ("आनन्दगिरि", "न्यायनिर्णय", "व्याख्या")):
-                layer = "teeka"
-            elif txt.startswith("भाष्यम्") or txt.startswith("श्रीशाङ्करभाष्यम्"):
-                layer = "bhashya"
-            elif mode != "moola" and re.search(r"॥\s*[०-९0-9]+\s*॥\s*$", txt) and len(txt) < 500:
-                layer = "moola"
-            else:
-                layer = mode
-
-            # If we transitioned back to moola after having bhashya/teeka, start a new entry
-            if layer == "moola" and (cur["bhashya"] or cur["teeka"] or (cur["moola"] and re.search(r"॥\s*[०-९0-9]+\s*॥", cur["moola"][-1]))):
+        if "verse" in classes:
+            # New Moola verse/sutra/shloka starts a new entry if the current one already has content
+            if cur["moola"] or cur["bhashya"] or cur["teeka"]:
                 flush()
 
-            mode = layer
-            cur[layer].append(txt)
+            verse_text_el = unit.select_one(".verse-text")
+            verse_no_el = unit.select_one(".verse-no")
+            moola_txt = extract_html_text(verse_text_el or unit, preserve_breaks=True)
+            v_no = clean_text(verse_no_el.get_text(" ", strip=True)) if verse_no_el else ""
 
-            if layer == "moola":
-                m = re.search(r"॥\s*([०-९0-9]+)\s*॥", txt)
-                if m:
-                    current_heading = f"पाठः {m.group(1)}"
+            if v_no:
+                base_h = f"{entry_label} {v_no}"
+            else:
+                base_h = f"{entry_label} {idx}"
+            cur["heading"] = f"{sub_heading} • {base_h}" if sub_heading else base_h
+
+            if moola_txt:
+                cur["moola"].append(moola_txt)
+            append_teeka_for(unit_id)
+            continue
+
+        # Prose / Bhashya / Avatarika / Colophon
+        prose_txt = extract_html_text(unit, preserve_breaks=True)
+        if prose_txt:
+            cur["bhashya"].append(prose_txt)
+        append_teeka_for(unit_id)
 
     flush()
 
-    if debug_dump:
-        classes = set()
-        for t in main_container.find_all(True):
-            for c in t.get("class", []):
-                classes.add(c)
-        print(f"    [DEBUG] Sample CSS classes on page: {sorted(classes)[:20]}")
-
     return {
-        "number": page_num,
+        "number": chapter_num,
         "titleSa": chapter_title,
-        "titleEn": f"Section {page_num}",
+        "titleEn": f"Section {chapter_num}",
         "entries": entries,
     }
 
@@ -394,38 +340,42 @@ def parse_chapter_html(html: str, page_num: int, debug_dump: bool = False) -> di
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     session = requests.Session()
-
-    homepage_links = discover_homepage_links(session)
     catalog = []
 
     for item in TEXTS:
-        slug, vyakhya = resolve_base_url(item, homepage_links)
-        print(f"\nFetching {item['titleEn']} (slug={slug}, vyakhya={vyakhya}, pages={item['pages']})...")
+        work = item["work"]
+        vy = item["vy"]
+        chunks = discover_chunks(session, work)
+        print(f"\nFetching {item['titleEn']} (work={work}, vy={vy}, chunks={len(chunks)})...")
 
         chapters = []
-        for page_num in range(1, item["pages"] + 1):
-            url = (
-                f"{BASE_URL}display/bhashyaVyakhya/{slug}/devanagari"
-                f"?vyakhya={vyakhya}&page={page_num}"
-            )
-            html = fetch_url(session, url)
-            if not html:
-                fallback_url = f"{BASE_URL}display/bhashya/{slug}/devanagari?page={page_num}"
-                html = fetch_url(session, fallback_url)
+        for idx, (chunk_slug, chunk_title) in enumerate(chunks, start=1):
+            page_url = f"{BASE_URL}/read/{work}/{chunk_slug}"
+            vy_url = f"{BASE_URL}/vyakhya/{work}/{chunk_slug}.{vy}.json"
+
+            html = fetch_url(session, page_url)
+            vy_data = fetch_json(session, vy_url)
 
             if html:
-                chap = parse_chapter_html(html, page_num, debug_dump=(page_num == 1))
+                chap = parse_chunk(
+                    html=html,
+                    vy_data=vy_data,
+                    chapter_num=idx,
+                    fallback_title=chunk_title or f"अध्यायः {idx}",
+                    entry_label=item["entryLabel"],
+                )
                 m_cnt = sum(1 for e in chap["entries"] if e["moola"])
                 b_cnt = sum(1 for e in chap["entries"] if e["bhashya"])
                 t_cnt = sum(1 for e in chap["entries"] if e["teeka"])
                 print(
-                    f"  Page {page_num}/{item['pages']}: {len(chap['entries'])} entries "
+                    f"  Chunk {idx}/{len(chunks)} ({chunk_slug}): {len(chap['entries'])} entries "
                     f"(moola={m_cnt}, bhashya={b_cnt}, teeka={t_cnt})"
                 )
                 chapters.append(chap)
             else:
-                print(f"  [ERROR] Could not fetch page {page_num} for {item['id']}")
-            time.sleep(0.25)
+                print(f"  [ERROR] Could not fetch {page_url}")
+
+            time.sleep(0.15)
 
         out_file = f"{item['id']}.json"
         payload = {

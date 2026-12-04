@@ -26,6 +26,7 @@ jobs:
       - name: Fetch Prasthana Trayi corpus from advaitasharada.sringeri.net
         run: |
           python scripts/fetch_advaita_sharada.py
+          python -c "import json, os; d='app/src/main/assets/prasthana_trayi'; c=json.load(open(os.path.join(d,'catalog.json'))); assert len(c)==13, f'Expected 13 texts, got {len(c)}'; counts=[sum(len(ch['entries']) for ch in json.load(open(os.path.join(d,x['file'])))['chapters']) for x in c]; assert all(n>0 for n in counts), f'Empty text found: {counts}'; print('Verified corpus:', len(c), 'texts,', sum(counts), 'total entries')"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
@@ -46,7 +47,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '8.7'
+          gradle-version: '8.11.1'
 
       - name: Build Signed Offline Release APK
         env:
