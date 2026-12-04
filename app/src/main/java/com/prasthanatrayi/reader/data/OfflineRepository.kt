@@ -113,6 +113,12 @@ class OfflineRepository(private val context: Context) {
     fun getFontSize(): Float = prefs.getFloat("font_size", 18f)
     fun saveFontSize(size: Float) = prefs.edit().putFloat("font_size", size).apply()
 
+    fun getSepiaWarmth(): Float = prefs.getFloat("sepia_warmth", 0.15f).coerceIn(0f, 1f)
+    fun saveSepiaWarmth(warmth: Float) = prefs.edit().putFloat("sepia_warmth", warmth.coerceIn(0f, 1f)).apply()
+
+    fun getLineSpacing(): Float = prefs.getFloat("line_spacing", 1.55f).coerceIn(1.3f, 2.0f)
+    fun saveLineSpacing(spacing: Float) = prefs.edit().putFloat("line_spacing", spacing.coerceIn(1.3f, 2.0f)).apply()
+
     fun getTheme(): ReadingTheme {
         val name = prefs.getString("theme", ReadingTheme.SEPIA.name) ?: ReadingTheme.SEPIA.name
         return runCatching { ReadingTheme.valueOf(name) }.getOrDefault(ReadingTheme.SEPIA)

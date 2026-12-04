@@ -44,10 +44,13 @@ class MainActivity : ComponentActivity() {
                 var bookmarks by remember { mutableStateOf(repo.getBookmarks()) }
                 var lastRead by remember { mutableStateOf(repo.getLastRead()) }
                 var fontSize by remember { mutableFloatStateOf(repo.getFontSize()) }
+                var sepiaWarmth by remember { mutableFloatStateOf(repo.getSepiaWarmth()) }
+                var lineSpacing by remember { mutableFloatStateOf(repo.getLineSpacing()) }
                 var readingTheme by remember { mutableStateOf(repo.getTheme()) }
 
                 var activeBook by remember { mutableStateOf<ScriptureBook?>(null) }
                 var initialChapter by remember { mutableIntStateOf(1) }
+                var initialEntryId by remember { mutableStateOf<String?>(null) }
                 var isLoadingBook by remember { mutableStateOf(false) }
 
                 BackHandler(enabled = activeBook != null) {
@@ -61,7 +64,7 @@ class MainActivity : ComponentActivity() {
                             catalog = catalog,
                             bookmarks = bookmarks,
                             lastRead = lastRead,
-                            onOpenBook = { item, chapterNum ->
+                            onOpenBook = { item, chapterNum, entryId ->
                                 if (!isLoadingBook) {
                                     isLoadingBook = true
                                     scope.launch {
@@ -70,6 +73,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                         if (loaded != null) {
                                             initialChapter = chapterNum
+                                            initialEntryId = entryId
                                             activeBook = loaded
                                         }
                                         isLoadingBook = false
@@ -81,7 +85,10 @@ class MainActivity : ComponentActivity() {
                         ReaderScreen(
                             book = currentBook,
                             initialChapter = initialChapter,
+                            initialEntryId = initialEntryId,
                             fontSize = fontSize,
+                            sepiaWarmth = sepiaWarmth,
+                            lineSpacing = lineSpacing,
                             readingTheme = readingTheme,
                             bookmarks = bookmarks,
                             onBack = { activeBook = null },
@@ -92,6 +99,14 @@ class MainActivity : ComponentActivity() {
                             onFontSizeChanged = { size ->
                                 fontSize = size
                                 repo.saveFontSize(size)
+                            },
+                            onSepiaWarmthChanged = { warmth ->
+                                sepiaWarmth = warmth
+                                repo.saveSepiaWarmth(warmth)
+                            },
+                            onLineSpacingChanged = { spacing ->
+                                lineSpacing = spacing
+                                repo.saveLineSpacing(spacing)
                             },
                             onThemeChanged = { theme ->
                                 readingTheme = theme

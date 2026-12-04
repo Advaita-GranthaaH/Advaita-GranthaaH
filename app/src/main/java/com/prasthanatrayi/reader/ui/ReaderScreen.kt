@@ -6,22 +6,33 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -33,17 +44,28 @@ import com.prasthanatrayi.reader.model.TeekaOption
 import com.prasthanatrayi.reader.model.VerseEntry
 import kotlinx.coroutines.launch
 
+private data class BookSearchHit(
+    val chapterNumber: Int,
+    val chapterTitleSa: String,
+    val entry: VerseEntry
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReaderScreen(
     book: ScriptureBook,
     initialChapter: Int,
+    initialEntryId: String? = null,
     fontSize: Float,
+    sepiaWarmth: Float,
+    lineSpacing: Float,
     readingTheme: ReadingTheme,
     bookmarks: List<BookmarkItem>,
     onBack: () -> Unit,
     onChapterChanged: (Int) -> Unit,
     onFontSizeChanged: (Float) -> Unit,
+    onSepiaWarmthChanged: (Float) -> Unit,
+    onLineSpacingChanged: (Float) -> Unit,
     onThemeChanged: (ReadingTheme) -> Unit,
     onToggleBookmark: (BookmarkItem) -> Unit
 ) {
@@ -71,10 +93,13 @@ fun ReaderScreen(
     var showNavigatorSheet by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
-    var pendingScrollEntryId by remember { mutableStateOf<String?>(null) }
+    var pendingScrollEntryId by remember(book.id, initialEntryId) { mutableStateOf(initialEntryId) }
+    var collapsedEntries by remember(book.id, currentChapterNum) { mutableStateOf(emptySet<String>()) }
 
     val listState = rememberLazyListState()
+    val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val clipboard = LocalClipboardManager.current
 
     val chapter = book.chapters.find { it.number == currentChapterNum } ?: book.chapters.firstOrNull()
 
@@ -84,9 +109,9 @@ fun ReaderScreen(
 
     val (bgColor, cardColor, textColor, accentColor) = when (readingTheme) {
         ReadingTheme.SEPIA -> listOf(
-            Color(0xFFF6EFE2),
-            Color(0xFFFCF8F0),
-            Color(0xFF2B2118),
+            lerp(Color(0xFFF6EFE2), Color(0xFFD3BE97), sepiaWarmth),
+            lerp(Color(0xFFFCF8F0), Color(0xFFDFCCA8), sepiaWarmth),
+            lerp(Color(0xFF2B2118), Color(0xFF221810), sepiaWarmth),
             Color(0xFF8B4513)
         )
         ReadingTheme.LIGHT -> listOf(
@@ -103,25 +128,34 @@ fun ReaderScreen(
         )
     }
 
-    val filteredEntries = remember(chapter, searchQuery) {
-        val list = chapter?.entries ?: emptyList()
-        if (searchQuery.isBlank()) list
-        else list.filter { entry ->
-            entry.moola.contains(searchQuery, ignoreCase = true) ||
-                entry.bhashya.contains(searchQuery, ignoreCase = true) ||
-                entry.teeka.contains(searchQuery, ignoreCase = true) ||
-                entry.teekas.values.any { it.contains(searchQuery, ignoreCase = true) } ||
-                entry.heading.contains(searchQuery, ignoreCase = true) ||
-                entry.adhikarana.contains(searchQuery, ignoreCase = true)
+    val entries = chapter?.entries ?: emptyList()
+
+    // Whole-book search across all chapters when searchQuery is non-blank
+    val wholeBookHits = remember(book, searchQuery) {
+        if (searchQuery.isBlank()) emptyList()
+        else buildList {
+            for (ch in book.chapters) {
+                for (entry in ch.entries) {
+                    if (
+                        entry.moola.contains(searchQuery, ignoreCase = true) ||
+                        entry.bhashya.contains(searchQuery, ignoreCase = true) ||
+                        entry.teeka.contains(searchQuery, ignoreCase = true) ||
+                        entry.teekas.values.any { it.contains(searchQuery, ignoreCase = true) } ||
+                        entry.heading.contains(searchQuery, ignoreCase = true) ||
+                        entry.adhikarana.contains(searchQuery, ignoreCase = true)
+                    ) {
+                        add(BookSearchHit(ch.number, ch.titleSa, entry))
+                    }
+                }
+            }
         }
     }
 
     // Distinct sub-sections (e.g. Pada / Valli / Anuvaka / Khanda / Brahmana) in the current chapter
     val subSections = remember(chapter) {
-        val list = chapter?.entries ?: emptyList()
         val seen = LinkedHashSet<String>()
-        val result = mutableListOf<Pair<String, String>>() // (subSectionName, firstEntryId)
-        for (e in list) {
+        val result = mutableListOf<Pair<String, String>>()
+        for (e in entries) {
             if (e.subSection.isNotBlank() && seen.add(e.subSection)) {
                 result.add(e.subSection to e.id)
             }
@@ -129,21 +163,20 @@ fun ReaderScreen(
         result
     }
 
-    // Track the currently visible sub-section so the active Pada / Valli / Khanda chip stays highlighted
-    val activeSubSection by remember(filteredEntries) {
+    val activeSubSection by remember(entries) {
         derivedStateOf {
-            if (filteredEntries.isEmpty()) ""
+            if (entries.isEmpty()) ""
             else {
-                val idx = listState.firstVisibleItemIndex.coerceIn(0, filteredEntries.lastIndex)
-                filteredEntries[idx].subSection
+                val idx = listState.firstVisibleItemIndex.coerceIn(0, entries.lastIndex)
+                entries[idx].subSection
             }
         }
     }
 
-    // Jump directly to requested entry once chapter/list updates
-    LaunchedEffect(currentChapterNum, pendingScrollEntryId, filteredEntries) {
+    // Jump directly to requested entry once chapter/entries update
+    LaunchedEffect(currentChapterNum, pendingScrollEntryId, entries) {
         val targetId = pendingScrollEntryId ?: return@LaunchedEffect
-        val targetIndex = filteredEntries.indexOfFirst { it.id == targetId }
+        val targetIndex = entries.indexOfFirst { it.id == targetId }
         if (targetIndex >= 0) {
             listState.scrollToItem(targetIndex)
             pendingScrollEntryId = null
@@ -154,15 +187,24 @@ fun ReaderScreen(
     val hasPrevTarget = currentChapterNum > 1 || (subSections.size > 1 && activeSubIdx > 0)
     val hasNextTarget = currentChapterNum < book.chapters.size || (subSections.size > 1 && activeSubIdx in 0 until subSections.lastIndex)
 
-    fun jumpToSubSection(firstEntryId: String) {
-        if (searchQuery.isNotEmpty()) {
-            searchQuery = ""
-            pendingScrollEntryId = firstEntryId
+    fun jumpToEntryInChapter(chapNum: Int, entryId: String) {
+        searchQuery = ""
+        showSearch = false
+        if (chapNum != currentChapterNum) {
+            pendingScrollEntryId = entryId
+            currentChapterNum = chapNum
         } else {
-            val idx = filteredEntries.indexOfFirst { it.id == firstEntryId }
+            val idx = entries.indexOfFirst { it.id == entryId }
             if (idx >= 0) {
                 scope.launch { listState.scrollToItem(idx) }
             }
+        }
+    }
+
+    fun jumpToSubSection(firstEntryId: String) {
+        val idx = entries.indexOfFirst { it.id == firstEntryId }
+        if (idx >= 0) {
+            scope.launch { listState.scrollToItem(idx) }
         }
     }
 
@@ -175,7 +217,6 @@ fun ReaderScreen(
             val lastSubFirstId = if (lastSub != null) {
                 prevChap.entries.firstOrNull { it.subSection == lastSub }?.id
             } else null
-            searchQuery = ""
             pendingScrollEntryId = lastSubFirstId ?: prevChap?.entries?.firstOrNull()?.id
             currentChapterNum--
         }
@@ -185,7 +226,27 @@ fun ReaderScreen(
         if (subSections.size > 1 && activeSubIdx in 0 until subSections.lastIndex) {
             jumpToSubSection(subSections[activeSubIdx + 1].second)
         } else if (currentChapterNum < book.chapters.size) {
-            searchQuery = ""
+            currentChapterNum++
+            scope.launch { listState.scrollToItem(0) }
+        }
+    }
+
+    fun jumpToNextAdhikaranam(fromIndex: Int) {
+        val nextInChap = (fromIndex + 1 until entries.size).firstOrNull { entries[it].adhikarana.isNotBlank() }
+        if (nextInChap != null) {
+            scope.launch { listState.scrollToItem(nextInChap) }
+        } else if (currentChapterNum < book.chapters.size) {
+            val nextChap = book.chapters.find { it.number == currentChapterNum + 1 }
+            val nextChapAdh = nextChap?.entries?.firstOrNull { it.adhikarana.isNotBlank() }?.id
+            pendingScrollEntryId = nextChapAdh ?: nextChap?.entries?.firstOrNull()?.id
+            currentChapterNum++
+        }
+    }
+
+    fun jumpToNextVerse(fromIndex: Int) {
+        if (fromIndex + 1 < entries.size) {
+            scope.launch { listState.scrollToItem(fromIndex + 1) }
+        } else if (currentChapterNum < book.chapters.size) {
             currentChapterNum++
             scope.launch { listState.scrollToItem(0) }
         }
@@ -193,6 +254,7 @@ fun ReaderScreen(
 
     Scaffold(
         containerColor = bgColor,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -226,8 +288,11 @@ fun ReaderScreen(
                     IconButton(onClick = { showNavigatorSheet = true }) {
                         Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Section & Verse Navigator", tint = textColor)
                     }
-                    IconButton(onClick = { showSearch = !showSearch }) {
-                        Icon(Icons.Default.Search, contentDescription = "Search in chapter", tint = textColor)
+                    IconButton(onClick = {
+                        showSearch = !showSearch
+                        if (!showSearch) searchQuery = ""
+                    }) {
+                        Icon(Icons.Default.Search, contentDescription = "Search in book", tint = textColor)
                     }
                     IconButton(onClick = { showSettingsSheet = true }) {
                         Icon(Icons.Default.TextFields, contentDescription = "Display settings", tint = textColor)
@@ -236,7 +301,7 @@ fun ReaderScreen(
             )
         },
         bottomBar = {
-            if (book.chapters.size > 1 || subSections.size > 1) {
+            if (searchQuery.isBlank() && (book.chapters.size > 1 || subSections.size > 1)) {
                 Surface(color = cardColor, tonalElevation = 4.dp) {
                     Row(
                         modifier = Modifier
@@ -291,17 +356,17 @@ fun ReaderScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 6.dp),
-                    placeholder = { Text("Search in this chapter...") },
+                    placeholder = { Text("Search across all chapters...") },
                     singleLine = true
                 )
             }
 
-            // Layer toggles: Moola / Shankara Bhashya / Teekas (switchable & toggleable)
+            // Layer toggles: Moola / Shankara Bhashya / Teekas
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FilterChip(
@@ -330,101 +395,219 @@ fun ReaderScreen(
                 }
             }
 
-            // Chapter chips (for multi-chapter texts)
-            if (book.chapters.size > 1) {
-                Row(
+            // Single Compact Breadcrumb Bar (frees vertical reading space) + Next Sub-section (↓) button
+            if (searchQuery.isBlank() && (book.chapters.size > 1 || subSections.isNotEmpty())) {
+                Surface(
+                    color = cardColor.copy(alpha = 0.85f),
+                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 12.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        .padding(horizontal = 12.dp, vertical = 2.dp)
                 ) {
-                    book.chapters.forEach { ch ->
-                        AssistChip(
-                            onClick = {
-                                currentChapterNum = ch.number
-                                scope.launch { listState.scrollToItem(0) }
-                            },
-                            label = {
-                                Text(
-                                    "${ch.number}. ${ch.titleSa}",
-                                    maxLines = 1,
-                                    fontWeight = if (ch.number == currentChapterNum) FontWeight.Bold else FontWeight.Normal
-                                )
-                            },
-                            colors = AssistChipDefaults.assistChipColors(
-                                containerColor = if (ch.number == currentChapterNum) accentColor.copy(alpha = 0.2f) else cardColor,
-                                labelColor = if (ch.number == currentChapterNum) accentColor else textColor
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        val breadcrumbText = buildString {
+                            if (book.chapters.size > 1) {
+                                append("$currentChapterNum. ${chapter?.titleSa ?: ""}")
+                            }
+                            if (activeSubSection.isNotBlank()) {
+                                if (isNotEmpty()) append(" › ")
+                                append(activeSubSection)
+                            } else if (isEmpty()) {
+                                append(chapter?.titleSa ?: book.titleSa)
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { showNavigatorSheet = true },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = breadcrumbText,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = accentColor,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
-                        )
-                    }
-                }
-            }
-
-            // Sub-section quick-jump chips (Pada / Valli / Anuvaka / Khanda / Brahmana)
-            if (subSections.size > 1) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 12.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    subSections.forEach { (secName, firstId) ->
-                        val isActive = secName == activeSubSection
-                        AssistChip(
-                            onClick = { jumpToSubSection(firstId) },
-                            label = {
-                                Text(
-                                    secName,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
-                                    maxLines = 1
-                                )
-                            },
-                            colors = AssistChipDefaults.assistChipColors(
-                                containerColor = if (isActive) accentColor.copy(alpha = 0.2f) else cardColor,
-                                labelColor = if (isActive) accentColor else textColor
-                            )
-                        )
-                    }
-                }
-            }
-
-            LazyColumn(
-                state = listState,
-                contentPadding = PaddingValues(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxSize()
-            ) {
-                items(filteredEntries, key = { it.id }) { entry ->
-                    val isBookmarked = bookmarks.any {
-                        it.bookId == book.id && it.chapterNumber == currentChapterNum && it.entryId == entry.id
-                    }
-                    VerseCard(
-                        entry = entry,
-                        teekaOptions = teekaOptions,
-                        enabledTeekas = enabledTeekas,
-                        showMoola = showMoola,
-                        showBhashya = showBhashya,
-                        fontSize = fontSize,
-                        cardColor = cardColor,
-                        textColor = textColor,
-                        accentColor = accentColor,
-                        isBookmarked = isBookmarked,
-                        onToggleBookmark = {
-                            onToggleBookmark(
-                                BookmarkItem(
-                                    bookId = book.id,
-                                    bookTitleSa = book.titleSa,
-                                    chapterNumber = currentChapterNum,
-                                    entryId = entry.id,
-                                    heading = entry.heading,
-                                    preview = entry.moola.ifBlank { entry.bhashya }.take(120)
-                                )
+                            Spacer(Modifier.width(4.dp))
+                            Icon(
+                                Icons.Default.KeyboardArrowDown,
+                                contentDescription = "Open Navigator",
+                                tint = accentColor,
+                                modifier = Modifier.size(16.dp)
                             )
                         }
-                    )
+
+                        if (hasNextTarget && subSections.size > 1) {
+                            Spacer(Modifier.width(6.dp))
+                            Surface(
+                                color = accentColor.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.clickable { navigateNext() }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = if (book.id == "brahmasutra") "Next Pada" else "Next Section",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = accentColor,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Spacer(Modifier.width(2.dp))
+                                    Icon(
+                                        Icons.Default.ArrowDownward,
+                                        contentDescription = "Next Section",
+                                        tint = accentColor,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (searchQuery.isNotBlank()) {
+                // Whole-book search results
+                Text(
+                    text = "${wholeBookHits.size} matches across ${book.titleSa}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = accentColor,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                )
+                LazyColumn(
+                    contentPadding = PaddingValues(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    items(wholeBookHits, key = { "${it.chapterNumber}_${it.entry.id}" }) { hit ->
+                        ElevatedCard(
+                            colors = CardDefaults.elevatedCardColors(containerColor = cardColor),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { jumpToEntryInChapter(hit.chapterNumber, hit.entry.id) }
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text(
+                                    text = "Ch ${hit.chapterNumber} (${hit.chapterTitleSa}) • ${hit.entry.heading}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = accentColor,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (hit.entry.adhikarana.isNotBlank()) {
+                                    Text(
+                                        text = hit.entry.adhikarana,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = textColor.copy(alpha = 0.75f)
+                                    )
+                                }
+                                val preview = hit.entry.moola.ifBlank { hit.entry.bhashya }
+                                if (preview.isNotBlank()) {
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = preview,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = textColor
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    contentPadding = PaddingValues(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    itemsIndexed(entries, key = { _, entry -> entry.id }) { index, entry ->
+                        val isBookmarked = bookmarks.any {
+                            it.bookId == book.id && it.chapterNumber == currentChapterNum && it.entryId == entry.id
+                        }
+                        val hasNextAdh = entry.adhikarana.isNotBlank() && (
+                            (index + 1 until entries.size).any { entries[it].adhikarana.isNotBlank() } ||
+                                currentChapterNum < book.chapters.size
+                            )
+                        val hasNextVerse = index + 1 < entries.size || currentChapterNum < book.chapters.size
+                        val isCollapsed = entry.id in collapsedEntries
+
+                        VerseCard(
+                            entry = entry,
+                            teekaOptions = teekaOptions,
+                            enabledTeekas = enabledTeekas,
+                            showMoola = showMoola,
+                            showBhashya = showBhashya,
+                            isCollapsed = isCollapsed,
+                            fontSize = fontSize,
+                            lineSpacing = lineSpacing,
+                            cardColor = cardColor,
+                            textColor = textColor,
+                            accentColor = accentColor,
+                            isBookmarked = isBookmarked,
+                            hasNextAdhikarana = hasNextAdh,
+                            hasNextVerse = hasNextVerse,
+                            onJumpNextAdhikarana = { jumpToNextAdhikaranam(index) },
+                            onJumpNextVerse = { jumpToNextVerse(index) },
+                            onToggleCollapse = {
+                                collapsedEntries = if (isCollapsed) {
+                                    collapsedEntries - entry.id
+                                } else {
+                                    collapsedEntries + entry.id
+                                }
+                            },
+                            onCopy = {
+                                val copied = buildString {
+                                    if (entry.moola.isNotBlank()) appendLine(entry.moola)
+                                    if (showBhashya && entry.bhashya.isNotBlank()) {
+                                        appendLine()
+                                        appendLine("॥ श्रीशाङ्करभाष्यम् ॥")
+                                        appendLine(entry.bhashya)
+                                    }
+                                    teekaOptions.forEach { opt ->
+                                        if (opt.id in enabledTeekas) {
+                                            val t = entry.teekas[opt.id]
+                                                ?: if (opt.id == teekaOptions.first().id) entry.teeka else ""
+                                            if (t.isNotBlank()) {
+                                                appendLine()
+                                                appendLine("॥ ${opt.nameSa} ॥")
+                                                appendLine(t)
+                                            }
+                                        }
+                                    }
+                                    append("\n— ${book.titleSa} (${entry.heading})")
+                                }.trim()
+                                clipboard.setText(AnnotatedString(copied))
+                                scope.launch {
+                                    snackbarHostState.showSnackbar("Copied with citation")
+                                }
+                            },
+                            onToggleBookmark = {
+                                onToggleBookmark(
+                                    BookmarkItem(
+                                        bookId = book.id,
+                                        bookTitleSa = book.titleSa,
+                                        chapterNumber = currentChapterNum,
+                                        entryId = entry.id,
+                                        heading = entry.heading,
+                                        preview = entry.moola.ifBlank { entry.bhashya }.take(120)
+                                    )
+                                )
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -438,16 +621,7 @@ fun ReaderScreen(
             onDismiss = { showNavigatorSheet = false },
             onSelectEntry = { chapNum, entryId ->
                 showNavigatorSheet = false
-                if (chapNum != currentChapterNum || searchQuery.isNotEmpty()) {
-                    searchQuery = ""
-                    pendingScrollEntryId = entryId
-                    currentChapterNum = chapNum
-                } else {
-                    val idx = chapter?.entries?.indexOfFirst { it.id == entryId } ?: -1
-                    if (idx >= 0) {
-                        scope.launch { listState.scrollToItem(idx) }
-                    }
-                }
+                jumpToEntryInChapter(chapNum, entryId)
             }
         )
     }
@@ -461,12 +635,32 @@ fun ReaderScreen(
             ) {
                 Text("पठन-विन्यासः (Reading Settings)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(14.dp))
+
                 Text("Font Size: ${fontSize.toInt()} sp", style = MaterialTheme.typography.labelLarge)
                 Slider(
                     value = fontSize,
                     onValueChange = onFontSizeChanged,
                     valueRange = 14f..28f
                 )
+
+                Spacer(Modifier.height(8.dp))
+                Text("Line Spacing: ${"%.2f".format(lineSpacing)}x", style = MaterialTheme.typography.labelLarge)
+                Slider(
+                    value = lineSpacing,
+                    onValueChange = onLineSpacingChanged,
+                    valueRange = 1.3f..2.0f
+                )
+
+                if (readingTheme == ReadingTheme.SEPIA) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("Sepia Warmth / Dimming: ${(sepiaWarmth * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
+                    Slider(
+                        value = sepiaWarmth,
+                        onValueChange = onSepiaWarmthChanged,
+                        valueRange = 0f..1f
+                    )
+                }
+
                 Spacer(Modifier.height(12.dp))
                 Text("Theme", style = MaterialTheme.typography.labelLarge)
                 Spacer(Modifier.height(8.dp))
@@ -622,11 +816,19 @@ private fun VerseCard(
     enabledTeekas: Set<String>,
     showMoola: Boolean,
     showBhashya: Boolean,
+    isCollapsed: Boolean,
     fontSize: Float,
+    lineSpacing: Float,
     cardColor: Color,
     textColor: Color,
     accentColor: Color,
     isBookmarked: Boolean,
+    hasNextAdhikarana: Boolean,
+    hasNextVerse: Boolean,
+    onJumpNextAdhikarana: () -> Unit,
+    onJumpNextVerse: () -> Unit,
+    onToggleCollapse: () -> Unit,
+    onCopy: () -> Unit,
     onToggleBookmark: () -> Unit
 ) {
     ElevatedCard(
@@ -634,40 +836,97 @@ private fun VerseCard(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
+            // Adhikaranam badge + downward arrow for Next Adhikaranam
             if (entry.adhikarana.isNotBlank()) {
-                Surface(
-                    color = accentColor.copy(alpha = 0.14f),
-                    shape = MaterialTheme.shapes.extraSmall,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(bottom = 6.dp)
                 ) {
-                    Text(
-                        text = entry.adhikarana,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = accentColor,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
+                    Surface(
+                        color = accentColor.copy(alpha = 0.14f),
+                        shape = MaterialTheme.shapes.extraSmall
+                    ) {
+                        Text(
+                            text = entry.adhikarana,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = accentColor,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                    if (hasNextAdhikarana) {
+                        Spacer(Modifier.width(6.dp))
+                        IconButton(
+                            onClick = onJumpNextAdhikarana,
+                            modifier = Modifier.size(26.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ArrowDownward,
+                                contentDescription = "Next Adhikaranam",
+                                tint = accentColor,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
                 }
             }
 
+            // Entry heading + Next Sutra/Mantra downward arrow + Copy + Collapse + Bookmark
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = entry.heading,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = accentColor,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f)
-                )
-                IconButton(onClick = onToggleBookmark, modifier = Modifier.size(28.dp)) {
-                    Icon(
-                        imageVector = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                        contentDescription = "Bookmark",
-                        tint = accentColor
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = entry.heading,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = accentColor,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
+                    if (hasNextVerse) {
+                        Spacer(Modifier.width(4.dp))
+                        IconButton(onClick = onJumpNextVerse, modifier = Modifier.size(26.dp)) {
+                            Icon(
+                                imageVector = Icons.Default.ArrowDownward,
+                                contentDescription = "Next Verse / Sutra",
+                                tint = accentColor,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onCopy, modifier = Modifier.size(28.dp)) {
+                        Icon(
+                            imageVector = Icons.Default.ContentCopy,
+                            contentDescription = "Copy with citation",
+                            tint = textColor.copy(alpha = 0.65f),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    IconButton(onClick = onToggleCollapse, modifier = Modifier.size(28.dp)) {
+                        Icon(
+                            imageVector = if (isCollapsed) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
+                            contentDescription = if (isCollapsed) "Expand commentary" else "Collapse commentary",
+                            tint = textColor.copy(alpha = 0.65f),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    IconButton(onClick = onToggleBookmark, modifier = Modifier.size(28.dp)) {
+                        Icon(
+                            imageVector = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                            contentDescription = "Bookmark",
+                            tint = accentColor,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
 
@@ -676,58 +935,86 @@ private fun VerseCard(
                 Text(
                     text = entry.moola,
                     fontSize = (fontSize + 1f).sp,
-                    lineHeight = (fontSize * 1.55f).sp,
+                    lineHeight = (fontSize * lineSpacing).sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = textColor
+                    color = textColor,
+                    modifier = Modifier.clickable { onToggleCollapse() }
                 )
             }
 
-            if (showBhashya && entry.bhashya.isNotBlank()) {
-                Spacer(Modifier.height(12.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(accentColor.copy(alpha = 0.08f), shape = MaterialTheme.shapes.small)
-                        .padding(10.dp)
-                ) {
-                    Column {
-                        Text(
-                            text = "॥ श्रीशाङ्करभाष्यम् ॥",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = accentColor,
-                            fontWeight = FontWeight.Bold
+            if (!isCollapsed) {
+                if (showBhashya && entry.bhashya.isNotBlank()) {
+                    Spacer(Modifier.height(12.dp))
+                    // Subtle left-accent commentary block
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min)
+                            .background(accentColor.copy(alpha = 0.06f), shape = MaterialTheme.shapes.small)
+                            .padding(end = 10.dp, top = 8.dp, bottom = 8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(3.dp)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(accentColor)
                         )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = entry.bhashya,
-                            fontSize = fontSize.sp,
-                            lineHeight = (fontSize * 1.55f).sp,
-                            color = textColor
-                        )
-                    }
-                }
-            }
-
-            teekaOptions.forEach { opt ->
-                if (opt.id in enabledTeekas) {
-                    val teekaText = entry.teekas[opt.id]
-                        ?: if (opt.id == teekaOptions.first().id) entry.teeka else ""
-                    if (teekaText.isNotBlank()) {
-                        Spacer(Modifier.height(12.dp))
-                        Column(modifier = Modifier.padding(horizontal = 4.dp)) {
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "॥ ${opt.nameSa} ॥",
+                                text = "॥ श्रीशाङ्करभाष्यम् ॥",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = accentColor,
                                 fontWeight = FontWeight.Bold
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = teekaText,
-                                fontSize = (fontSize - 1f).sp,
-                                lineHeight = (fontSize * 1.5f).sp,
-                                color = textColor.copy(alpha = 0.9f)
+                                text = entry.bhashya,
+                                fontSize = fontSize.sp,
+                                lineHeight = (fontSize * lineSpacing).sp,
+                                color = textColor
                             )
+                        }
+                    }
+                }
+
+                teekaOptions.forEach { opt ->
+                    if (opt.id in enabledTeekas) {
+                        val teekaText = entry.teekas[opt.id]
+                            ?: if (opt.id == teekaOptions.first().id) entry.teeka else ""
+                        if (teekaText.isNotBlank()) {
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(IntrinsicSize.Min)
+                                    .padding(start = 2.dp, end = 4.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(2.dp)
+                                        .fillMaxHeight()
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(accentColor.copy(alpha = 0.45f))
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "॥ ${opt.nameSa} ॥",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = accentColor,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = teekaText,
+                                        fontSize = (fontSize - 1f).sp,
+                                        lineHeight = (fontSize * (lineSpacing - 0.05f)).sp,
+                                        color = textColor.copy(alpha = 0.9f)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
