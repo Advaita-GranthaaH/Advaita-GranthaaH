@@ -1,7 +1,7 @@
 [package]
 name = "advaita-granthavali-desktop"
 version = "1.0.0"
-description = "Advaita Granthavali (Prasthana Trayi) — 100% Offline Sanskrit Study & Reading App"
+description = "अद्वैतग्रन्थाः — 100% Offline Sanskrit Study & Reading App"
 authors = ["Param"]
 edition = "2021"
 
