@@ -1,0 +1,148 @@
+package net.advaitasharada.prasthanatrayi.data
+
+import android.content.Context
+import net.advaitasharada.prasthanatrayi.model.BookmarkItem
+import net.advaitasharada.prasthanatrayi.model.CatalogItem
+import net.advaitasharada.prasthanatrayi.model.Chapter
+import net.advaitasharada.prasthanatrayi.model.ReadingTheme
+import net.advaitasharada.prasthanatrayi.model.ScriptureBook
+import net.advaitasharada.prasthanatrayi.model.VerseEntry
+import org.json.JSONArray
+import org.json.JSONObject
+
+class OfflineRepository(private val context: Context) {
+
+    private val prefs = context.getSharedPreferences("prasthana_prefs", Context.MODE_PRIVATE)
+    private val assetDir = "prasthana_trayi"
+
+    fun loadCatalog(): List<CatalogItem> {
+        return try {
+            val jsonStr = context.assets.open("$assetDir/catalog.json")
+                .bufferedReader().use { it.readText() }
+            val arr = JSONArray(jsonStr)
+            List(arr.length()) { i ->
+                val obj = arr.getJSONObject(i)
+                CatalogItem(
+                    id = obj.optString("id"),
+                    category = obj.optString("category"),
+                    titleSa = obj.optString("titleSa"),
+                    titleEn = obj.optString("titleEn"),
+                    teekaNameSa = obj.optString("teekaNameSa"),
+                    chapterCount = obj.optInt("chapterCount", 1),
+                    file = obj.optString("file")
+                )
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    fun loadBook(fileName: String): ScriptureBook? {
+        return try {
+            val jsonStr = context.assets.open("$assetDir/$fileName")
+                .bufferedReader().use { it.readText() }
+            val obj = JSONObject(jsonStr)
+            val chaptersArr = obj.optJSONArray("chapters") ?: JSONArray()
+            val chapters = List(chaptersArr.length()) { cIdx ->
+                val cObj = chaptersArr.getJSONObject(cIdx)
+                val entriesArr = cObj.optJSONArray("entries") ?: JSONArray()
+                val entries = List(entriesArr.length()) { eIdx ->
+                    val eObj = entriesArr.getJSONObject(eIdx)
+                    VerseEntry(
+                        id = eObj.optString("id"),
+                        heading = eObj.optString("heading"),
+                        moola = eObj.optString("moola"),
+                        bhashya = eObj.optString("bhashya"),
+                        teeka = eObj.optString("teeka")
+                    )
+                }
+                Chapter(
+                    number = cObj.optInt("number", cIdx + 1),
+                    titleSa = cObj.optString("titleSa"),
+                    titleEn = cObj.optString("titleEn"),
+                    entries = entries
+                )
+            }
+            ScriptureBook(
+                id = obj.optString("id"),
+                category = obj.optString("category"),
+                titleSa = obj.optString("titleSa"),
+                titleEn = obj.optString("titleEn"),
+                teekaNameSa = obj.optString("teekaNameSa"),
+                chapters = chapters
+            )
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    fun getFontSize(): Float = prefs.getFloat("font_size", 18f)
+    fun saveFontSize(size: Float) = prefs.edit().putFloat("font_size", size).apply()
+
+    fun getTheme(): ReadingTheme {
+        val name = prefs.getString("theme", ReadingTheme.SEPIA.name) ?: ReadingTheme.SEPIA.name
+        return runCatching { ReadingTheme.valueOf(name) }.getOrDefault(ReadingTheme.SEPIA)
+    }
+
+    fun saveTheme(theme: ReadingTheme) = prefs.edit().putString("theme", theme.name).apply()
+
+    fun saveLastRead(bookId: String, chapterNumber: Int) {
+        prefs.edit()
+            .putString("last_book", bookId)
+            .putInt("last_chapter", chapterNumber)
+            .apply()
+    }
+
+    fun getLastRead(): Pair<String, Int>? {
+        val id = prefs.getString("last_book", null) ?: return null
+        val ch = prefs.getInt("last_chapter", 1)
+        return id to ch
+    }
+
+    fun getBookmarks(): List<BookmarkItem> {
+        val raw = prefs.getString("bookmarks", "[]") ?: "[]"
+        return try {
+            val arr = JSONArray(raw)
+            List(arr.length()) { i ->
+                val o = arr.getJSONObject(i)
+                BookmarkItem(
+                    bookId = o.optString("bookId"),
+                    bookTitleSa = o.optString("bookTitleSa"),
+                    chapterNumber = o.optInt("chapterNumber", 1),
+                    entryId = o.optString("entryId"),
+                    heading = o.optString("heading"),
+                    preview = o.optString("preview")
+                )
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    fun toggleBookmark(item: BookmarkItem): List<BookmarkItem> {
+        val current = getBookmarks().toMutableList()
+        val existingIdx = current.indexOfFirst {
+            it.bookId == item.bookId && it.chapterNumber == item.chapterNumber && it.entryId == item.entryId
+        }
+        if (existingIdx >= 0) {
+            current.removeAt(existingIdx)
+        } else {
+            current.add(0, item)
+        }
+        val arr = JSONArray()
+        current.forEach { b ->
+            arr.put(
+                JSONObject().apply {
+                    put("bookId", b.bookId)
+                    put("bookTitleSa", b.bookTitleSa)
+                    put("chapterNumber", b.chapterNumber)
+                    put("entryId", b.entryId)
+                    put("heading", b.heading)
+                    put("preview", b.preview)
+                }
+            )
+        }
+        prefs.edit().putString("bookmarks", arr.toString()).apply()
+        return current
+    }
+}

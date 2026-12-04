@@ -1,0 +1,50 @@
+package net.advaitasharada.prasthanatrayi.model
+
+data class CatalogItem(
+    val id: String,
+    val category: String, // "upanishad", "brahmasutra", "gita"
+    val titleSa: String,
+    val titleEn: String,
+    val teekaNameSa: String,
+    val chapterCount: Int,
+    val file: String
+)
+
+data class ScriptureBook(
+    val id: String,
+    val category: String,
+    val titleSa: String,
+    val titleEn: String,
+    val teekaNameSa: String,
+    val chapters: List<Chapter>
+)
+
+data class Chapter(
+    val number: Int,
+    val titleSa: String,
+    val titleEn: String,
+    val entries: List<VerseEntry>
+)
+
+data class VerseEntry(
+    val id: String,
+    val heading: String,
+    val moola: String,
+    val bhashya: String,
+    val teeka: String
+)
+
+enum class ReadingTheme(val label: String) {
+    SEPIA("पत्रम् (Sepia)"),
+    LIGHT("शुक्लम् (Light)"),
+    DARK("रात्रिः (Dark)")
+}
+
+data class BookmarkItem(
+    val bookId: String,
+    val bookTitleSa: String,
+    val chapterNumber: Int,
+    val entryId: String,
+    val heading: String,
+    val preview: String
+)
