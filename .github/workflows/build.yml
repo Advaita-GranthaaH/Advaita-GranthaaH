@@ -29,7 +29,7 @@ jobs:
       - name: Fetch Prasthana Trayi corpus from advaitasharada.sringeri.net
         run: |
           python scripts/fetch_advaita_sharada.py
-          python -c "import json, os; d='app/src/main/assets/prasthana_trayi'; c=json.load(open(os.path.join(d,'catalog.json'))); assert len(c)==13, f'Expected 13 texts, got {len(c)}'; counts=[sum(len(ch['entries']) for ch in json.load(open(os.path.join(d,x['file'])))['chapters']) for x in c]; assert all(n>0 for n in counts), f'Empty text found: {counts}'; bs=json.load(open(os.path.join(d,'brahmasutra.json'))); assert len(bs['chapters'])==4, f'Expected 4 BS chapters, got {len(bs[\"chapters\"])}'; print('Verified corpus:', len(c), 'texts,', sum(counts), 'total entries, BS chapters:', len(bs['chapters']))"
+          python -c "import json, os; d='app/src/main/assets/prasthana_trayi'; c=json.load(open(os.path.join(d,'catalog.json'))); assert len(c)>=35, f'Expected >=35 texts, got {len(c)}'; counts=[sum(len(ch['entries']) for ch in json.load(open(os.path.join(d,x['file'])))['chapters']) for x in c]; assert all(n>0 for n in counts), f'Empty text found: {counts}'; bs=json.load(open(os.path.join(d,'brahmasutra.json'))); assert len(bs['chapters'])==4, f'Expected 4 BS chapters, got {len(bs[\"chapters\"])}'; print('Verified corpus:', len(c), 'texts,', sum(counts), 'total entries, BS chapters:', len(bs['chapters']))"
 
       - name: Set up JDK 21
         uses: actions/setup-java@v5

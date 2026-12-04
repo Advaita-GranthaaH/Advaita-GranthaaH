@@ -2,10 +2,13 @@ package com.prasthanatrayi.reader.model
 
 data class CatalogItem(
     val id: String,
-    val category: String, // "upanishad", "brahmasutra", "gita"
+    val collection: String = "prasthana", // "prasthana", "prakarana", "stotra", "shishya"
+    val category: String, // "upanishad", "brahmasutra", "gita", "shankara", "post", "stotra", "shishya"
     val titleSa: String,
     val titleEn: String,
+    val authorSa: String = "",
     val teekaNameSa: String,
+    val teekaNames: List<String> = emptyList(),
     val chapterCount: Int,
     val file: String
 )
@@ -17,9 +20,12 @@ data class TeekaOption(
 
 data class ScriptureBook(
     val id: String,
+    val collection: String = "prasthana",
     val category: String,
     val titleSa: String,
     val titleEn: String,
+    val authorSa: String = "",
+    val proseLabelSa: String = "श्रीशाङ्करभाष्यम्",
     val teekaNameSa: String,
     val teekaOptions: List<TeekaOption> = emptyList(),
     val chapters: List<Chapter>

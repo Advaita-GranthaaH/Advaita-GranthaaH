@@ -26,12 +26,19 @@ class OfflineRepository(private val context: Context) {
             val arr = JSONArray(jsonStr)
             List(arr.length()) { i ->
                 val obj = arr.getJSONObject(i)
+                val teekaArr = obj.optJSONArray("teekaNames")
+                val teekaList = if (teekaArr != null) {
+                    List(teekaArr.length()) { tIdx -> teekaArr.optString(tIdx) }.filter { it.isNotBlank() }
+                } else emptyList()
                 CatalogItem(
                     id = obj.optString("id"),
+                    collection = obj.optString("collection", "prasthana"),
                     category = obj.optString("category"),
                     titleSa = obj.optString("titleSa"),
                     titleEn = obj.optString("titleEn"),
+                    authorSa = obj.optString("authorSa"),
                     teekaNameSa = obj.optString("teekaNameSa"),
+                    teekaNames = teekaList,
                     chapterCount = obj.optInt("chapterCount", 1),
                     file = obj.optString("file")
                 )
@@ -49,7 +56,7 @@ class OfflineRepository(private val context: Context) {
             val obj = JSONObject(jsonStr)
 
             val teekaOptionsArr = obj.optJSONArray("teekaOptions")
-            val teekaOptions = if (teekaOptionsArr != null && teekaOptionsArr.length() > 0) {
+            val teekaOptions = if (teekaOptionsArr != null) {
                 List(teekaOptionsArr.length()) { idx ->
                     val tObj = teekaOptionsArr.getJSONObject(idx)
                     TeekaOption(
@@ -58,8 +65,9 @@ class OfflineRepository(private val context: Context) {
                     )
                 }
             } else {
-                val fallbackName = obj.optString("teekaNameSa").ifBlank { "आनन्दगिरिटीका" }
-                listOf(TeekaOption(id = "default", nameSa = fallbackName))
+                val fallbackName = obj.optString("teekaNameSa")
+                if (fallbackName.isNotBlank()) listOf(TeekaOption(id = "default", nameSa = fallbackName))
+                else emptyList()
             }
 
             val chaptersArr = obj.optJSONArray("chapters") ?: JSONArray()
@@ -102,9 +110,12 @@ class OfflineRepository(private val context: Context) {
             }
             ScriptureBook(
                 id = obj.optString("id"),
+                collection = obj.optString("collection", "prasthana"),
                 category = obj.optString("category"),
                 titleSa = obj.optString("titleSa"),
                 titleEn = obj.optString("titleEn"),
+                authorSa = obj.optString("authorSa"),
+                proseLabelSa = obj.optString("proseLabelSa").ifBlank { "श्रीशाङ्करभाष्यम्" },
                 teekaNameSa = obj.optString("teekaNameSa"),
                 teekaOptions = teekaOptions,
                 chapters = chapters

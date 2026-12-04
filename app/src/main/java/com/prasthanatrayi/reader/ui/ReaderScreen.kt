@@ -77,18 +77,14 @@ fun ReaderScreen(
     var showMoola by remember { mutableStateOf(true) }
     var showBhashya by remember { mutableStateOf(true) }
 
-    val teekaOptions = remember(book.id) {
-        book.teekaOptions.ifEmpty {
-            listOf(TeekaOption("default", book.teekaNameSa.ifBlank { "आनन्दगिरिटीका" }))
-        }
-    }
+    val teekaOptions = remember(book.id) { book.teekaOptions }
     var enabledTeekas by remember(book.id) {
-        val defaultTeeka = if (book.id == "brahmasutra" && teekaOptions.any { it.id == "RP" }) {
-            "RP"
-        } else {
-            teekaOptions.first().id
+        val defaultTeeka = when {
+            teekaOptions.isEmpty() -> emptySet()
+            book.id == "brahmasutra" && teekaOptions.any { it.id == "RP" } -> setOf("RP")
+            else -> setOf(teekaOptions.first().id)
         }
-        mutableStateOf(setOf(defaultTeeka))
+        mutableStateOf(defaultTeeka)
     }
 
     var showSettingsSheet by remember { mutableStateOf(false) }
@@ -430,7 +426,7 @@ fun ReaderScreen(
                 FilterChip(
                     selected = showBhashya,
                     onClick = { showBhashya = !showBhashya },
-                    label = { Text("शाङ्करभाष्यम्") }
+                    label = { Text(book.proseLabelSa.ifBlank { "श्रीशाङ्करभाष्यम्" }) }
                 )
                 teekaOptions.forEach { opt ->
                     val isSelected = opt.id in enabledTeekas
@@ -606,6 +602,7 @@ fun ReaderScreen(
 
                         VerseCard(
                             entry = entry,
+                            proseLabelSa = book.proseLabelSa.ifBlank { "श्रीशाङ्करभाष्यम्" },
                             teekaOptions = teekaOptions,
                             enabledTeekas = enabledTeekas,
                             showMoola = showMoola,
@@ -634,7 +631,7 @@ fun ReaderScreen(
                                     if (entry.moola.isNotBlank()) appendLine(entry.moola)
                                     if (showBhashya && entry.bhashya.isNotBlank()) {
                                         appendLine()
-                                        appendLine("॥ श्रीशाङ्करभाष्यम् ॥")
+                                        appendLine("॥ ${book.proseLabelSa.ifBlank { "श्रीशाङ्करभाष्यम्" }} ॥")
                                         appendLine(entry.bhashya)
                                     }
                                     teekaOptions.forEach { opt ->
@@ -868,6 +865,7 @@ private fun NavigatorDrawerSheet(
 @Composable
 private fun VerseCard(
     entry: VerseEntry,
+    proseLabelSa: String,
     teekaOptions: List<TeekaOption>,
     enabledTeekas: Set<String>,
     showMoola: Boolean,
@@ -1017,7 +1015,7 @@ private fun VerseCard(
                         Spacer(Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "॥ श्रीशाङ्करभाष्यम् ॥",
+                                text = "॥ $proseLabelSa ॥",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = accentColor,
                                 fontWeight = FontWeight.Bold
