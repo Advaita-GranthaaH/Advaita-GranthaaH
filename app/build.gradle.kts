@@ -19,7 +19,7 @@ android {
     }
 
     base {
-        archivesName.set("PrasthanaTrayi-Offline-v$appVersionName")
+        archivesName.set("AdvaitaGranthavali-Offline-v$appVersionName")
     }
 
     signingConfigs {

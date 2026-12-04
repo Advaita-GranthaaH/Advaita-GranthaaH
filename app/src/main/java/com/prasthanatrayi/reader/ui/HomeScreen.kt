@@ -148,7 +148,7 @@ fun HomeScreen(
                 modifier = Modifier.padding(horizontal = 10.dp)
             )
             Text(
-                text = "Offline Library (${catalog.size} Texts)",
+                text = "${catalog.size} ग्रन्थाः",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)
@@ -169,14 +169,7 @@ fun HomeScreen(
                         onItemSelected()
                     },
                     label = {
-                        Column {
-                            Text(col.titleSa, fontWeight = FontWeight.Bold)
-                            Text(
-                                col.titleEn,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Text(col.titleSa, fontWeight = FontWeight.Bold)
                     },
                     badge = { Text(count.toString()) },
                     modifier = Modifier.padding(vertical = 2.dp)
@@ -195,7 +188,7 @@ fun HomeScreen(
                     onItemSelected()
                 },
                 icon = { Icon(Icons.Default.Bookmark, contentDescription = null) },
-                label = { Text("चिह्नितानि (Bookmarks)") },
+                label = { Text("चिह्नितानि") },
                 badge = {
                     if (bookmarks.isNotEmpty()) Text(bookmarks.size.toString())
                 }
@@ -218,12 +211,12 @@ fun HomeScreen(
                     title = {
                         Column {
                             Text(
-                                text = if (showBookmarksView && searchQuery.isBlank()) "चिह्नितानि (Bookmarks)" else activeCollection.titleSa,
+                                text = if (showBookmarksView && searchQuery.isBlank()) "चिह्नितानि" else activeCollection.titleSa,
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = if (showBookmarksView && searchQuery.isBlank()) "${bookmarks.size} Saved • अद्वैतग्रन्थावलिः" else "अद्वैतग्रन्थावलिः • Offline",
+                                text = if (showBookmarksView && searchQuery.isBlank()) "${bookmarks.size} चिह्नितानि • अद्वैतग्रन्थावलिः" else "अद्वैतग्रन्थावलिः",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -289,10 +282,10 @@ fun HomeScreen(
                         TextButton(onClick = { showBookmarksView = false }) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
                             Spacer(Modifier.width(4.dp))
-                            Text("ग्रन्थावलिः (Library)")
+                            Text("ग्रन्थावलिः")
                         }
                         Text(
-                            text = "${bookmarks.size} Saved",
+                            text = "${bookmarks.size} चिह्नितानि",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(end = 8.dp)
@@ -306,7 +299,7 @@ fun HomeScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                "No bookmarks saved yet. Tap the bookmark icon while reading any mantra or shloka.",
+                                "अद्यापि किमपि न चिह्नितम्। पठनसमये चिह्नं स्पृशतु।",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -377,12 +370,12 @@ fun HomeScreen(
                                     Spacer(Modifier.width(12.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            "Continue Reading",
+                                            "अनुवर्त्यताम्",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onPrimaryContainer
                                         )
                                         Text(
-                                            "${lastItem.titleSa} • Chapter ${lastRead.second}",
+                                            "${lastItem.titleSa} • अध्यायः ${lastRead.second}",
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -429,7 +422,7 @@ fun HomeScreen(
                                 if (searchQuery.isNotBlank()) {
                                     item(span = { GridItemSpan(maxLineSpan) }) {
                                         Text(
-                                            "Texts (${filteredCatalog.size})",
+                                            "ग्रन्थाः (${filteredCatalog.size})",
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.primary,
                                             fontWeight = FontWeight.Bold
@@ -448,8 +441,8 @@ fun HomeScreen(
                             if (searchQuery.trim().length >= 2) {
                                 item(span = { GridItemSpan(maxLineSpan) }) {
                                     Text(
-                                        text = if (isSearching) "Searching all texts..."
-                                        else "Verse & Commentary Matches (${globalHits.size})",
+                                        text = if (isSearching) "अन्वेषणं प्रचलति..."
+                                        else "मन्त्र-भाष्य-फलानि (${globalHits.size})",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.primary,
                                         fontWeight = FontWeight.Bold,
@@ -485,7 +478,7 @@ fun HomeScreen(
                                 if (searchQuery.isNotBlank()) {
                                     item {
                                         Text(
-                                            "Texts (${filteredCatalog.size})",
+                                            "ग्रन्थाः (${filteredCatalog.size})",
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.primary,
                                             fontWeight = FontWeight.Bold
@@ -504,8 +497,8 @@ fun HomeScreen(
                             if (searchQuery.trim().length >= 2) {
                                 item {
                                     Text(
-                                        text = if (isSearching) "Searching all texts..."
-                                        else "Verse & Commentary Matches (${globalHits.size})",
+                                        text = if (isSearching) "अन्वेषणं प्रचलति..."
+                                        else "मन्त्र-भाष्य-फलानि (${globalHits.size})",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.primary,
                                         fontWeight = FontWeight.Bold,
@@ -571,7 +564,7 @@ fun HomeScreen(
             onDismissRequest = { showThemeDialog = false },
             title = {
                 Text(
-                    "वर्ण-विन्यासः (Theme)",
+                    "वर्ण-विन्यासः",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -589,7 +582,7 @@ fun HomeScreen(
                     }
                     if (readingTheme == ReadingTheme.SEPIA) {
                         Text(
-                            "Sepia Warmth / Dimming: ${(sepiaWarmth * 100).toInt()}%",
+                            "पत्र-च्छाया : ${(sepiaWarmth * 100).toInt()}%",
                             style = MaterialTheme.typography.labelLarge
                         )
                         Slider(
@@ -602,7 +595,7 @@ fun HomeScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showThemeDialog = false }) {
-                    Text("OK")
+                    Text("अस्तु")
                 }
             }
         )
@@ -688,12 +681,6 @@ private fun HomeBookCard(
                     }
                 }
             }
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = highlightQueryText(item.titleEn, searchQuery),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
             if (item.authorSa.isNotBlank()) {
                 Spacer(Modifier.height(4.dp))
                 Text(
@@ -708,7 +695,7 @@ private fun HomeBookCard(
                     append(item.teekaNameSa)
                     append(" • ")
                 }
-                append("${item.chapterCount} ${if (item.chapterCount == 1) "Chapter" else "Chapters"}")
+                append("${item.chapterCount} ${if (item.chapterCount == 1) "अध्यायः" else "अध्यायाः"}")
             }
             Text(
                 text = meta,
@@ -735,7 +722,7 @@ private fun HomeSearchHitCard(
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Text(
-                text = "${hit.catalogItem.titleSa} • Ch ${hit.chapterNumber} • ${hit.entry.heading}",
+                text = "${hit.catalogItem.titleSa} • अध्यायः ${hit.chapterNumber} • ${hit.entry.heading}",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold

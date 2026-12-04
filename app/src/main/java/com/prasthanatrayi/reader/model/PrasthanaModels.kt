@@ -50,9 +50,9 @@ data class VerseEntry(
 )
 
 enum class ReadingTheme(val label: String) {
-    SEPIA("पत्रम् (Sepia)"),
-    LIGHT("शुक्लम् (Light)"),
-    DARK("रात्रिः (Dark)")
+    SEPIA("पत्रम्"),
+    LIGHT("शुक्लम्"),
+    DARK("रात्रिः")
 }
 
 data class BookmarkItem(
