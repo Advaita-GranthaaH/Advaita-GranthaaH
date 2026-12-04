@@ -51,6 +51,7 @@ class MainActivity : ComponentActivity() {
                 var activeBook by remember { mutableStateOf<ScriptureBook?>(null) }
                 var initialChapter by remember { mutableIntStateOf(1) }
                 var initialEntryId by remember { mutableStateOf<String?>(null) }
+                var initialHighlightQuery by remember { mutableStateOf<String?>(null) }
                 var isLoadingBook by remember { mutableStateOf(false) }
 
                 BackHandler(enabled = activeBook != null) {
@@ -64,7 +65,12 @@ class MainActivity : ComponentActivity() {
                             catalog = catalog,
                             bookmarks = bookmarks,
                             lastRead = lastRead,
-                            onOpenBook = { item, chapterNum, entryId ->
+                            onSearchAll = { query ->
+                                withContext(Dispatchers.IO) {
+                                    repo.searchAllBooks(catalog, query)
+                                }
+                            },
+                            onOpenBook = { item, chapterNum, entryId, highlightQuery ->
                                 if (!isLoadingBook) {
                                     isLoadingBook = true
                                     scope.launch {
@@ -74,6 +80,7 @@ class MainActivity : ComponentActivity() {
                                         if (loaded != null) {
                                             initialChapter = chapterNum
                                             initialEntryId = entryId
+                                            initialHighlightQuery = highlightQuery
                                             activeBook = loaded
                                         }
                                         isLoadingBook = false
@@ -86,6 +93,7 @@ class MainActivity : ComponentActivity() {
                             book = currentBook,
                             initialChapter = initialChapter,
                             initialEntryId = initialEntryId,
+                            initialHighlightQuery = initialHighlightQuery,
                             fontSize = fontSize,
                             sepiaWarmth = sepiaWarmth,
                             lineSpacing = lineSpacing,
