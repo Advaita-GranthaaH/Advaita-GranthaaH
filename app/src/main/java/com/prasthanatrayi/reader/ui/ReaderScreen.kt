@@ -948,7 +948,6 @@ private fun NavigatorContent(
                 }
             }
         }
-    }
 }
 
 @Composable
