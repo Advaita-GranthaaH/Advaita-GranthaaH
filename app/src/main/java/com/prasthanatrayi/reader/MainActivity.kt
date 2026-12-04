@@ -1,5 +1,6 @@
 package com.prasthanatrayi.reader
 
+import android.app.Activity
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -10,12 +11,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import com.prasthanatrayi.reader.data.OfflineRepository
+import com.prasthanatrayi.reader.model.ReadingTheme
 import com.prasthanatrayi.reader.model.ScriptureBook
 import com.prasthanatrayi.reader.ui.HomeScreen
 import com.prasthanatrayi.reader.ui.ReaderScreen
@@ -29,25 +36,97 @@ class MainActivity : ComponentActivity() {
         val repo = OfflineRepository(applicationContext)
 
         setContent {
-            val colorScheme = lightColorScheme(
-                primary = Color(0xFF8B4513),
-                onPrimary = Color.White,
-                primaryContainer = Color(0xFFF3E2C7),
-                onPrimaryContainer = Color(0xFF3E1F05),
-                background = Color(0xFFFAF6EE),
-                surface = Color(0xFFFCF8F0)
-            )
+            val scope = rememberCoroutineScope()
+            val catalog = remember { repo.loadCatalog() }
+            var bookmarks by remember { mutableStateOf(repo.getBookmarks()) }
+            var lastRead by remember { mutableStateOf(repo.getLastRead()) }
+            var fontSize by remember { mutableFloatStateOf(repo.getFontSize()) }
+            var sepiaWarmth by remember { mutableFloatStateOf(repo.getSepiaWarmth()) }
+            var lineSpacing by remember { mutableFloatStateOf(repo.getLineSpacing()) }
+            var readingTheme by remember { mutableStateOf(repo.getTheme()) }
+
+            val colorScheme = when (readingTheme) {
+                ReadingTheme.SEPIA -> {
+                    val bg = lerp(Color(0xFFF6EFE2), Color(0xFFD3BE97), sepiaWarmth)
+                    val surf = lerp(Color(0xFFFCF8F0), Color(0xFFDFCCA8), sepiaWarmth)
+                    val surfHigh = lerp(Color(0xFFEDE4D3), Color(0xFFCBB68E), sepiaWarmth)
+                    lightColorScheme(
+                        primary = Color(0xFF8B4513),
+                        onPrimary = Color.White,
+                        primaryContainer = lerp(Color(0xFFF3E2C7), Color(0xFFD8BE92), sepiaWarmth),
+                        onPrimaryContainer = Color(0xFF3E1F05),
+                        secondaryContainer = lerp(Color(0xFFEBD9BD), Color(0xFFCDB489), sepiaWarmth),
+                        onSecondaryContainer = Color(0xFF2B2118),
+                        background = bg,
+                        onBackground = Color(0xFF2B2118),
+                        surface = surf,
+                        onSurface = Color(0xFF2B2118),
+                        surfaceVariant = surfHigh,
+                        onSurfaceVariant = Color(0xFF5D4B3B),
+                        surfaceContainerLow = surf,
+                        surfaceContainer = surf,
+                        surfaceContainerHigh = surfHigh,
+                        outline = Color(0xFF9C8671)
+                    )
+                }
+                ReadingTheme.LIGHT -> {
+                    lightColorScheme(
+                        primary = Color(0xFF7B3F00),
+                        onPrimary = Color.White,
+                        primaryContainer = Color(0xFFF5E6D3),
+                        onPrimaryContainer = Color(0xFF3E1F05),
+                        secondaryContainer = Color(0xFFEDE4D8),
+                        onSecondaryContainer = Color(0xFF1A1C1E),
+                        background = Color(0xFFF8F9FA),
+                        onBackground = Color(0xFF1A1C1E),
+                        surface = Color(0xFFFFFFFF),
+                        onSurface = Color(0xFF1A1C1E),
+                        surfaceVariant = Color(0xFFECEEF1),
+                        onSurfaceVariant = Color(0xFF49454F),
+                        surfaceContainerLow = Color(0xFFFFFFFF),
+                        surfaceContainer = Color(0xFFF3F4F6),
+                        surfaceContainerHigh = Color(0xFFECEEF1)
+                    )
+                }
+                ReadingTheme.DARK -> {
+                    darkColorScheme(
+                        primary = Color(0xFFE0A96D),
+                        onPrimary = Color(0xFF2B1700),
+                        primaryContainer = Color(0xFF4A2E14),
+                        onPrimaryContainer = Color(0xFFF5DEC3),
+                        secondaryContainer = Color(0xFF35281C),
+                        onSecondaryContainer = Color(0xFFE6E1D6),
+                        background = Color(0xFF121212),
+                        onBackground = Color(0xFFE6E1D6),
+                        surface = Color(0xFF1E1E1E),
+                        onSurface = Color(0xFFE6E1D6),
+                        surfaceVariant = Color(0xFF2A2A2A),
+                        onSurfaceVariant = Color(0xFFB8B0A2),
+                        surfaceContainerLow = Color(0xFF1A1A1A),
+                        surfaceContainer = Color(0xFF1E1E1E),
+                        surfaceContainerHigh = Color(0xFF282828),
+                        outline = Color(0xFF5A534A)
+                    )
+                }
+            }
+
+            val view = LocalView.current
+            if (!view.isInEditMode) {
+                SideEffect {
+                    val window = (view.context as? Activity)?.window ?: return@SideEffect
+                    @Suppress("DEPRECATION")
+                    window.statusBarColor = colorScheme.surface.toArgb()
+                    @Suppress("DEPRECATION")
+                    window.navigationBarColor = colorScheme.surface.toArgb()
+                    val isLight = readingTheme != ReadingTheme.DARK
+                    WindowCompat.getInsetsController(window, view).apply {
+                        isAppearanceLightStatusBars = isLight
+                        isAppearanceLightNavigationBars = isLight
+                    }
+                }
+            }
 
             MaterialTheme(colorScheme = colorScheme) {
-                val scope = rememberCoroutineScope()
-                val catalog = remember { repo.loadCatalog() }
-                var bookmarks by remember { mutableStateOf(repo.getBookmarks()) }
-                var lastRead by remember { mutableStateOf(repo.getLastRead()) }
-                var fontSize by remember { mutableFloatStateOf(repo.getFontSize()) }
-                var sepiaWarmth by remember { mutableFloatStateOf(repo.getSepiaWarmth()) }
-                var lineSpacing by remember { mutableFloatStateOf(repo.getLineSpacing()) }
-                var readingTheme by remember { mutableStateOf(repo.getTheme()) }
-
                 var activeBook by remember { mutableStateOf<ScriptureBook?>(null) }
                 var initialChapter by remember { mutableIntStateOf(1) }
                 var initialEntryId by remember { mutableStateOf<String?>(null) }
@@ -65,6 +144,19 @@ class MainActivity : ComponentActivity() {
                             catalog = catalog,
                             bookmarks = bookmarks,
                             lastRead = lastRead,
+                            readingTheme = readingTheme,
+                            sepiaWarmth = sepiaWarmth,
+                            onThemeChanged = { theme ->
+                                readingTheme = theme
+                                repo.saveTheme(theme)
+                            },
+                            onSepiaWarmthChanged = { warmth ->
+                                sepiaWarmth = warmth
+                                repo.saveSepiaWarmth(warmth)
+                            },
+                            onRemoveBookmark = { bm ->
+                                bookmarks = repo.toggleBookmark(bm)
+                            },
                             onSearchAll = { query ->
                                 withContext(Dispatchers.IO) {
                                     repo.searchAllBooks(catalog, query)
