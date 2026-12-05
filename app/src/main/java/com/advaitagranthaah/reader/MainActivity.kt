@@ -7,6 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
@@ -44,8 +45,32 @@ class MainActivity : ComponentActivity() {
             var sepiaWarmth by remember { mutableFloatStateOf(repo.getSepiaWarmth()) }
             var lineSpacing by remember { mutableFloatStateOf(repo.getLineSpacing()) }
             var readingTheme by remember { mutableStateOf(repo.getTheme()) }
+            val isSystemDark = isSystemInDarkTheme()
+            val effectiveTheme = when (readingTheme) {
+                ReadingTheme.SYSTEM -> if (isSystemDark) ReadingTheme.DARK else ReadingTheme.LIGHT
+                else -> readingTheme
+            }
 
-            val colorScheme = when (readingTheme) {
+            val colorScheme = when (effectiveTheme) {
+                ReadingTheme.SYSTEM, ReadingTheme.LIGHT -> {
+                    lightColorScheme(
+                        primary = Color(0xFF7B3F00),
+                        onPrimary = Color.White,
+                        primaryContainer = Color(0xFFF5E6D3),
+                        onPrimaryContainer = Color(0xFF3E1F05),
+                        secondaryContainer = Color(0xFFEDE4D8),
+                        onSecondaryContainer = Color(0xFF1A1C1E),
+                        background = Color(0xFFF8F9FA),
+                        onBackground = Color(0xFF1A1C1E),
+                        surface = Color(0xFFFFFFFF),
+                        onSurface = Color(0xFF1A1C1E),
+                        surfaceVariant = Color(0xFFECEEF1),
+                        onSurfaceVariant = Color(0xFF49454F),
+                        surfaceContainerLow = Color(0xFFFFFFFF),
+                        surfaceContainer = Color(0xFFF3F4F6),
+                        surfaceContainerHigh = Color(0xFFECEEF1)
+                    )
+                }
                 ReadingTheme.SEPIA -> {
                     val bg = lerp(Color(0xFFF6EFE2), Color(0xFFD3BE97), sepiaWarmth)
                     val surf = lerp(Color(0xFFFCF8F0), Color(0xFFDFCCA8), sepiaWarmth)
@@ -67,25 +92,6 @@ class MainActivity : ComponentActivity() {
                         surfaceContainer = surf,
                         surfaceContainerHigh = surfHigh,
                         outline = Color(0xFF9C8671)
-                    )
-                }
-                ReadingTheme.LIGHT -> {
-                    lightColorScheme(
-                        primary = Color(0xFF7B3F00),
-                        onPrimary = Color.White,
-                        primaryContainer = Color(0xFFF5E6D3),
-                        onPrimaryContainer = Color(0xFF3E1F05),
-                        secondaryContainer = Color(0xFFEDE4D8),
-                        onSecondaryContainer = Color(0xFF1A1C1E),
-                        background = Color(0xFFF8F9FA),
-                        onBackground = Color(0xFF1A1C1E),
-                        surface = Color(0xFFFFFFFF),
-                        onSurface = Color(0xFF1A1C1E),
-                        surfaceVariant = Color(0xFFECEEF1),
-                        onSurfaceVariant = Color(0xFF49454F),
-                        surfaceContainerLow = Color(0xFFFFFFFF),
-                        surfaceContainer = Color(0xFFF3F4F6),
-                        surfaceContainerHigh = Color(0xFFECEEF1)
                     )
                 }
                 ReadingTheme.DARK -> {
@@ -118,7 +124,7 @@ class MainActivity : ComponentActivity() {
                     window.statusBarColor = colorScheme.surface.toArgb()
                     @Suppress("DEPRECATION")
                     window.navigationBarColor = colorScheme.surface.toArgb()
-                    val isLight = readingTheme != ReadingTheme.DARK
+                    val isLight = effectiveTheme != ReadingTheme.DARK
                     WindowCompat.getInsetsController(window, view).apply {
                         isAppearanceLightStatusBars = isLight
                         isAppearanceLightNavigationBars = isLight

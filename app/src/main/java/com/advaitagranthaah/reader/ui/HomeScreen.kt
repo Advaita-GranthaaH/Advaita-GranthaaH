@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.advaitagranthaah.reader.model.BookmarkItem
 import com.advaitagranthaah.reader.model.CatalogItem
 import com.advaitagranthaah.reader.model.GlobalSearchHit
@@ -149,7 +150,7 @@ fun HomeScreen(
             )
             Text(
                 text = "${catalog.size} ग्रन्थाः",
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)
             )
@@ -217,7 +218,7 @@ fun HomeScreen(
                             )
                             Text(
                                 text = if (showBookmarksView && searchQuery.isBlank()) "${bookmarks.size} चिह्नितानि • अद्वैतग्रन्थाः" else "अद्वैतग्रन्थाः",
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -371,7 +372,7 @@ fun HomeScreen(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             "अनुवर्त्यताम्",
-                                            style = MaterialTheme.typography.labelSmall,
+                                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp),
                                             color = MaterialTheme.colorScheme.onPrimaryContainer
                                         )
                                         Text(
@@ -620,7 +621,7 @@ private fun HomeBookmarkCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "${bm.bookTitleSa} • ${bm.heading}",
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp),
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold
                 )
@@ -629,7 +630,7 @@ private fun HomeBookmarkCard(
                     text = bm.preview,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodySmall
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.5.sp, lineHeight = 19.sp)
                 )
             }
             IconButton(onClick = onRemove) {
@@ -674,7 +675,7 @@ private fun HomeBookCard(
                     ) {
                         Text(
                             text = "+${item.teekaNames.size} व्याख्या",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp),
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                         )
@@ -685,7 +686,7 @@ private fun HomeBookCard(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = highlightQueryText(item.authorSa, searchQuery),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.5.sp, lineHeight = 18.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -699,7 +700,7 @@ private fun HomeBookCard(
             }
             Text(
                 text = meta,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.5.sp, lineHeight = 18.sp),
                 color = MaterialTheme.colorScheme.primary
             )
         }
@@ -723,21 +724,21 @@ private fun HomeSearchHitCard(
         Column(modifier = Modifier.padding(12.dp)) {
             Text(
                 text = "${hit.catalogItem.titleSa} • अध्यायः ${hit.chapterNumber} • ${hit.entry.heading}",
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp),
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold
             )
             if (hit.entry.adhikarana.isNotBlank()) {
                 Text(
                     text = highlightQueryText(hit.entry.adhikarana, searchQuery),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             Spacer(Modifier.height(4.dp))
             Text(
                 text = highlightQueryText(snippet, searchQuery),
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.5.sp, lineHeight = 19.sp),
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis
             )

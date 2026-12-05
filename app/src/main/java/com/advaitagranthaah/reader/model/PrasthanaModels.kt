@@ -50,6 +50,7 @@ data class VerseEntry(
 )
 
 enum class ReadingTheme(val label: String) {
+    SYSTEM("स्वतः"),
     SEPIA("पत्रम्"),
     LIGHT("शुक्लम्"),
     DARK("रात्रिः")
