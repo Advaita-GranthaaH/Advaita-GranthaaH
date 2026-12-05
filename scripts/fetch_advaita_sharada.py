@@ -635,9 +635,15 @@ def parse_chunk_entries(
             if has_content(cur):
                 flush()
 
+            uvaca_el = unit.select_one(".uvaca")
+            uvaca_txt = extract_html_text(uvaca_el, preserve_breaks=False) if uvaca_el else ""
             verse_text_el = unit.select_one(".verse-text")
+            verse_txt = extract_html_text(verse_text_el or unit, preserve_breaks=True)
+            if uvaca_txt and verse_text_el:
+                moola_txt = f"{uvaca_txt}\n{verse_txt}" if verse_txt else uvaca_txt
+            else:
+                moola_txt = verse_txt
             verse_no_el = unit.select_one(".verse-no")
-            moola_txt = extract_html_text(verse_text_el or unit, preserve_breaks=True)
             v_no = clean_text(verse_no_el.get_text(" ", strip=True)) if verse_no_el else ""
 
             adh = adhikarana_map.get(unit_id, "")

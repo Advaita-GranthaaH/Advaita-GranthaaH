@@ -365,13 +365,12 @@ fun OnboardingTourOverlay(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 if (safeIndex > 0) {
-                                    OutlinedButton(
+                                    Button(
                                         onClick = { stepIndex = safeIndex - 1 },
-                                        border = BorderStroke(1.dp, outlineColor),
                                         shape = RoundedCornerShape(10.dp),
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                                     ) {
-                                        Text("← पूर्वम्", color = onSurfaceColor)
+                                        Text("← पूर्वम्", fontWeight = FontWeight.Bold)
                                     }
                                 }
 
