@@ -3,6 +3,7 @@ package com.advaitagranthaah.reader.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -115,14 +116,19 @@ fun ReaderScreen(
         onChapterChanged(currentChapterNum)
     }
 
-    val (bgColor, cardColor, textColor, accentColor) = when (readingTheme) {
+    val isSystemDark = isSystemInDarkTheme()
+    val effectiveTheme = when (readingTheme) {
+        ReadingTheme.SYSTEM -> if (isSystemDark) ReadingTheme.DARK else ReadingTheme.LIGHT
+        else -> readingTheme
+    }
+    val (bgColor, cardColor, textColor, accentColor) = when (effectiveTheme) {
         ReadingTheme.SEPIA -> listOf(
             lerp(Color(0xFFF6EFE2), Color(0xFFD3BE97), sepiaWarmth),
             lerp(Color(0xFFFCF8F0), Color(0xFFDFCCA8), sepiaWarmth),
             Color(0xFF2B2118),
             Color(0xFF8B4513)
         )
-        ReadingTheme.LIGHT -> listOf(
+        ReadingTheme.SYSTEM, ReadingTheme.LIGHT -> listOf(
             Color(0xFFF8F9FA),
             Color(0xFFFFFFFF),
             Color(0xFF1A1C1E),
@@ -296,7 +302,7 @@ fun ReaderScreen(
                         )
                         Text(
                             chapter?.titleSa ?: "",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
                             color = accentColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -525,7 +531,7 @@ fun ReaderScreen(
                                 ) {
                                     Text(
                                         text = if (book.id == "brahmasutra") "अग्रिमः पादः" else "अग्रिमः विभागः",
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
                                         color = accentColor,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -546,7 +552,7 @@ fun ReaderScreen(
             if (searchQuery.isNotBlank()) {
                 Text(
                     text = "${wholeBookHits.size} फलानि • ${book.titleSa}",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
                     color = accentColor,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                 )
@@ -581,7 +587,7 @@ fun ReaderScreen(
                                 if (hit.entry.adhikarana.isNotBlank()) {
                                     Text(
                                         text = highlightQueryText(hit.entry.adhikarana, searchQuery),
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
                                         color = textColor.copy(alpha = 0.75f)
                                     )
                                 }
@@ -784,7 +790,10 @@ fun ReaderScreen(
                 Spacer(Modifier.height(12.dp))
                 Text("वर्ण-विन्यासः", style = MaterialTheme.typography.labelLarge)
                 Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     ReadingTheme.entries.forEach { theme ->
                         FilterChip(
                             selected = readingTheme == theme,
@@ -855,7 +864,7 @@ private fun NavigatorContent(
                     )
                     Text(
                         book.titleSa,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
                         color = accentColor
                     )
                 }

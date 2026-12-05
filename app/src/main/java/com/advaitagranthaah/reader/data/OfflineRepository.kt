@@ -159,8 +159,8 @@ class OfflineRepository(private val context: Context) {
     fun saveLineSpacing(spacing: Float) = prefs.edit().putFloat("line_spacing", spacing.coerceIn(1.3f, 2.0f)).apply()
 
     fun getTheme(): ReadingTheme {
-        val name = prefs.getString("theme", ReadingTheme.SEPIA.name) ?: ReadingTheme.SEPIA.name
-        return runCatching { ReadingTheme.valueOf(name) }.getOrDefault(ReadingTheme.SEPIA)
+        val name = prefs.getString("theme", ReadingTheme.SYSTEM.name) ?: ReadingTheme.SYSTEM.name
+        return runCatching { ReadingTheme.valueOf(name) }.getOrDefault(ReadingTheme.SYSTEM)
     }
 
     fun saveTheme(theme: ReadingTheme) = prefs.edit().putString("theme", theme.name).apply()
