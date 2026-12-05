@@ -666,9 +666,45 @@ def parse_chunk_entries(
     return chapter_title, entries, idx
 
 
+def division_unit_for(item: dict) -> tuple[str, str]:
+    bid = item["id"]
+    col = item.get("collection", "")
+    if col == "stotra":
+        return ("स्तोत्रम्", "स्तोत्राणि")
+    if bid == "isha":
+        return ("विभागः", "विभागाः")
+    if bid in ("kena_pada", "kena_vakya"):
+        return ("खण्डः", "खण्डाः")
+    if bid == "prashna":
+        return ("प्रश्नः", "प्रश्नाः")
+    if bid == "mundaka":
+        return ("मुण्डकम्", "मुण्डकानि")
+    if bid == "mandukya":
+        return ("प्रकरणम्", "प्रकरणानि")
+    if bid == "taittiriya":
+        return ("वल्ली", "वल्ल्यः")
+    if bid in ("vivekachudamani", "sarvavedanta_siddhanta"):
+        return ("विभागः", "विभागाः")
+    if bid in (
+        "aparokshanubhuti",
+        "shatashloki",
+        "hastamalakiya_bhashya",
+        "vedantasara",
+        "hastamalakiyam",
+        "shrutisarasamuddharanam",
+    ):
+        return ("प्रकरणम्", "प्रकरणानि")
+    if bid in ("vedantaparibhasha", "advaitasiddhi", "siddhantalesha"):
+        return ("परिच्छेदः", "परिच्छेदाः")
+    if bid == "vivaranaprameya":
+        return ("सूत्रम्", "सूत्राणि")
+    return ("अध्यायः", "अध्यायाः")
+
+
 def write_book_and_catalog_entry(item: dict, chapters: list[dict], catalog: list[dict]):
     out_file = f"{item['id']}.json"
     teeka_opts = item.get("teekaOptions", [])
+    unit_sa, unit_plural_sa = division_unit_for(item)
     payload = {
         "id": item["id"],
         "collection": item["collection"],
@@ -679,6 +715,8 @@ def write_book_and_catalog_entry(item: dict, chapters: list[dict], catalog: list
         "proseLabelSa": item.get("proseLabelSa", "श्रीशाङ्करभाष्यम्"),
         "teekaNameSa": item.get("teekaNameSa", ""),
         "teekaOptions": teeka_opts,
+        "chapterUnitSa": unit_sa,
+        "chapterUnitPluralSa": unit_plural_sa,
         "chapters": chapters,
     }
     with open(os.path.join(OUT_DIR, out_file), "w", encoding="utf-8") as f:
@@ -695,6 +733,8 @@ def write_book_and_catalog_entry(item: dict, chapters: list[dict], catalog: list
             "teekaNameSa": item.get("teekaNameSa", ""),
             "teekaNames": [t["nameSa"] for t in teeka_opts],
             "chapterCount": len(chapters),
+            "chapterUnitSa": unit_sa,
+            "chapterUnitPluralSa": unit_plural_sa,
             "file": out_file,
         }
     )

@@ -40,7 +40,9 @@ class OfflineRepository(private val context: Context) {
                     teekaNameSa = obj.optString("teekaNameSa"),
                     teekaNames = teekaList,
                     chapterCount = obj.optInt("chapterCount", 1),
-                    file = obj.optString("file")
+                    file = obj.optString("file"),
+                    chapterUnitSa = obj.optString("chapterUnitSa", ""),
+                    chapterUnitPluralSa = obj.optString("chapterUnitPluralSa", "")
                 )
             }
         } catch (e: Exception) {
@@ -118,7 +120,9 @@ class OfflineRepository(private val context: Context) {
                 proseLabelSa = obj.optString("proseLabelSa").ifBlank { "श्रीशाङ्करभाष्यम्" },
                 teekaNameSa = obj.optString("teekaNameSa"),
                 teekaOptions = teekaOptions,
-                chapters = chapters
+                chapters = chapters,
+                chapterUnitSa = obj.optString("chapterUnitSa", ""),
+                chapterUnitPluralSa = obj.optString("chapterUnitPluralSa", "")
             ).also { bookCache[fileName] = it }
         } catch (e: Exception) {
             null
@@ -164,6 +168,9 @@ class OfflineRepository(private val context: Context) {
     }
 
     fun saveTheme(theme: ReadingTheme) = prefs.edit().putString("theme", theme.name).apply()
+
+    fun hasCompletedOnboarding(): Boolean = prefs.getBoolean("onboarding_completed", false)
+    fun markOnboardingCompleted() = prefs.edit().putBoolean("onboarding_completed", true).apply()
 
     fun saveLastRead(bookId: String, chapterNumber: Int) {
         prefs.edit()
