@@ -1,4 +1,4 @@
-# Advaita GranthaaH Android (अद्वैतग्रन्थावलिः)
+# Advaita GranthaaH Android (अद्वैतग्रन्थाः)
 
 Offline, 100% Sanskrit-UI Android reader (`com.advaitagranthaah.reader`) for the **Advaita Granthavali** (Prasthana Trayi, Prakarana Granthas, Stotras, Disciple Works, and Commentaries), sourced at build time from [Advaita Sharada (Sringeri)](https://advaitasharada.sringeri.net/).
 
