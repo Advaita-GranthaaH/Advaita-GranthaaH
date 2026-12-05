@@ -16,6 +16,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Close
@@ -248,6 +249,18 @@ fun ReaderScreen(
         }
     }
 
+    fun jumpToPrevAdhikaranam(fromIndex: Int) {
+        val prevInChap = (fromIndex - 1 downTo 0).firstOrNull { entries[it].adhikarana.isNotBlank() }
+        if (prevInChap != null) {
+            scope.launch { listState.scrollToItem(prevInChap) }
+        } else if (currentChapterNum > 1) {
+            val prevChap = book.chapters.find { it.number == currentChapterNum - 1 }
+            val prevChapAdh = prevChap?.entries?.lastOrNull { it.adhikarana.isNotBlank() }?.id
+            pendingScrollEntryId = prevChapAdh ?: prevChap?.entries?.lastOrNull()?.id
+            currentChapterNum--
+        }
+    }
+
     fun jumpToNextAdhikaranam(fromIndex: Int) {
         val nextInChap = (fromIndex + 1 until entries.size).firstOrNull { entries[it].adhikarana.isNotBlank() }
         if (nextInChap != null) {
@@ -257,6 +270,16 @@ fun ReaderScreen(
             val nextChapAdh = nextChap?.entries?.firstOrNull { it.adhikarana.isNotBlank() }?.id
             pendingScrollEntryId = nextChapAdh ?: nextChap?.entries?.firstOrNull()?.id
             currentChapterNum++
+        }
+    }
+
+    fun jumpToPrevVerse(fromIndex: Int) {
+        if (fromIndex > 0) {
+            scope.launch { listState.scrollToItem(fromIndex - 1) }
+        } else if (currentChapterNum > 1) {
+            val prevChap = book.chapters.find { it.number == currentChapterNum - 1 }
+            pendingScrollEntryId = prevChap?.entries?.lastOrNull()?.id
+            currentChapterNum--
         }
     }
 
@@ -518,6 +541,34 @@ fun ReaderScreen(
                             )
                         }
 
+                        if (hasPrevTarget && subSections.size > 1) {
+                            Spacer(Modifier.width(6.dp))
+                            Surface(
+                                color = accentColor.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.clickable { navigatePrev() }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        Icons.Default.ArrowUpward,
+                                        contentDescription = "Previous Section",
+                                        tint = accentColor,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(Modifier.width(2.dp))
+                                    Text(
+                                        text = if (book.id == "brahmasutra") "पूर्वः पादः" else "पूर्वः विभागः",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
+                                        color = accentColor,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+
                         if (hasNextTarget && subSections.size > 1) {
                             Spacer(Modifier.width(6.dp))
                             Surface(
@@ -627,10 +678,15 @@ fun ReaderScreen(
                             val isBookmarked = bookmarks.any {
                                 it.bookId == book.id && it.chapterNumber == currentChapterNum && it.entryId == entry.id
                             }
+                            val hasPrevAdh = entry.adhikarana.isNotBlank() && (
+                                (0 until index).any { entries[it].adhikarana.isNotBlank() } ||
+                                    currentChapterNum > 1
+                                )
                             val hasNextAdh = entry.adhikarana.isNotBlank() && (
                                 (index + 1 until entries.size).any { entries[it].adhikarana.isNotBlank() } ||
                                     currentChapterNum < book.chapters.size
                                 )
+                            val hasPrevVerse = index > 0 || currentChapterNum > 1
                             val hasNextVerse = index + 1 < entries.size || currentChapterNum < book.chapters.size
                             val isCollapsed = entry.id in collapsedEntries
 
@@ -650,9 +706,13 @@ fun ReaderScreen(
                                 textColor = textColor,
                                 accentColor = accentColor,
                                 isBookmarked = isBookmarked,
+                                hasPrevAdhikarana = hasPrevAdh,
                                 hasNextAdhikarana = hasNextAdh,
+                                hasPrevVerse = hasPrevVerse,
                                 hasNextVerse = hasNextVerse,
+                                onJumpPrevAdhikarana = { jumpToPrevAdhikaranam(index) },
                                 onJumpNextAdhikarana = { jumpToNextAdhikaranam(index) },
+                                onJumpPrevVerse = { jumpToPrevVerse(index) },
                                 onJumpNextVerse = { jumpToNextVerse(index) },
                                 onToggleCollapse = {
                                     collapsedEntries = if (isCollapsed) {
@@ -976,9 +1036,13 @@ private fun VerseCard(
     textColor: Color,
     accentColor: Color,
     isBookmarked: Boolean,
+    hasPrevAdhikarana: Boolean,
     hasNextAdhikarana: Boolean,
+    hasPrevVerse: Boolean,
     hasNextVerse: Boolean,
+    onJumpPrevAdhikarana: () -> Unit,
     onJumpNextAdhikarana: () -> Unit,
+    onJumpPrevVerse: () -> Unit,
     onJumpNextVerse: () -> Unit,
     onToggleCollapse: () -> Unit,
     onCopy: () -> Unit,
@@ -1006,8 +1070,22 @@ private fun VerseCard(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
                     }
-                    if (hasNextAdhikarana) {
+                    if (hasPrevAdhikarana) {
                         Spacer(Modifier.width(6.dp))
+                        IconButton(
+                            onClick = onJumpPrevAdhikarana,
+                            modifier = Modifier.size(26.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ArrowUpward,
+                                contentDescription = "Previous Adhikaranam",
+                                tint = accentColor,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                    if (hasNextAdhikarana) {
+                        Spacer(Modifier.width(4.dp))
                         IconButton(
                             onClick = onJumpNextAdhikarana,
                             modifier = Modifier.size(26.dp)
@@ -1041,8 +1119,19 @@ private fun VerseCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
-                    if (hasNextVerse) {
+                    if (hasPrevVerse) {
                         Spacer(Modifier.width(4.dp))
+                        IconButton(onClick = onJumpPrevVerse, modifier = Modifier.size(26.dp)) {
+                            Icon(
+                                imageVector = Icons.Default.ArrowUpward,
+                                contentDescription = "Previous Verse / Sutra",
+                                tint = accentColor,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                    if (hasNextVerse) {
+                        Spacer(Modifier.width(2.dp))
                         IconButton(onClick = onJumpNextVerse, modifier = Modifier.size(26.dp)) {
                             Icon(
                                 imageVector = Icons.Default.ArrowDownward,
