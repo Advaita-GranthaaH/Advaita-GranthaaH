@@ -812,10 +812,11 @@ struct EntryCardView: View {
             Text("॥ \(book.proseLabelSa) ॥")
                 .font(devaFont(13, weight: .bold))
                 .foregroundColor(pal.accent)
-            Text(entry.bhashya)
-                .font(devaFont(model.prefs.fontSize))
-                .lineSpacing(model.prefs.lineSpacing)
-                .textSelection(.enabled)
+            ChunkedDevaText(
+                text: entry.bhashya,
+                fontSize: model.prefs.fontSize,
+                lineSpacing: model.prefs.lineSpacing
+            )
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -829,16 +830,72 @@ struct EntryCardView: View {
             Text("॥ \(teekaName) ॥")
                 .font(devaFont(13, weight: .bold))
                 .foregroundColor(pal.accent)
-            Text(teekaText)
-                .font(devaFont(model.prefs.fontSize))
-                .lineSpacing(model.prefs.lineSpacing)
-                .textSelection(.enabled)
+            ChunkedDevaText(
+                text: teekaText,
+                fontSize: model.prefs.fontSize,
+                lineSpacing: model.prefs.lineSpacing
+            )
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(pal.bg)
         .cornerRadius(12)
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(pal.border, lineWidth: 1))
+    }
+}
+
+/// Renders long Devanagari prose in bounded-length paragraphs so SwiftUI/CoreText
+/// never hits the long-Text Indic glyph-shaping/ligature breakdown.
+struct ChunkedDevaText: View {
+    let text: String
+    let fontSize: CGFloat
+    let lineSpacing: CGFloat
+
+    private var chunks: [String] {
+        // Fast path for short strings
+        if text.count <= 2000 { return [text] }
+
+        var result: [String] = []
+        let paragraphs = text.components(separatedBy: "\n\n")
+        for para in paragraphs {
+            if para.count <= 2000 {
+                result.append(para)
+                continue
+            }
+            for line in para.components(separatedBy: "\n") {
+                if line.count <= 2000 {
+                    result.append(line)
+                    continue
+                }
+                // Split very long single-line paragraphs on danda boundaries
+                var current = ""
+                let parts = line.components(separatedBy: "। ")
+                for (i, part) in parts.enumerated() {
+                    let piece = (i < parts.count - 1) ? (part + "।") : part
+                    if current.count + piece.count > 1800 && !current.isEmpty {
+                        result.append(current)
+                        current = piece
+                    } else {
+                        current = current.isEmpty ? piece : (current + " " + piece)
+                    }
+                }
+                if !current.isEmpty {
+                    result.append(current)
+                }
+            }
+        }
+        return result
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: lineSpacing + 6) {
+            ForEach(Array(chunks.enumerated()), id: \.offset) { _, chunk in
+                Text(chunk)
+                    .font(devaFont(fontSize))
+                    .lineSpacing(lineSpacing)
+                    .textSelection(.enabled)
+            }
+        }
     }
 }
 
