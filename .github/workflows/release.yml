@@ -9,48 +9,67 @@ permissions:
   contents: write
 
 jobs:
-  build-tauri:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: macos-latest
-            args: --target universal-apple-darwin
-          - platform: windows-latest
-            args: ""
-
-    runs-on: ${{ matrix.platform }}
+  build-macos:
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
-
-      - name: Install frontend dependencies
-        run: npm ci
-
       - name: Verify SQLite FTS5 corpus database
-        shell: bash
         run: |
-          if [ ! -f src-tauri/resources/corpus.sqlite ]; then
-            python3 scripts/build_corpus_db.py --seed-demo
+          if [ ! -f resources/corpus.sqlite ]; then
+            python3 scripts/build_corpus_db.py --output resources/corpus.sqlite --seed-demo
           fi
 
-      - name: Build Tauri app
-        uses: tauri-apps/tauri-action@v0
+      - name: Build Apple Native Swift Universal Binary
+        working-directory: macos-swift
+        run: swift build -c release --arch arm64 --arch x86_64
+
+      - name: Package .app and .dmg
+        run: |
+          mkdir -p dist
+          APP_DIR="dist/Advaita GranthaaH.app"
+          mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
+          cp macos-swift/.build/apple/Products/Release/AdvaitaGranthaaH "$APP_DIR/Contents/MacOS/Advaita GranthaaH"
+          cp resources/corpus.sqlite "$APP_DIR/Contents/Resources/corpus.sqlite"
+          cp resources/AppIcon.icns "$APP_DIR/Contents/Resources/AppIcon.icns"
+
+          cat > "$APP_DIR/Contents/Info.plist" << 'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key>
+            <string>Advaita GranthaaH</string>
+            <key>CFBundleDisplayName</key>
+            <string>Advaita GranthaaH</string>
+            <key>CFBundleIdentifier</key>
+            <string>org.advaita.granthaah.desktop</string>
+            <key>CFBundleExecutable</key>
+            <string>Advaita GranthaaH</string>
+            <key>CFBundleIconFile</key>
+            <string>AppIcon</string>
+            <key>CFBundlePackageType</key>
+            <string>APPL</string>
+            <key>CFBundleVersion</key>
+            <string>1.0.${{ github.run_number }}</string>
+            <key>CFBundleShortVersionString</key>
+            <string>1.0.${{ github.run_number }}</string>
+            <key>NSHighResolutionCapable</key>
+            <true/>
+          </dict>
+          </plist>
+          EOF
+
+          codesign --force --deep --sign - "$APP_DIR"
+          hdiutil create -volname "Advaita GranthaaH" -srcfolder "$APP_DIR" -ov -format UDZO "dist/Advaita.GranthaaH_1.0.${{ github.run_number }}_universal.dmg"
+
+      - name: Publish GitHub Release
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          tagName: v1.0.${{ github.run_number }}
-          releaseName: "Advaita GranthaaH v1.0.${{ github.run_number }}"
-          releaseBody: "अद्वैतग्रन्थाः — 100% ऑफ़्लाइन् संस्कृतग्रन्थाध्ययनम् ।"
-          releaseDraft: false
-          prerelease: false
-          args: ${{ matrix.args }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v1.0.${{ github.run_number }}"
+          gh release create "$TAG" \
+            "dist/Advaita.GranthaaH_1.0.${{ github.run_number }}_universal.dmg" \
+            --title "Advaita GranthaaH $TAG" \
+            --notes "अद्वैतग्रन्थाः — 100% ऑफ़्लाइन् संस्कृतग्रन्थाध्ययनम् (Apple Native Swift + CoreText + SQLite FTS5)।" \
+            --generate-notes

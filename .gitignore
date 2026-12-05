@@ -1,6 +1,5 @@
-node_modules/
-dist/
-src-tauri/target/
+macos-swift/.build/
 corpus_json/
+*.dmg
 .DS_Store
 *.log

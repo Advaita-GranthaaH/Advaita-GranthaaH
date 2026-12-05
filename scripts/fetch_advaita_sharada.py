@@ -560,9 +560,16 @@ def parse_chunk_entries(
 
     section_map, adhikarana_map = extract_sidebar_metadata(soup)
 
+    DEVA_DIGITS = "०१२३४५६७८९"
+
+    def to_devanagari(n: int) -> str:
+        return "".join(DEVA_DIGITS[int(d)] for d in str(n))
+
     entries = []
     idx = start_idx
     sub_heading = ""
+    base_heading = "उपोद्घातः"
+    part_num = 1
 
     def new_cur(heading: str) -> dict:
         return {
@@ -574,7 +581,7 @@ def parse_chunk_entries(
             "teekas": {vy_id: [] for vy_id in vy_maps},
         }
 
-    cur = new_cur("उपोद्घातः")
+    cur = new_cur(base_heading)
 
     def append_teeka_for(unit_id: str | None):
         if not unit_id:
@@ -590,8 +597,8 @@ def parse_chunk_entries(
     def has_content(c: dict) -> bool:
         return bool(c["moola"] or c["bhashya"] or any(c["teekas"].values()))
 
-    def flush():
-        nonlocal idx, cur
+    def flush(is_prose_split: bool = False):
+        nonlocal idx, cur, part_num
         if has_content(cur):
             teekas_joined = {
                 vy_id: "\n\n".join(parts).strip()
@@ -614,7 +621,12 @@ def parse_chunk_entries(
                 }
             )
             idx += 1
-            cur = new_cur(f"{entry_label} {idx}")
+            if is_prose_split:
+                part_num += 1
+                cur = new_cur(f"{base_heading} ({to_devanagari(part_num)})")
+            else:
+                part_num = 1
+                cur = new_cur(f"{entry_label} {to_devanagari(idx)}")
 
     for unit in main.select(".unit"):
         classes = set(unit.get("class", []))
@@ -626,6 +638,8 @@ def parse_chunk_entries(
                 if has_content(cur):
                     flush()
                 sub_heading = heading_txt
+                base_heading = heading_txt
+                part_num = 1
                 cur["subSection"] = sub_heading
                 cur["heading"] = heading_txt
             append_teeka_for(unit_id)
@@ -635,16 +649,22 @@ def parse_chunk_entries(
             if has_content(cur):
                 flush()
 
+            uvaca_el = unit.select_one(".uvaca")
             verse_text_el = unit.select_one(".verse-text")
             verse_no_el = unit.select_one(".verse-no")
+            uvaca_txt = extract_html_text(uvaca_el, preserve_breaks=False) if uvaca_el else ""
             moola_txt = extract_html_text(verse_text_el or unit, preserve_breaks=True)
+            if uvaca_txt and moola_txt:
+                moola_txt = f"{uvaca_txt}\n{moola_txt}"
+            elif uvaca_txt:
+                moola_txt = uvaca_txt
             v_no = clean_text(verse_no_el.get_text(" ", strip=True)) if verse_no_el else ""
 
             adh = adhikarana_map.get(unit_id, "")
             if adh:
                 cur["adhikarana"] = adh
 
-            base_h = f"{entry_label} {v_no}" if v_no else f"{entry_label} {idx}"
+            base_h = f"{entry_label} {v_no}" if v_no else f"{entry_label} {to_devanagari(idx)}"
             cur["subSection"] = sub_heading
             cur["heading"] = f"{sub_heading} • {base_h}" if sub_heading else base_h
 
@@ -660,7 +680,7 @@ def parse_chunk_entries(
 
         # For pure-prose works (no verses), split into readable cards every ~1500 chars
         if not cur["moola"] and sum(len(p) for p in cur["bhashya"]) >= 1500 and len(cur["bhashya"]) >= 3:
-            flush()
+            flush(is_prose_split=True)
 
     flush()
     return chapter_title, entries, idx
