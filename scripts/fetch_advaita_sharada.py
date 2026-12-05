@@ -540,6 +540,11 @@ def extract_sidebar_metadata(soup: BeautifulSoup) -> tuple[dict[str, str], dict[
     return section_map, adhikarana_map
 
 
+def to_devanagari(n: int) -> str:
+    digits = "०१२३४५६७८९"
+    return "".join(digits[int(ch)] if ch.isdigit() else ch for ch in str(n))
+
+
 def parse_chunk_entries(
     html: str,
     vy_maps: dict[str, dict],
@@ -564,9 +569,11 @@ def parse_chunk_entries(
     idx = start_idx
     sub_heading = ""
 
-    def new_cur(heading: str) -> dict:
+    def new_cur(heading: str, base_heading: str = "", part_num: int = 1) -> dict:
         return {
             "heading": heading,
+            "baseHeading": base_heading or heading,
+            "partNum": part_num,
             "subSection": sub_heading,
             "adhikarana": "",
             "moola": [],
@@ -574,7 +581,7 @@ def parse_chunk_entries(
             "teekas": {vy_id: [] for vy_id in vy_maps},
         }
 
-    cur = new_cur("उपोद्घातः")
+    cur = new_cur("उपोद्घातः", base_heading="उपोद्घातः", part_num=1)
 
     def append_teeka_for(unit_id: str | None):
         if not unit_id:
@@ -590,7 +597,7 @@ def parse_chunk_entries(
     def has_content(c: dict) -> bool:
         return bool(c["moola"] or c["bhashya"] or any(c["teekas"].values()))
 
-    def flush():
+    def flush(is_continuation: bool = False):
         nonlocal idx, cur
         if has_content(cur):
             teekas_joined = {
@@ -614,7 +621,16 @@ def parse_chunk_entries(
                 }
             )
             idx += 1
-            cur = new_cur(f"{entry_label} {idx}")
+            if is_continuation:
+                next_part = cur["partNum"] + 1
+                base_h = cur["baseHeading"]
+                cur = new_cur(
+                    f"{base_h} ({to_devanagari(next_part)})",
+                    base_heading=base_h,
+                    part_num=next_part,
+                )
+            else:
+                cur = new_cur(f"{entry_label} {to_devanagari(idx)}")
 
     for unit in main.select(".unit"):
         classes = set(unit.get("class", []))
@@ -628,6 +644,8 @@ def parse_chunk_entries(
                 sub_heading = heading_txt
                 cur["subSection"] = sub_heading
                 cur["heading"] = heading_txt
+                cur["baseHeading"] = heading_txt
+                cur["partNum"] = 1
             append_teeka_for(unit_id)
             continue
 
@@ -664,9 +682,9 @@ def parse_chunk_entries(
             cur["bhashya"].append(prose_txt)
         append_teeka_for(unit_id)
 
-        # For pure-prose works (no verses), split into readable cards every ~1500 chars
+        # For pure-prose sections (no verses), split into readable cards every ~1500 chars
         if not cur["moola"] and sum(len(p) for p in cur["bhashya"]) >= 1500 and len(cur["bhashya"]) >= 3:
-            flush()
+            flush(is_continuation=True)
 
     flush()
     return chapter_title, entries, idx
