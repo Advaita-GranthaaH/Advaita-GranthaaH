@@ -234,15 +234,27 @@ struct LibraryView: View {
                         }
                         Spacer()
                         if !model.showBookmarks {
-                            TextField("ग्रन्थान्वेषणम्", text: $model.libraryFilter)
-                                .textFieldStyle(.plain)
-                                .font(devaFont(14))
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 7)
-                                .frame(width: 260)
-                                .background(pal.bg)
-                                .cornerRadius(10)
-                                .overlay(RoundedRectangle(cornerRadius: 10).stroke(pal.border, lineWidth: 1))
+                            if model.tourStep != nil {
+                                Text(model.libraryFilter.isEmpty ? "ग्रन्थान्वेषणम्" : model.libraryFilter)
+                                    .font(devaFont(14))
+                                    .foregroundColor(model.libraryFilter.isEmpty ? pal.muted : pal.text)
+                                    .frame(width: 260, alignment: .leading)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 7)
+                                    .background(pal.bg)
+                                    .cornerRadius(10)
+                                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(pal.border, lineWidth: 1))
+                            } else {
+                                TextField("ग्रन्थान्वेषणम्", text: $model.libraryFilter)
+                                    .textFieldStyle(.plain)
+                                    .font(devaFont(14))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 7)
+                                    .frame(width: 260)
+                                    .background(pal.bg)
+                                    .cornerRadius(10)
+                                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(pal.border, lineWidth: 1))
+                            }
                         }
                     }
                     .padding(.horizontal, 20)
