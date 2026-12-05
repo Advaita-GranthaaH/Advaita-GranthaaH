@@ -24,56 +24,23 @@ jobs:
             python3 scripts/build_corpus_db.py --output resources/corpus.sqlite --seed-demo
           fi
 
-      - name: Build Apple Native Swift Universal Binary
-        working-directory: macos-swift
-        run: swift build -c release --arch arm64 --arch x86_64
-
       - name: Package .app and .dmg
         run: |
-          mkdir -p dist
-          APP_DIR="dist/Advaita GranthaaH.app"
-          mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
-          cp macos-swift/.build/apple/Products/Release/AdvaitaGranthaaH "$APP_DIR/Contents/MacOS/Advaita GranthaaH"
-          cp resources/corpus.sqlite "$APP_DIR/Contents/Resources/corpus.sqlite"
-          cp resources/AppIcon.icns "$APP_DIR/Contents/Resources/AppIcon.icns"
-
-          cat > "$APP_DIR/Contents/Info.plist" << 'EOF'
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
-            <key>CFBundleName</key>
-            <string>Advaita GranthaaH</string>
-            <key>CFBundleDisplayName</key>
-            <string>Advaita GranthaaH</string>
-            <key>CFBundleIdentifier</key>
-            <string>org.advaita.granthaah.desktop</string>
-            <key>CFBundleExecutable</key>
-            <string>Advaita GranthaaH</string>
-            <key>CFBundleIconFile</key>
-            <string>AppIcon</string>
-            <key>CFBundlePackageType</key>
-            <string>APPL</string>
-            <key>CFBundleVersion</key>
-            <string>1.0.${{ github.run_number }}</string>
-            <key>CFBundleShortVersionString</key>
-            <string>1.0.${{ github.run_number }}</string>
-            <key>NSHighResolutionCapable</key>
-            <true/>
-          </dict>
-          </plist>
-          EOF
-
-          codesign --force --deep --sign - "$APP_DIR"
-          hdiutil create -volname "Advaita GranthaaH" -srcfolder "$APP_DIR" -ov -format UDZO "dist/Advaita.GranthaaH_1.0.${{ github.run_number }}_universal.dmg"
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
+          bash scripts/package_macos.sh --universal --dmg
 
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v1.0.${{ github.run_number }}"
-          gh release create "$TAG" \
-            "dist/Advaita.GranthaaH_1.0.${{ github.run_number }}_universal.dmg" \
-            --title "Advaita GranthaaH $TAG" \
-            --notes "अद्वैतग्रन्थाः — 100% ऑफ़्लाइन् संस्कृतग्रन्थाध्ययनम् (Apple Native Swift + CoreText + SQLite FTS5)।" \
-            --generate-notes
+          TAG="v${APP_VERSION}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; skipping creation. Bump VERSION to publish a new release."
+          else
+            gh release create "$TAG" \
+              "dist/Advaita.GranthaaH_${APP_VERSION}_universal.dmg" \
+              --title "Advaita GranthaaH $TAG" \
+              --notes "अद्वैतग्रन्थाः — 100% ऑफ़्लाइन् संस्कृतग्रन्थाध्ययनम् (Apple Native Swift + CoreText + SQLite FTS5)।" \
+              --generate-notes
+          fi

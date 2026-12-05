@@ -1,5 +1,6 @@
 macos-swift/.build/
 corpus_json/
+dist/
 *.dmg
 .DS_Store
 *.log
