@@ -126,6 +126,7 @@ impl AppDb {
             OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )
         .map_err(|e| format!("Failed to open corpus DB at {}: {e}", corpus_path.display()))?;
+        let _ = corpus.execute_batch("PRAGMA cache_size = -2000; PRAGMA mmap_size = 0;");
 
         if let Some(parent) = user_db_path.parent() {
             std::fs::create_dir_all(parent)
