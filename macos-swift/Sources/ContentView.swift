@@ -30,8 +30,10 @@ struct RootView: View {
 
             if model.activeBook != nil {
                 ReaderView(pal: pal)
+                    .allowsHitTesting(model.tourStep == nil)
             } else {
                 LibraryView(pal: pal)
+                    .allowsHitTesting(model.tourStep == nil)
             }
 
             if model.showAaPanel {
@@ -1032,6 +1034,10 @@ struct TourOverlay: View {
         ZStack(alignment: alignment) {
             Color.black.opacity(0.42)
                 .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onHover { inside in
+                    if inside { NSCursor.arrow.set() }
+                }
                 .onTapGesture { model.nextTourStep() }
 
             VStack(alignment: .leading, spacing: 10) {
@@ -1076,6 +1082,10 @@ struct TourOverlay: View {
             .cornerRadius(16)
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(pal.accent, lineWidth: 2))
             .shadow(color: .black.opacity(0.35), radius: 20, y: 8)
+            .contentShape(Rectangle())
+            .onHover { inside in
+                if inside { NSCursor.arrow.set() }
+            }
             .padding(edgePadding)
         }
         .focusable()
@@ -1160,6 +1170,14 @@ struct PillButtonStyle: ButtonStyle {
                     .stroke((solid || active) ? pal.accent : pal.border, lineWidth: 1)
             )
             .opacity(configuration.isPressed ? 0.8 : 1.0)
+            .contentShape(Rectangle())
+            .onHover { inside in
+                if inside {
+                    NSCursor.pointingHand.push()
+                } else {
+                    NSCursor.pop()
+                }
+            }
 
         if #available(macOS 14.0, *) {
             view.focusEffectDisabled()
