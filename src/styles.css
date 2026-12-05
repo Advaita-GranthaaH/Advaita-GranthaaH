@@ -1,39 +1,39 @@
 :root {
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
   --font-deva: "Kohinoor Devanagari", "Noto Sans Devanagari", "Devanagari Sangam MN", "Nirmala UI", sans-serif;
-  --reader-font-size: 16px;
-  --reader-line-height: 1.75;
+  --reader-font-size: 18px;
+  --reader-line-height: 1.8;
   --sepia-warmth: 50%;
 }
 
 body.theme-sepia {
   --bg: color-mix(in srgb, #fbf6ec calc(100% - var(--sepia-warmth)), #ede0c8 var(--sepia-warmth));
   --card: color-mix(in srgb, #fffdf8 calc(100% - var(--sepia-warmth)), #f5ebd6 var(--sepia-warmth));
-  --text: #2b2118;
-  --muted: #6e5a49;
+  --text: #261c14;
+  --muted: #594636;
   --accent: #8b4513;
-  --accent-soft: rgba(139, 69, 19, 0.10);
-  --border: #e2d4bc;
+  --accent-soft: rgba(139, 69, 19, 0.11);
+  --border: #dfd0b6;
 }
 
 body.theme-light {
   --bg: #f7f6f2;
   --card: #ffffff;
   --text: #1c1917;
-  --muted: #68625c;
+  --muted: #4f4a45;
   --accent: #7c3a12;
-  --accent-soft: rgba(124, 58, 18, 0.08);
-  --border: #e5e2dc;
+  --accent-soft: rgba(124, 58, 18, 0.09);
+  --border: #e0dcd5;
 }
 
 body.theme-dark {
   --bg: #121212;
   --card: #1d1c1a;
-  --text: #e6e1d6;
-  --muted: #a89f91;
-  --accent: #e0a96d;
-  --accent-soft: rgba(224, 169, 109, 0.13);
-  --border: #322f2a;
+  --text: #efeae0;
+  --muted: #c8bfb0;
+  --accent: #eab676;
+  --accent-soft: rgba(234, 182, 118, 0.14);
+  --border: #36322d;
 }
 
 * {
@@ -282,7 +282,8 @@ html, body, #app {
 }
 
 .reader-container {
-  max-width: 1060px;
+  width: 100%;
+  max-width: 100%;
   margin: 0 auto;
 }
 
@@ -290,8 +291,8 @@ html, body, #app {
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 16px;
-  padding: 18px 20px;
-  margin-bottom: 16px;
+  padding: 20px 24px;
+  margin-bottom: 18px;
 }
 
 .entry-card.active-card {
@@ -300,23 +301,25 @@ html, body, #app {
 }
 
 .moola-text {
-  font-size: calc(var(--reader-font-size) * 1.15);
+  font-size: calc(var(--reader-font-size) * 1.16);
   line-height: var(--reader-line-height);
   font-weight: 600;
   padding-bottom: 12px;
   margin-bottom: 14px;
   border-bottom: 1px solid var(--border);
   white-space: pre-line;
+  overflow-wrap: break-word;
 }
 
 .parshve-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
 }
 
 .bhashya-box {
   display: flex;
+  min-width: 0;
   border-radius: 12px;
   overflow: hidden;
   background: var(--accent-soft);
@@ -330,6 +333,7 @@ html, body, #app {
 
 .teeka-box {
   display: flex;
+  min-width: 0;
   border-radius: 12px;
   overflow: hidden;
   background: var(--bg);
@@ -340,21 +344,25 @@ html, body, #app {
   width: 4px;
   flex-shrink: 0;
   background: var(--accent);
-  opacity: 0.45;
+  opacity: 0.55;
 }
 
 .prose-inner {
-  padding: 12px 14px;
+  padding: 14px 16px;
+  min-width: 0;
+  flex: 1;
   font-size: var(--reader-font-size);
   line-height: var(--reader-line-height);
   white-space: pre-line;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .prose-label {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--accent);
-  margin-bottom: 6px;
+  margin-bottom: 8px;
 }
 
 /* Modal / Popover */

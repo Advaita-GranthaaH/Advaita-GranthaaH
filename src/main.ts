@@ -53,8 +53,8 @@ const state = {
 
   theme: (localStorage.getItem("ag_theme") as ThemeMode) || "sepia",
   sepiaWarmth: Number(localStorage.getItem("ag_sepia_warmth") ?? 50),
-  fontSize: Number(localStorage.getItem("ag_font_size") ?? 16),
-  lineHeight: Number(localStorage.getItem("ag_line_height") ?? 1.75),
+  fontSize: Number(localStorage.getItem("ag_font_size") ?? 18),
+  lineHeight: Number(localStorage.getItem("ag_line_height") ?? 1.8),
 
   showAaPopover: false,
   showSearchModal: false,
@@ -495,13 +495,13 @@ function renderLibraryView(): string {
                               : ""
                           }
                         </div>
-                        <div class="deva" style="font-size:12px;color:var(--muted);margin-top:3px;">${toDevaNum(b.chapterCount)} अध्यायाः</div>
-                        <div class="deva" style="font-size:11px;color:var(--muted);margin-top:4px;">${escapeHtml(b.authorSa)}</div>
+                        <div class="deva" style="font-size:13.5px;color:var(--muted);margin-top:4px;">${toDevaNum(b.chapterCount)} अध्यायाः</div>
+                        <div class="deva" style="font-size:13px;color:var(--muted);margin-top:4px;">${escapeHtml(b.authorSa)}</div>
                       </div>
                       ${
                         b.teekaOptions.length
-                          ? `<div style="display:flex;flex-wrap:wrap;gap:4px;">
-                              ${b.teekaOptions.map((t) => `<span class="deva" style="font-size:10px;padding:2px 6px;border-radius:6px;background:var(--bg);color:var(--accent);border:1px solid var(--border);">${escapeHtml(t.nameSa)}</span>`).join("")}
+                          ? `<div style="display:flex;flex-wrap:wrap;gap:5px;">
+                              ${b.teekaOptions.map((t) => `<span class="deva" style="font-size:11.5px;padding:3px 8px;border-radius:6px;background:var(--bg);color:var(--accent);border:1px solid var(--border);">${escapeHtml(t.nameSa)}</span>`).join("")}
                             </div>`
                           : ""
                       }
@@ -597,11 +597,11 @@ function renderReaderView(): string {
               <button class="toc-item ${t.entryIndex === state.activeEntryIndex ? "active" : ""}" data-toc-idx="${t.entryIndex}">
                 ${
                   t.adhikarana
-                    ? `<div class="deva" style="font-size:10px;font-weight:700;color:var(--accent);">${escapeHtml(t.adhikarana)}</div>`
+                    ? `<div class="deva" style="font-size:11.5px;font-weight:700;color:var(--accent);">${escapeHtml(t.adhikarana)}</div>`
                     : ""
                 }
-                <div class="deva" style="font-size:12px;font-weight:600;">${escapeHtml(t.heading || t.entryId)}</div>
-                <div class="deva" style="font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(t.moolaPreview)}</div>
+                <div class="deva" style="font-size:13.5px;font-weight:600;">${escapeHtml(t.heading || t.entryId)}</div>
+                <div class="deva" style="font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(t.moolaPreview)}</div>
               </button>
             `
               )
