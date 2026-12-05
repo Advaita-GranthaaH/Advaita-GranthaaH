@@ -1,0 +1,505 @@
+import Foundation
+import SQLite3
+
+private let SQLITE_TRANSIENT = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+
+struct TeekaOption: Identifiable, Hashable {
+    let id: String
+    let nameSa: String
+}
+
+struct BookSummary: Identifiable, Hashable {
+    let id: String
+    let collection: String
+    let titleSa: String
+    let authorSa: String
+    let proseLabelSa: String
+    let teekaOptions: [TeekaOption]
+    let chapterCount: Int
+}
+
+struct ChapterSummary: Identifiable, Hashable {
+    var id: Int { number }
+    let number: Int
+    let titleSa: String
+}
+
+struct TocItem: Identifiable, Hashable {
+    var id: Int { entryIndex }
+    let entryIndex: Int
+    let entryId: String
+    let heading: String
+    let subSection: String
+    let adhikarana: String
+    let moolaPreview: String
+}
+
+struct EntryRecord: Identifiable, Hashable {
+    var id: Int { entryIndex }
+    let entryIndex: Int
+    let entryId: String
+    let heading: String
+    let subSection: String
+    let adhikarana: String
+    let moola: String
+    let bhashya: String
+    let teeka: String
+    let teekas: [String: String]
+}
+
+struct SearchHit: Identifiable, Hashable {
+    var id: String { "\(bookId)-\(chapterNumber)-\(entryIndex)" }
+    let bookId: String
+    let bookTitleSa: String
+    let collection: String
+    let chapterNumber: Int
+    let entryIndex: Int
+    let entryId: String
+    let heading: String
+    let snippetText: String
+}
+
+struct BookmarkItem: Identifiable, Hashable {
+    var id: String { "\(bookId)-\(chapterNumber)-\(entryIndex)" }
+    let bookId: String
+    let bookTitleSa: String
+    let collection: String
+    let chapterNumber: Int
+    let entryIndex: Int
+    let entryId: String
+    let heading: String
+    let moolaPreview: String
+}
+
+struct ReadingState: Hashable {
+    let bookId: String
+    let chapterNumber: Int
+    let entryIndex: Int
+}
+
+struct UserPrefs: Equatable {
+    var themeMode: String // "system", "sepia", "light", "dark"
+    var sepiaWarmth: Double
+    var fontSize: Double
+    var lineSpacing: Double
+    var tourCompleted: Bool
+}
+
+enum SanskritFormat {
+    private static let digits: [Character] = ["०", "१", "२", "३", "४", "५", "६", "७", "८", "९"]
+
+    static func toDevaNum(_ value: Int) -> String {
+        toDevaNum(String(value))
+    }
+
+    static func toDevaNum(_ value: String) -> String {
+        String(value.map { ch in
+            if let ascii = ch.asciiValue, ascii >= 48, ascii <= 57 {
+                return digits[Int(ascii - 48)]
+            }
+            return ch
+        })
+    }
+
+    static func divisionTerms(bookId: String, collection: String) -> (String, String) {
+        if collection == "stotra" {
+            return ("स्तोत्रम्", "स्तोत्राणि")
+        }
+        switch bookId {
+        case "isha", "vivekachudamani", "sarvavedanta_siddhanta":
+            return ("विभागः", "विभागाः")
+        case "kena_pada", "kena_vakya":
+            return ("खण्डः", "खण्डाः")
+        case "prashna":
+            return ("प्रश्नः", "प्रश्नाः")
+        case "mundaka":
+            return ("मुण्डकम्", "मुण्डकानि")
+        case "mandukya", "aparokshanubhuti", "shatashloki", "hastamalakiya_bhashya",
+             "vedantasara", "hastamalakiyam", "shrutisarasamuddharanam":
+            return ("प्रकरणम्", "प्रकरणानि")
+        case "taittiriya":
+            return ("वल्ली", "वल्ल्यः")
+        case "vedantaparibhasha", "advaitasiddhi", "siddhantalesha":
+            return ("परिच्छेदः", "परिच्छेदाः")
+        case "vivaranaprameya":
+            return ("सूत्रम्", "सूत्राणि")
+        default:
+            return ("अध्यायः", "अध्यायाः")
+        }
+    }
+
+    static func formatDivisionCount(bookId: String, collection: String, count: Int) -> String {
+        let (sg, pl) = divisionTerms(bookId: bookId, collection: collection)
+        return "\(toDevaNum(count)) \(count == 1 ? sg : pl)"
+    }
+
+    static func formatDivisionItem(bookId: String, collection: String, number: Int) -> String {
+        let (sg, _) = divisionTerms(bookId: bookId, collection: collection)
+        return "\(sg) \(toDevaNum(number))"
+    }
+}
+
+final class AppDatabase {
+    private var corpusDb: OpaquePointer?
+    private var userDb: OpaquePointer?
+
+    init() {
+        let corpusPath = Self.resolveCorpusPath()
+        if sqlite3_open_v2(corpusPath, &corpusDb, SQLITE_OPEN_READONLY, nil) == SQLITE_OK {
+            sqlite3_exec(corpusDb, "PRAGMA cache_size = -2000; PRAGMA mmap_size = 0;", nil, nil, nil)
+        }
+
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+            .appendingPathComponent("AdvaitaGranthaaH", isDirectory: true)
+        try? FileManager.default.createDirectory(at: appSupport, withIntermediateDirectories: true)
+        let userPath = appSupport.appendingPathComponent("user_data.sqlite").path
+        if sqlite3_open(userPath, &userDb) == SQLITE_OK {
+            let schema = """
+            CREATE TABLE IF NOT EXISTS bookmarks (
+                book_id TEXT NOT NULL,
+                collection TEXT NOT NULL DEFAULT '',
+                chapter_number INTEGER NOT NULL,
+                entry_index INTEGER NOT NULL,
+                entry_id TEXT NOT NULL,
+                book_title_sa TEXT NOT NULL,
+                heading TEXT NOT NULL,
+                moola_preview TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                PRIMARY KEY (book_id, chapter_number, entry_index)
+            );
+            CREATE TABLE IF NOT EXISTS reading_state (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                book_id TEXT NOT NULL,
+                chapter_number INTEGER NOT NULL,
+                entry_index INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS prefs (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                theme_mode TEXT NOT NULL DEFAULT 'system',
+                sepia_warmth REAL NOT NULL DEFAULT 0.5,
+                font_size REAL NOT NULL DEFAULT 19.0,
+                line_spacing REAL NOT NULL DEFAULT 6.0,
+                tour_completed INTEGER NOT NULL DEFAULT 0
+            );
+            INSERT OR IGNORE INTO prefs(id) VALUES (1);
+            """
+            sqlite3_exec(userDb, schema, nil, nil, nil)
+        }
+    }
+
+    deinit {
+        if let c = corpusDb { sqlite3_close(c) }
+        if let u = userDb { sqlite3_close(u) }
+    }
+
+    private static func resolveCorpusPath() -> String {
+        if let res = Bundle.main.path(forResource: "corpus", ofType: "sqlite") {
+            return res
+        }
+        let dev = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+            .appendingPathComponent("resources/corpus.sqlite").path
+        if FileManager.default.fileExists(atPath: dev) { return dev }
+        let parentDev = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+            .appendingPathComponent("../resources/corpus.sqlite").path
+        if FileManager.default.fileExists(atPath: parentDev) { return parentDev }
+        return "corpus.sqlite"
+    }
+
+    private func colText(_ stmt: OpaquePointer?, _ idx: Int32) -> String {
+        guard let cStr = sqlite3_column_text(stmt, idx) else { return "" }
+        return String(cString: cStr)
+    }
+
+    func getPrefs() -> UserPrefs {
+        var stmt: OpaquePointer?
+        var prefs = UserPrefs(themeMode: "system", sepiaWarmth: 0.5, fontSize: 19.0, lineSpacing: 6.0, tourCompleted: false)
+        if sqlite3_prepare_v2(userDb, "SELECT theme_mode, sepia_warmth, font_size, line_spacing, tour_completed FROM prefs WHERE id = 1", -1, &stmt, nil) == SQLITE_OK {
+            if sqlite3_step(stmt) == SQLITE_ROW {
+                prefs.themeMode = colText(stmt, 0)
+                prefs.sepiaWarmth = sqlite3_column_double(stmt, 1)
+                prefs.fontSize = sqlite3_column_double(stmt, 2)
+                prefs.lineSpacing = sqlite3_column_double(stmt, 3)
+                prefs.tourCompleted = sqlite3_column_int(stmt, 4) != 0
+            }
+        }
+        sqlite3_finalize(stmt)
+        return prefs
+    }
+
+    func savePrefs(_ p: UserPrefs) {
+        var stmt: OpaquePointer?
+        let sql = "UPDATE prefs SET theme_mode = ?, sepia_warmth = ?, font_size = ?, line_spacing = ?, tour_completed = ? WHERE id = 1"
+        if sqlite3_prepare_v2(userDb, sql, -1, &stmt, nil) == SQLITE_OK {
+            sqlite3_bind_text(stmt, 1, p.themeMode, -1, SQLITE_TRANSIENT)
+            sqlite3_bind_double(stmt, 2, p.sepiaWarmth)
+            sqlite3_bind_double(stmt, 3, p.fontSize)
+            sqlite3_bind_double(stmt, 4, p.lineSpacing)
+            sqlite3_bind_int(stmt, 5, p.tourCompleted ? 1 : 0)
+            sqlite3_step(stmt)
+        }
+        sqlite3_finalize(stmt)
+    }
+
+    func getCatalog() -> [BookSummary] {
+        var books: [BookSummary] = []
+        var stmt: OpaquePointer?
+        let sql = "SELECT id, collection, title_sa, author_sa, prose_label_sa, teeka_options_json, chapter_count FROM books ORDER BY sort_order ASC, title_en ASC"
+        if sqlite3_prepare_v2(corpusDb, sql, -1, &stmt, nil) == SQLITE_OK {
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                let teekaJson = colText(stmt, 5)
+                var opts: [TeekaOption] = []
+                if let data = teekaJson.data(using: .utf8),
+                   let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] {
+                    opts = arr.compactMap { dict in
+                        guard let id = dict["id"] as? String, let name = dict["nameSa"] as? String else { return nil }
+                        return TeekaOption(id: id, nameSa: name)
+                    }
+                }
+                books.append(BookSummary(
+                    id: colText(stmt, 0),
+                    collection: colText(stmt, 1),
+                    titleSa: colText(stmt, 2),
+                    authorSa: colText(stmt, 3),
+                    proseLabelSa: colText(stmt, 4),
+                    teekaOptions: opts,
+                    chapterCount: Int(sqlite3_column_int(stmt, 6))
+                ))
+            }
+        }
+        sqlite3_finalize(stmt)
+        return books
+    }
+
+    func getChapters(bookId: String) -> [ChapterSummary] {
+        var chapters: [ChapterSummary] = []
+        var stmt: OpaquePointer?
+        let sql = "SELECT number, title_sa FROM chapters WHERE book_id = ? ORDER BY number ASC"
+        if sqlite3_prepare_v2(corpusDb, sql, -1, &stmt, nil) == SQLITE_OK {
+            sqlite3_bind_text(stmt, 1, bookId, -1, SQLITE_TRANSIENT)
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                chapters.append(ChapterSummary(
+                    number: Int(sqlite3_column_int(stmt, 0)),
+                    titleSa: colText(stmt, 1)
+                ))
+            }
+        }
+        sqlite3_finalize(stmt)
+        return chapters
+    }
+
+    func getChapterToc(bookId: String, chapterNumber: Int) -> [TocItem] {
+        var items: [TocItem] = []
+        var stmt: OpaquePointer?
+        let sql = "SELECT entry_index, entry_id, heading, sub_section, adhikarana, substr(moola, 1, 80) FROM entries WHERE book_id = ? AND chapter_number = ? ORDER BY entry_index ASC"
+        if sqlite3_prepare_v2(corpusDb, sql, -1, &stmt, nil) == SQLITE_OK {
+            sqlite3_bind_text(stmt, 1, bookId, -1, SQLITE_TRANSIENT)
+            sqlite3_bind_int(stmt, 2, Int32(chapterNumber))
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                items.append(TocItem(
+                    entryIndex: Int(sqlite3_column_int(stmt, 0)),
+                    entryId: colText(stmt, 1),
+                    heading: colText(stmt, 2),
+                    subSection: colText(stmt, 3),
+                    adhikarana: colText(stmt, 4),
+                    moolaPreview: colText(stmt, 5).replacingOccurrences(of: "\n", with: " ")
+                ))
+            }
+        }
+        sqlite3_finalize(stmt)
+        return items
+    }
+
+    func getChapterEntries(bookId: String, chapterNumber: Int) -> [EntryRecord] {
+        var entries: [EntryRecord] = []
+        var stmt: OpaquePointer?
+        let sql = "SELECT entry_index, entry_id, heading, sub_section, adhikarana, moola, bhashya, teeka, teekas_json FROM entries WHERE book_id = ? AND chapter_number = ? ORDER BY entry_index ASC"
+        if sqlite3_prepare_v2(corpusDb, sql, -1, &stmt, nil) == SQLITE_OK {
+            sqlite3_bind_text(stmt, 1, bookId, -1, SQLITE_TRANSIENT)
+            sqlite3_bind_int(stmt, 2, Int32(chapterNumber))
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                let teekasJson = colText(stmt, 8)
+                var teekasMap: [String: String] = [:]
+                if let data = teekasJson.data(using: .utf8),
+                   let dict = try? JSONSerialization.jsonObject(with: data) as? [String: String] {
+                    teekasMap = dict
+                }
+                entries.append(EntryRecord(
+                    entryIndex: Int(sqlite3_column_int(stmt, 0)),
+                    entryId: colText(stmt, 1),
+                    heading: colText(stmt, 2),
+                    subSection: colText(stmt, 3),
+                    adhikarana: colText(stmt, 4),
+                    moola: colText(stmt, 5),
+                    bhashya: colText(stmt, 6),
+                    teeka: colText(stmt, 7),
+                    teekas: teekasMap
+                ))
+            }
+        }
+        sqlite3_finalize(stmt)
+        return entries
+    }
+
+    func searchCorpus(rawQuery: String, bookIdFilter: String? = nil, limit: Int = 40) -> (Double, [SearchHit]) {
+        let start = CFAbsoluteTimeGetCurrent()
+        let ftsQuery = buildFtsQuery(rawQuery)
+        if ftsQuery.isEmpty { return (0, []) }
+
+        var hits: [SearchHit] = []
+        var stmt: OpaquePointer?
+        let sql: String
+        if bookIdFilter != nil {
+            sql = """
+            SELECT f.book_id, b.title_sa, b.collection, f.chapter_number, f.entry_index, f.entry_id, f.heading,
+                   COALESCE(
+                       NULLIF(snippet(entries_fts, 6, '«', '»', '…', 14), ''),
+                       NULLIF(snippet(entries_fts, 7, '«', '»', '…', 14), ''),
+                       snippet(entries_fts, 8, '«', '»', '…', 14)
+                   ) AS snip
+            FROM entries_fts f
+            JOIN books b ON b.id = f.book_id
+            WHERE entries_fts MATCH ? AND f.book_id = ?
+            ORDER BY bm25(entries_fts, 0.0, 0.0, 0.0, 0.0, 2.0, 2.0, 5.0, 2.0, 1.0)
+            LIMIT ?
+            """
+        } else {
+            sql = """
+            SELECT f.book_id, b.title_sa, b.collection, f.chapter_number, f.entry_index, f.entry_id, f.heading,
+                   COALESCE(
+                       NULLIF(snippet(entries_fts, 6, '«', '»', '…', 14), ''),
+                       NULLIF(snippet(entries_fts, 7, '«', '»', '…', 14), ''),
+                       snippet(entries_fts, 8, '«', '»', '…', 14)
+                   ) AS snip
+            FROM entries_fts f
+            JOIN books b ON b.id = f.book_id
+            WHERE entries_fts MATCH ?
+            ORDER BY bm25(entries_fts, 0.0, 0.0, 0.0, 0.0, 2.0, 2.0, 5.0, 2.0, 1.0)
+            LIMIT ?
+            """
+        }
+
+        if sqlite3_prepare_v2(corpusDb, sql, -1, &stmt, nil) == SQLITE_OK {
+            sqlite3_bind_text(stmt, 1, ftsQuery, -1, SQLITE_TRANSIENT)
+            if let bid = bookIdFilter {
+                sqlite3_bind_text(stmt, 2, bid, -1, SQLITE_TRANSIENT)
+                sqlite3_bind_int(stmt, 3, Int32(limit))
+            } else {
+                sqlite3_bind_int(stmt, 2, Int32(limit))
+            }
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                hits.append(SearchHit(
+                    bookId: colText(stmt, 0),
+                    bookTitleSa: colText(stmt, 1),
+                    collection: colText(stmt, 2),
+                    chapterNumber: Int(sqlite3_column_int(stmt, 3)),
+                    entryIndex: Int(sqlite3_column_int(stmt, 4)),
+                    entryId: colText(stmt, 5),
+                    heading: colText(stmt, 6),
+                    snippetText: colText(stmt, 7)
+                ))
+            }
+        }
+        sqlite3_finalize(stmt)
+        let elapsedMs = (CFAbsoluteTimeGetCurrent() - start) * 1000.0
+        return (elapsedMs, hits)
+    }
+
+    private func buildFtsQuery(_ raw: String) -> String {
+        raw.split(whereSeparator: \.isWhitespace).compactMap { tok in
+            let cleaned = tok.filter { ch in
+                ch.isLetter || ch.isNumber || (ch >= "\u{0900}" && ch <= "\u{097F}")
+            }
+            return cleaned.isEmpty ? nil : "\"\(cleaned)\"*"
+        }.joined(separator: " AND ")
+    }
+
+    func getBookmarks() -> [BookmarkItem] {
+        var list: [BookmarkItem] = []
+        var stmt: OpaquePointer?
+        let sql = "SELECT book_id, book_title_sa, collection, chapter_number, entry_index, entry_id, heading, moola_preview FROM bookmarks ORDER BY created_at DESC"
+        if sqlite3_prepare_v2(userDb, sql, -1, &stmt, nil) == SQLITE_OK {
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                list.append(BookmarkItem(
+                    bookId: colText(stmt, 0),
+                    bookTitleSa: colText(stmt, 1),
+                    collection: colText(stmt, 2),
+                    chapterNumber: Int(sqlite3_column_int(stmt, 3)),
+                    entryIndex: Int(sqlite3_column_int(stmt, 4)),
+                    entryId: colText(stmt, 5),
+                    heading: colText(stmt, 6),
+                    moolaPreview: colText(stmt, 7)
+                ))
+            }
+        }
+        sqlite3_finalize(stmt)
+        return list
+    }
+
+    func toggleBookmark(_ item: BookmarkItem) -> Bool {
+        var exists = false
+        var stmt: OpaquePointer?
+        if sqlite3_prepare_v2(userDb, "SELECT EXISTS(SELECT 1 FROM bookmarks WHERE book_id = ? AND chapter_number = ? AND entry_index = ?)", -1, &stmt, nil) == SQLITE_OK {
+            sqlite3_bind_text(stmt, 1, item.bookId, -1, SQLITE_TRANSIENT)
+            sqlite3_bind_int(stmt, 2, Int32(item.chapterNumber))
+            sqlite3_bind_int(stmt, 3, Int32(item.entryIndex))
+            if sqlite3_step(stmt) == SQLITE_ROW {
+                exists = sqlite3_column_int(stmt, 0) != 0
+            }
+        }
+        sqlite3_finalize(stmt)
+
+        var mutStmt: OpaquePointer?
+        if exists {
+            if sqlite3_prepare_v2(userDb, "DELETE FROM bookmarks WHERE book_id = ? AND chapter_number = ? AND entry_index = ?", -1, &mutStmt, nil) == SQLITE_OK {
+                sqlite3_bind_text(mutStmt, 1, item.bookId, -1, SQLITE_TRANSIENT)
+                sqlite3_bind_int(mutStmt, 2, Int32(item.chapterNumber))
+                sqlite3_bind_int(mutStmt, 3, Int32(item.entryIndex))
+                sqlite3_step(mutStmt)
+            }
+            sqlite3_finalize(mutStmt)
+            return false
+        } else {
+            if sqlite3_prepare_v2(userDb, "INSERT INTO bookmarks (book_id, book_title_sa, collection, chapter_number, entry_index, entry_id, heading, moola_preview) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", -1, &mutStmt, nil) == SQLITE_OK {
+                sqlite3_bind_text(mutStmt, 1, item.bookId, -1, SQLITE_TRANSIENT)
+                sqlite3_bind_text(mutStmt, 2, item.bookTitleSa, -1, SQLITE_TRANSIENT)
+                sqlite3_bind_text(mutStmt, 3, item.collection, -1, SQLITE_TRANSIENT)
+                sqlite3_bind_int(mutStmt, 4, Int32(item.chapterNumber))
+                sqlite3_bind_int(mutStmt, 5, Int32(item.entryIndex))
+                sqlite3_bind_text(mutStmt, 6, item.entryId, -1, SQLITE_TRANSIENT)
+                sqlite3_bind_text(mutStmt, 7, item.heading, -1, SQLITE_TRANSIENT)
+                sqlite3_bind_text(mutStmt, 8, item.moolaPreview, -1, SQLITE_TRANSIENT)
+                sqlite3_step(mutStmt)
+            }
+            sqlite3_finalize(mutStmt)
+            return true
+        }
+    }
+
+    func getReadingState() -> ReadingState? {
+        var stmt: OpaquePointer?
+        var rs: ReadingState?
+        if sqlite3_prepare_v2(userDb, "SELECT book_id, chapter_number, entry_index FROM reading_state WHERE id = 1", -1, &stmt, nil) == SQLITE_OK {
+            if sqlite3_step(stmt) == SQLITE_ROW {
+                rs = ReadingState(
+                    bookId: colText(stmt, 0),
+                    chapterNumber: Int(sqlite3_column_int(stmt, 1)),
+                    entryIndex: Int(sqlite3_column_int(stmt, 2))
+                )
+            }
+        }
+        sqlite3_finalize(stmt)
+        return rs
+    }
+
+    func saveReadingState(_ rs: ReadingState) {
+        var stmt: OpaquePointer?
+        let sql = "INSERT INTO reading_state (id, book_id, chapter_number, entry_index) VALUES (1, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET book_id = excluded.book_id, chapter_number = excluded.chapter_number, entry_index = excluded.entry_index"
+        if sqlite3_prepare_v2(userDb, sql, -1, &stmt, nil) == SQLITE_OK {
+            sqlite3_bind_text(stmt, 1, rs.bookId, -1, SQLITE_TRANSIENT)
+            sqlite3_bind_int(stmt, 2, Int32(rs.chapterNumber))
+            sqlite3_bind_int(stmt, 3, Int32(rs.entryIndex))
+            sqlite3_step(stmt)
+        }
+        sqlite3_finalize(stmt)
+    }
+}
