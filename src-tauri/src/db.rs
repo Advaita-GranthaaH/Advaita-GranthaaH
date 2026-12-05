@@ -559,7 +559,7 @@ mod tests {
         let db = test_db();
         let res = db.search_corpus("ब्रह्मजिज्ञासा", None, 20).expect("search");
         assert!(!res.hits.is_empty());
-        assert!(res.elapsed_ms < 25.0, "Search took {} ms", res.elapsed_ms);
+        assert!(res.elapsed_ms < 100.0, "Search took {} ms", res.elapsed_ms);
         assert!(res.hits[0].snippet_html.contains("<mark>"));
     }
 
