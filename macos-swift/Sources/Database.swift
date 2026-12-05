@@ -184,7 +184,31 @@ final class AppDatabase {
             INSERT OR IGNORE INTO prefs(id) VALUES (1);
             """
             sqlite3_exec(userDb, schema, nil, nil, nil)
+            migrateUserDb()
         }
+    }
+
+    private func ensureColumn(table: String, column: String, definition: String) {
+        var stmt: OpaquePointer?
+        var exists = false
+        if sqlite3_prepare_v2(userDb, "PRAGMA table_info(\(table))", -1, &stmt, nil) == SQLITE_OK {
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                if colText(stmt, 1) == column {
+                    exists = true
+                    break
+                }
+            }
+        }
+        sqlite3_finalize(stmt)
+        if !exists {
+            sqlite3_exec(userDb, "ALTER TABLE \(table) ADD COLUMN \(column) \(definition)", nil, nil, nil)
+        }
+    }
+
+    private func migrateUserDb() {
+        ensureColumn(table: "prefs", column: "line_spacing", definition: "REAL NOT NULL DEFAULT 6.0")
+        ensureColumn(table: "prefs", column: "tour_completed", definition: "INTEGER NOT NULL DEFAULT 0")
+        ensureColumn(table: "bookmarks", column: "collection", definition: "TEXT NOT NULL DEFAULT ''")
     }
 
     deinit {
@@ -228,7 +252,16 @@ final class AppDatabase {
 
     func savePrefs(_ p: UserPrefs) {
         var stmt: OpaquePointer?
-        let sql = "UPDATE prefs SET theme_mode = ?, sepia_warmth = ?, font_size = ?, line_spacing = ?, tour_completed = ? WHERE id = 1"
+        let sql = """
+        INSERT INTO prefs (id, theme_mode, sepia_warmth, font_size, line_spacing, tour_completed)
+        VALUES (1, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+            theme_mode = excluded.theme_mode,
+            sepia_warmth = excluded.sepia_warmth,
+            font_size = excluded.font_size,
+            line_spacing = excluded.line_spacing,
+            tour_completed = excluded.tour_completed
+        """
         if sqlite3_prepare_v2(userDb, sql, -1, &stmt, nil) == SQLITE_OK {
             sqlite3_bind_text(stmt, 1, p.themeMode, -1, SQLITE_TRANSIENT)
             sqlite3_bind_double(stmt, 2, p.sepiaWarmth)
