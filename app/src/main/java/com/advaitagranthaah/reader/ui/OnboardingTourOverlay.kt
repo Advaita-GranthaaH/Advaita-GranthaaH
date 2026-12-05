@@ -1,5 +1,6 @@
 package com.advaitagranthaah.reader.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -163,6 +164,10 @@ fun OnboardingTourOverlay(
         } else {
             onFinish()
         }
+    }
+
+    BackHandler(enabled = safeIndex > 0) {
+        stepIndex = safeIndex - 1
     }
 
     Box(
@@ -348,22 +353,38 @@ fun OnboardingTourOverlay(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            OutlinedButton(
+                            TextButton(
                                 onClick = onFinish,
-                                border = BorderStroke(1.dp, outlineColor),
-                                shape = RoundedCornerShape(10.dp)
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
                             ) {
                                 Text("त्यजतु", color = onSurfaceVariantColor)
                             }
 
-                            Button(
-                                onClick = { advanceOrFinish() },
-                                shape = RoundedCornerShape(10.dp)
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = if (safeIndex == activeSteps.lastIndex) "समाप्तम् ✓" else "अग्रिमम् →",
-                                    fontWeight = FontWeight.Bold
-                                )
+                                if (safeIndex > 0) {
+                                    OutlinedButton(
+                                        onClick = { stepIndex = safeIndex - 1 },
+                                        border = BorderStroke(1.dp, outlineColor),
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                                    ) {
+                                        Text("← पूर्वम्", color = onSurfaceColor)
+                                    }
+                                }
+
+                                Button(
+                                    onClick = { advanceOrFinish() },
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                                ) {
+                                    Text(
+                                        text = if (safeIndex == activeSteps.lastIndex) "समाप्तम् ✓" else "अग्रिमम् →",
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
                         }
                     }
