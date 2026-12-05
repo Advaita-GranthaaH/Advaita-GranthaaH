@@ -22,8 +22,14 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -91,11 +97,24 @@ fun HomeScreen(
     var searchQuery by remember { mutableStateOf("") }
     var showBookmarksView by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
+    var showOnboarding by rememberSaveable { mutableStateOf(true) }
+    var rootOffset by remember { mutableStateOf(Offset.Zero) }
+    val tourTargets = remember { mutableStateMapOf<TourTargetId, Rect>() }
     var globalHits by remember { mutableStateOf<List<GlobalSearchHit>>(emptyList()) }
     var isSearching by remember { mutableStateOf(false) }
 
+    BackHandler(enabled = showOnboarding) {
+        showOnboarding = false
+    }
     BackHandler(enabled = showBookmarksView) {
         showBookmarksView = false
+    }
+
+    fun Modifier.tourTarget(id: TourTargetId): Modifier = this.onGloballyPositioned { coords ->
+        val bounds = coords.boundsInRoot()
+        if (!bounds.isEmpty) {
+            tourTargets[id] = bounds.translate(-rootOffset.x, -rootOffset.y)
+        }
     }
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -204,7 +223,10 @@ fun HomeScreen(
                 TopAppBar(
                     navigationIcon = {
                         if (showMenuButton) {
-                            IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                            IconButton(
+                                onClick = { scope.launch { drawerState.open() } },
+                                modifier = Modifier.tourTarget(TourTargetId.MENU)
+                            ) {
                                 Icon(Icons.Default.Menu, contentDescription = "Open Library Menu")
                             }
                         }
@@ -224,10 +246,14 @@ fun HomeScreen(
                         }
                     },
                     actions = {
-                        IconButton(onClick = { showThemeDialog = true }) {
+                        IconButton(
+                            onClick = { showThemeDialog = true },
+                            modifier = Modifier.tourTarget(TourTargetId.THEME)
+                        ) {
                             Icon(Icons.Default.Palette, contentDescription = "Theme")
                         }
                         BadgedBox(
+                            modifier = Modifier.tourTarget(TourTargetId.BOOKMARK),
                             badge = {
                                 if (bookmarks.isNotEmpty()) {
                                     Badge { Text(bookmarks.size.toString()) }
@@ -259,7 +285,8 @@ fun HomeScreen(
                     onValueChange = { searchQuery = it },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .tourTarget(TourTargetId.SEARCH),
                     placeholder = { Text("ग्रन्थान्वेषणम्") },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                     trailingIcon = {
@@ -392,7 +419,8 @@ fun HomeScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                                .padding(horizontal = 16.dp, vertical = 4.dp)
+                                .tourTarget(TourTargetId.FILTERS),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             activeSubFilters.forEach { sf ->
@@ -430,10 +458,12 @@ fun HomeScreen(
                                         )
                                     }
                                 }
-                                items(filteredCatalog, key = { "book_${it.id}" }) { item ->
+                                items(filteredCatalog.size, key = { idx -> "book_${filteredCatalog[idx].id}" }) { idx ->
+                                    val item = filteredCatalog[idx]
                                     HomeBookCard(
                                         item = item,
                                         searchQuery = searchQuery,
+                                        modifier = if (idx == 0) Modifier.tourTarget(TourTargetId.FIRST_BOOK) else Modifier,
                                         onClick = { onOpenBook(item, 1, null, null) }
                                     )
                                 }
@@ -486,10 +516,12 @@ fun HomeScreen(
                                         )
                                     }
                                 }
-                                items(filteredCatalog, key = { "book_${it.id}" }) { item ->
+                                items(filteredCatalog.size, key = { idx -> "book_${filteredCatalog[idx].id}" }) { idx ->
+                                    val item = filteredCatalog[idx]
                                     HomeBookCard(
                                         item = item,
                                         searchQuery = searchQuery,
+                                        modifier = if (idx == 0) Modifier.tourTarget(TourTargetId.FIRST_BOOK) else Modifier,
                                         onClick = { onOpenBook(item, 1, null, null) }
                                     )
                                 }
@@ -531,32 +563,45 @@ fun HomeScreen(
         }
     }
 
-    if (isTablet) {
-        Row(modifier = Modifier.fillMaxSize()) {
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 2.dp,
-                modifier = Modifier
-                    .width(260.dp)
-                    .fillMaxHeight()
-            ) {
-                DrawerSidebarContent(onItemSelected = {})
-            }
-            VerticalDivider()
-            Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                HomeMainScaffold(showMenuButton = false)
-            }
-        }
-    } else {
-        ModalNavigationDrawer(
-            drawerState = drawerState,
-            drawerContent = {
-                ModalDrawerSheet(modifier = Modifier.widthIn(max = 310.dp)) {
-                    DrawerSidebarContent(onItemSelected = { scope.launch { drawerState.close() } })
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { rootOffset = it.positionInRoot() }
+    ) {
+        if (isTablet) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 2.dp,
+                    modifier = Modifier
+                        .width(260.dp)
+                        .fillMaxHeight()
+                ) {
+                    DrawerSidebarContent(onItemSelected = {})
+                }
+                VerticalDivider()
+                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    HomeMainScaffold(showMenuButton = false)
                 }
             }
-        ) {
-            HomeMainScaffold(showMenuButton = true)
+        } else {
+            ModalNavigationDrawer(
+                drawerState = drawerState,
+                drawerContent = {
+                    ModalDrawerSheet(modifier = Modifier.widthIn(max = 310.dp)) {
+                        DrawerSidebarContent(onItemSelected = { scope.launch { drawerState.close() } })
+                    }
+                }
+            ) {
+                HomeMainScaffold(showMenuButton = true)
+            }
+        }
+
+        if (showOnboarding && !showBookmarksView && searchQuery.isBlank()) {
+            OnboardingTourOverlay(
+                targets = tourTargets,
+                onFinish = { showOnboarding = false }
+            )
         }
     }
 
@@ -572,7 +617,10 @@ fun HomeScreen(
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         ReadingTheme.entries.forEach { theme ->
                             FilterChip(
                                 selected = readingTheme == theme,
@@ -648,10 +696,11 @@ private fun HomeBookmarkCard(
 private fun HomeBookCard(
     item: CatalogItem,
     searchQuery: String,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     ElevatedCard(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
     ) {
