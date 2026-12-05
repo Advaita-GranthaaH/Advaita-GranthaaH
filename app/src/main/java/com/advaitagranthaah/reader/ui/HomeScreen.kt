@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkRemove
 import androidx.compose.material.icons.filled.Close
@@ -32,10 +31,12 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.advaitagranthaah.reader.R
 import com.advaitagranthaah.reader.model.BookmarkItem
 import com.advaitagranthaah.reader.model.CatalogItem
 import com.advaitagranthaah.reader.model.GlobalSearchHit
@@ -227,7 +228,7 @@ fun HomeScreen(
                     onItemSelected()
                     showOnboarding = true
                 },
-                icon = { Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = null) },
+                icon = { Icon(painterResource(R.drawable.ic_namaste), contentDescription = null) },
                 label = { Text("स्वागत-परिचयः") }
             )
         }
