@@ -152,6 +152,8 @@ class MainActivity : ComponentActivity() {
                             lastRead = lastRead,
                             readingTheme = readingTheme,
                             sepiaWarmth = sepiaWarmth,
+                            initialShowOnboarding = !repo.hasCompletedOnboarding(),
+                            onOnboardingCompleted = { repo.markOnboardingCompleted() },
                             onThemeChanged = { theme ->
                                 readingTheme = theme
                                 repo.saveTheme(theme)

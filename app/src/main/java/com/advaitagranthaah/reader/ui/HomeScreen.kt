@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkRemove
 import androidx.compose.material.icons.filled.Close
@@ -61,6 +62,8 @@ fun HomeScreen(
     lastRead: Pair<String, Int>?,
     readingTheme: ReadingTheme,
     sepiaWarmth: Float,
+    initialShowOnboarding: Boolean = false,
+    onOnboardingCompleted: () -> Unit = {},
     onThemeChanged: (ReadingTheme) -> Unit,
     onSepiaWarmthChanged: (Float) -> Unit,
     onRemoveBookmark: (BookmarkItem) -> Unit,
@@ -97,7 +100,7 @@ fun HomeScreen(
     var searchQuery by remember { mutableStateOf("") }
     var showBookmarksView by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
-    var showOnboarding by rememberSaveable { mutableStateOf(true) }
+    var showOnboarding by rememberSaveable { mutableStateOf(initialShowOnboarding) }
     var rootOffset by remember { mutableStateOf(Offset.Zero) }
     val tourTargets = remember { mutableStateMapOf<TourTargetId, Rect>() }
     var globalHits by remember { mutableStateOf<List<GlobalSearchHit>>(emptyList()) }
@@ -212,6 +215,20 @@ fun HomeScreen(
                 badge = {
                     if (bookmarks.isNotEmpty()) Text(bookmarks.size.toString())
                 }
+            )
+
+            Spacer(Modifier.height(6.dp))
+
+            NavigationDrawerItem(
+                selected = false,
+                onClick = {
+                    showBookmarksView = false
+                    searchQuery = ""
+                    onItemSelected()
+                    showOnboarding = true
+                },
+                icon = { Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = null) },
+                label = { Text("स्वागत-परिचयः") }
             )
         }
     }
@@ -403,7 +420,7 @@ fun HomeScreen(
                                             color = MaterialTheme.colorScheme.onPrimaryContainer
                                         )
                                         Text(
-                                            "${lastItem.titleSa} • अध्यायः ${lastRead.second}",
+                                            "${lastItem.titleSa} • ${lastItem.divisionSingular()} ${lastRead.second}",
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -600,7 +617,10 @@ fun HomeScreen(
         if (showOnboarding && !showBookmarksView && searchQuery.isBlank()) {
             OnboardingTourOverlay(
                 targets = tourTargets,
-                onFinish = { showOnboarding = false }
+                onFinish = {
+                    showOnboarding = false
+                    onOnboardingCompleted()
+                }
             )
         }
     }
@@ -745,7 +765,7 @@ private fun HomeBookCard(
                     append(item.teekaNameSa)
                     append(" • ")
                 }
-                append("${item.chapterCount} ${if (item.chapterCount == 1) "अध्यायः" else "अध्यायाः"}")
+                append("${item.chapterCount} ${item.divisionForCount()}")
             }
             Text(
                 text = meta,
@@ -772,7 +792,7 @@ private fun HomeSearchHitCard(
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Text(
-                text = "${hit.catalogItem.titleSa} • अध्यायः ${hit.chapterNumber} • ${hit.entry.heading}",
+                text = "${hit.catalogItem.titleSa} • ${hit.catalogItem.divisionSingular()} ${hit.chapterNumber} • ${hit.entry.heading}",
                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp),
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold

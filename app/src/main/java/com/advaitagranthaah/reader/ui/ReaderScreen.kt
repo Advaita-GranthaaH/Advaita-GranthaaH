@@ -348,9 +348,9 @@ fun ReaderScreen(
                             Text("पूर्वः")
                         }
                         val centerLabel = if (subSections.size > 1 && activeSubSection.isNotBlank()) {
-                            "अध्यायः $currentChapterNum • $activeSubSection"
+                            "${book.divisionSingular()} $currentChapterNum • $activeSubSection"
                         } else {
-                            "अध्यायः $currentChapterNum / ${book.chapters.size}"
+                            "${book.divisionSingular()} $currentChapterNum / ${book.chapters.size}"
                         }
                         Text(
                             centerLabel,
@@ -579,7 +579,7 @@ fun ReaderScreen(
                         ) {
                             Column(modifier = Modifier.padding(12.dp)) {
                                 Text(
-                                    text = "अध्यायः ${hit.chapterNumber} (${hit.chapterTitleSa}) • ${hit.entry.heading}",
+                                    text = "${book.divisionSingular()} ${hit.chapterNumber} (${hit.chapterTitleSa}) • ${hit.entry.heading}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = accentColor,
                                     fontWeight = FontWeight.Bold
