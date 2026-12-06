@@ -1,4 +1,6 @@
 macos-swift/.build/
+windows-native/**/bin/
+windows-native/**/obj/
 corpus_json/
 dist/
 *.dmg

@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>AdvaitaGranthaaH</AssemblyName>
+    <RootNamespace>AdvaitaGranthaaH.Wpf</RootNamespace>
+    <ApplicationIcon>..\..\resources\AppIcon.ico</ApplicationIcon>
+    <Version>1.0.13</Version>
+    <Product>अद्वैतग्रन्थाः (Advaita GranthaaH)</Product>
+    <Company>Advaita GranthaaH</Company>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AdvaitaGranthaaH.Core\AdvaitaGranthaaH.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="..\..\resources\corpus.sqlite">
+      <Link>resources\corpus.sqlite</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+    </Content>
+    <Resource Include="..\..\resources\AppIcon.ico">
+      <Link>AppIcon.ico</Link>
+    </Resource>
+  </ItemGroup>
+</Project>

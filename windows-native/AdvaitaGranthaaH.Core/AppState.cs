@@ -1,0 +1,532 @@
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
+using System.Text;
+
+namespace AdvaitaGranthaaH.Core;
+
+public sealed class AppState : INotifyPropertyChanged
+{
+    public AppDatabase Db { get; }
+
+    public IReadOnlyList<BookSummary> Catalog { get; private set; }
+    public IReadOnlyList<BookmarkItem> Bookmarks { get; private set; }
+    public ReadingState? ReadingState { get; private set; }
+    public UserPrefs Prefs { get; }
+
+    private string _activeCollection = "prasthana";
+    public string ActiveCollection
+    {
+        get => _activeCollection;
+        set { if (_activeCollection != value) { _activeCollection = value; OnPropertyChanged(); } }
+    }
+
+    private string _libraryFilter = "";
+    public string LibraryFilter
+    {
+        get => _libraryFilter;
+        set { if (_libraryFilter != value) { _libraryFilter = value; OnPropertyChanged(); } }
+    }
+
+    private bool _showBookmarks;
+    public bool ShowBookmarks
+    {
+        get => _showBookmarks;
+        set { if (_showBookmarks != value) { _showBookmarks = value; OnPropertyChanged(); } }
+    }
+
+    private BookSummary? _activeBook;
+    public BookSummary? ActiveBook
+    {
+        get => _activeBook;
+        private set { if (_activeBook != value) { _activeBook = value; OnPropertyChanged(); } }
+    }
+
+    public IReadOnlyList<ChapterSummary> Chapters { get; private set; } = [];
+
+    private int _activeChapterNum = 1;
+    public int ActiveChapterNum
+    {
+        get => _activeChapterNum;
+        private set { if (_activeChapterNum != value) { _activeChapterNum = value; OnPropertyChanged(); } }
+    }
+
+    public IReadOnlyList<string> Padas { get; private set; } = [];
+
+    private string _activePada = "";
+    public string ActivePada
+    {
+        get => _activePada;
+        private set { if (_activePada != value) { _activePada = value; OnPropertyChanged(); } }
+    }
+
+    public IReadOnlyList<TocItem> Toc { get; private set; } = [];
+    public IReadOnlyList<EntryRecord> Entries { get; private set; } = [];
+
+    private int _activeEntryIndex;
+    public int ActiveEntryIndex
+    {
+        get => _activeEntryIndex;
+        private set { if (_activeEntryIndex != value) { _activeEntryIndex = value; OnPropertyChanged(); } }
+    }
+
+    private bool _showToc = true;
+    public bool ShowToc
+    {
+        get => _showToc;
+        set { if (_showToc != value) { _showToc = value; OnPropertyChanged(); } }
+    }
+
+    private bool _sideBySide = true;
+    public bool SideBySide
+    {
+        get => _sideBySide;
+        set { if (_sideBySide != value) { _sideBySide = value; OnPropertyChanged(); } }
+    }
+
+    private bool _showMoola = true;
+    public bool ShowMoola
+    {
+        get => _showMoola;
+        set { if (_showMoola != value) { _showMoola = value; OnPropertyChanged(); } }
+    }
+
+    private bool _showBhashya = true;
+    public bool ShowBhashya
+    {
+        get => _showBhashya;
+        set { if (_showBhashya != value) { _showBhashya = value; OnPropertyChanged(); } }
+    }
+
+    private bool _showTeeka = true;
+    public bool ShowTeeka
+    {
+        get => _showTeeka;
+        set { if (_showTeeka != value) { _showTeeka = value; OnPropertyChanged(); } }
+    }
+
+    private string _activeTeekaId = "";
+    public string ActiveTeekaId
+    {
+        get => _activeTeekaId;
+        set { if (_activeTeekaId != value) { _activeTeekaId = value; OnPropertyChanged(); } }
+    }
+
+    private string _searchQuery = "";
+    public string SearchQuery
+    {
+        get => _searchQuery;
+        set { if (_searchQuery != value) { _searchQuery = value; OnPropertyChanged(); } }
+    }
+
+    private bool _searchCurrentBookOnly;
+    public bool SearchCurrentBookOnly
+    {
+        get => _searchCurrentBookOnly;
+        set { if (_searchCurrentBookOnly != value) { _searchCurrentBookOnly = value; OnPropertyChanged(); } }
+    }
+
+    public double SearchElapsedMs { get; private set; }
+    public IReadOnlyList<SearchHit> SearchHits { get; private set; } = [];
+
+    private int? _tourStep;
+    public int? TourStep
+    {
+        get => _tourStep;
+        set { if (_tourStep != value) { _tourStep = value; OnPropertyChanged(); } }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    public event Action<int>? ScrollToEntryRequested;
+
+    public AppState(AppDatabase db)
+    {
+        Db = db;
+        Prefs = db.GetPrefs();
+        Catalog = db.GetCatalog();
+        Bookmarks = db.GetBookmarks();
+        ReadingState = db.GetReadingState();
+        _tourStep = Prefs.TourCompleted ? null : 0;
+    }
+
+    public void SavePrefs() => Db.SavePrefs(Prefs);
+
+    public IReadOnlyList<BookSummary> GetFilteredBooks()
+    {
+        var q = LibraryFilter.Trim();
+        if (!string.IsNullOrEmpty(q))
+        {
+            return Catalog.Where(b => b.TitleSa.Contains(q, StringComparison.Ordinal)).ToList();
+        }
+        return Catalog.Where(b => b.Collection == ActiveCollection).ToList();
+    }
+
+    public IReadOnlyList<TocItem> GetVisibleToc()
+    {
+        if (Padas.Count == 0 || string.IsNullOrEmpty(ActivePada))
+        {
+            return Toc;
+        }
+        return Toc.Where(t => t.SubSection == ActivePada || string.IsNullOrEmpty(t.SubSection)).ToList();
+    }
+
+    public void OpenBook(string bookId, int? chapter = null, int entryIndex = 0)
+    {
+        var book = Catalog.FirstOrDefault(b => b.Id == bookId);
+        if (book is null) return;
+
+        ActiveBook = book;
+        ShowBookmarks = false;
+        Chapters = Db.GetChapters(bookId);
+        ActiveTeekaId = book.TeekaOptions.FirstOrDefault()?.Id ?? "";
+        int targetChap = chapter ?? Chapters.FirstOrDefault()?.Number ?? 1;
+        LoadChapter(targetChap, entryIndex);
+    }
+
+    public void LoadChapter(int chapterNumber, int entryIndex = 0)
+    {
+        if (ActiveBook is null) return;
+        ActiveChapterNum = chapterNumber;
+        ActiveEntryIndex = entryIndex;
+        Toc = Db.GetChapterToc(ActiveBook.Id, chapterNumber);
+        Entries = Db.GetChapterEntries(ActiveBook.Id, chapterNumber);
+
+        var seenPadas = new List<string>();
+        foreach (var item in Toc)
+        {
+            if (!string.IsNullOrEmpty(item.SubSection) && !seenPadas.Contains(item.SubSection))
+            {
+                seenPadas.Add(item.SubSection);
+            }
+        }
+        Padas = seenPadas;
+        ActivePada = Toc.FirstOrDefault(t => t.EntryIndex == entryIndex)?.SubSection
+            ?? seenPadas.FirstOrDefault()
+            ?? "";
+
+        var rs = new ReadingState(ActiveBook.Id, chapterNumber, entryIndex);
+        Db.SaveReadingState(rs);
+        ReadingState = rs;
+
+        OnPropertyChanged(nameof(Chapters));
+        OnPropertyChanged(nameof(Padas));
+        OnPropertyChanged(nameof(Toc));
+        OnPropertyChanged(nameof(Entries));
+        OnPropertyChanged(nameof(ReadingState));
+        ScrollToEntryRequested?.Invoke(entryIndex);
+    }
+
+    public void SelectPada(string pada)
+    {
+        ActivePada = pada;
+        var first = Toc.FirstOrDefault(t => t.SubSection == pada);
+        if (first is not null)
+        {
+            SelectEntry(first.EntryIndex);
+        }
+    }
+
+    public void SelectEntry(int idx)
+    {
+        ActiveEntryIndex = idx;
+        var item = Toc.FirstOrDefault(t => t.EntryIndex == idx);
+        if (item is not null && !string.IsNullOrEmpty(item.SubSection))
+        {
+            ActivePada = item.SubSection;
+        }
+        if (ActiveBook is not null)
+        {
+            var rs = new ReadingState(ActiveBook.Id, ActiveChapterNum, idx);
+            Db.SaveReadingState(rs);
+            ReadingState = rs;
+            OnPropertyChanged(nameof(ReadingState));
+        }
+        ScrollToEntryRequested?.Invoke(idx);
+    }
+
+    public bool HasNextChapter()
+    {
+        int idx = FindChapterIndex(ActiveChapterNum);
+        return idx >= 0 && idx + 1 < Chapters.Count;
+    }
+
+    public bool HasPrevChapter()
+    {
+        int idx = FindChapterIndex(ActiveChapterNum);
+        return idx > 0;
+    }
+
+    public int? NextChapterNumber()
+    {
+        int idx = FindChapterIndex(ActiveChapterNum);
+        return (idx >= 0 && idx + 1 < Chapters.Count) ? Chapters[idx + 1].Number : null;
+    }
+
+    public int? PrevChapterNumber()
+    {
+        int idx = FindChapterIndex(ActiveChapterNum);
+        return idx > 0 ? Chapters[idx - 1].Number : null;
+    }
+
+    private int FindChapterIndex(int chapterNumber)
+    {
+        for (int i = 0; i < Chapters.Count; i++)
+        {
+            if (Chapters[i].Number == chapterNumber) return i;
+        }
+        return -1;
+    }
+
+    public bool HasPrevEntry(int fromPos) => fromPos > 0 || HasPrevChapter();
+
+    public void JumpToPrevEntry(int fromPos)
+    {
+        if (fromPos > 0)
+        {
+            SelectEntry(Entries[fromPos - 1].EntryIndex);
+        }
+        else if (PrevChapterNumber() is int prevChap && ActiveBook is not null)
+        {
+            var prevEntries = Db.GetChapterEntries(ActiveBook.Id, prevChap);
+            int lastIdx = prevEntries.LastOrDefault()?.EntryIndex ?? 0;
+            LoadChapter(prevChap, lastIdx);
+        }
+    }
+
+    public int? PrevAdhikaranaIndex(int fromPos)
+    {
+        if (fromPos <= 0 || fromPos >= Entries.Count) return null;
+        var curAdh = Entries[fromPos].Adhikarana;
+        for (int i = fromPos - 1; i >= 0; i--)
+        {
+            var adh = Entries[i].Adhikarana;
+            if (!string.IsNullOrEmpty(adh) && adh != curAdh)
+            {
+                int start = i;
+                while (start > 0 && Entries[start - 1].Adhikarana == adh)
+                {
+                    start--;
+                }
+                return Entries[start].EntryIndex;
+            }
+        }
+        return null;
+    }
+
+    public bool HasPrevAdhikarana(int fromPos) => PrevAdhikaranaIndex(fromPos) is not null || HasPrevChapter();
+
+    public void JumpToPrevAdhikarana(int fromPos)
+    {
+        if (PrevAdhikaranaIndex(fromPos) is int prevIdx)
+        {
+            SelectEntry(prevIdx);
+        }
+        else if (PrevChapterNumber() is int prevChap && ActiveBook is not null)
+        {
+            var prevEntries = Db.GetChapterEntries(ActiveBook.Id, prevChap);
+            int targetIdx = prevEntries.LastOrDefault(e => !string.IsNullOrEmpty(e.Adhikarana))?.EntryIndex
+                ?? prevEntries.LastOrDefault()?.EntryIndex
+                ?? 0;
+            LoadChapter(prevChap, targetIdx);
+        }
+    }
+
+    public bool HasNextEntry(int fromPos) => fromPos + 1 < Entries.Count || HasNextChapter();
+
+    public void JumpToNextEntry(int fromPos)
+    {
+        if (fromPos + 1 < Entries.Count)
+        {
+            SelectEntry(Entries[fromPos + 1].EntryIndex);
+        }
+        else if (NextChapterNumber() is int nextChap)
+        {
+            LoadChapter(nextChap, 0);
+        }
+    }
+
+    public int? NextAdhikaranaIndex(int fromPos)
+    {
+        if (fromPos < 0 || fromPos >= Entries.Count) return null;
+        var curAdh = Entries[fromPos].Adhikarana;
+        for (int i = fromPos + 1; i < Entries.Count; i++)
+        {
+            var adh = Entries[i].Adhikarana;
+            if (!string.IsNullOrEmpty(adh) && adh != curAdh)
+            {
+                return Entries[i].EntryIndex;
+            }
+        }
+        return null;
+    }
+
+    public bool HasNextAdhikarana(int fromPos) => NextAdhikaranaIndex(fromPos) is not null || HasNextChapter();
+
+    public void JumpToNextAdhikarana(int fromPos)
+    {
+        if (NextAdhikaranaIndex(fromPos) is int nextIdx)
+        {
+            SelectEntry(nextIdx);
+        }
+        else if (NextChapterNumber() is int nextChap)
+        {
+            LoadChapter(nextChap, 0);
+        }
+    }
+
+    public bool HasNextSection()
+    {
+        int curIdx = IndexOfPada(ActivePada);
+        if (curIdx >= 0 && curIdx + 1 < Padas.Count) return true;
+        return HasNextChapter();
+    }
+
+    public bool HasPrevSection()
+    {
+        int curIdx = IndexOfPada(ActivePada);
+        if (curIdx > 0) return true;
+        return HasPrevChapter();
+    }
+
+    public void JumpToNextSection()
+    {
+        int curIdx = IndexOfPada(ActivePada);
+        if (curIdx >= 0 && curIdx + 1 < Padas.Count)
+        {
+            SelectPada(Padas[curIdx + 1]);
+        }
+        else if (NextChapterNumber() is int nextChap)
+        {
+            LoadChapter(nextChap, 0);
+        }
+    }
+
+    public void JumpToPrevSection()
+    {
+        int curIdx = IndexOfPada(ActivePada);
+        if (curIdx > 0)
+        {
+            SelectPada(Padas[curIdx - 1]);
+        }
+        else if (PrevChapterNumber() is int prevChap)
+        {
+            LoadChapter(prevChap, 0);
+        }
+    }
+
+    private int IndexOfPada(string pada)
+    {
+        for (int i = 0; i < Padas.Count; i++)
+        {
+            if (Padas[i] == pada) return i;
+        }
+        return -1;
+    }
+
+    public void CloseBookToLibrary()
+    {
+        ActiveBook = null;
+        Entries = [];
+        Toc = [];
+        Padas = [];
+        Chapters = [];
+    }
+
+    public void RunSearch()
+    {
+        var q = SearchQuery.Trim();
+        if (string.IsNullOrEmpty(q))
+        {
+            SearchHits = [];
+            SearchElapsedMs = 0;
+            OnPropertyChanged(nameof(SearchHits));
+            OnPropertyChanged(nameof(SearchElapsedMs));
+            return;
+        }
+
+        string? filter = (SearchCurrentBookOnly && ActiveBook is not null) ? ActiveBook.Id : null;
+        var (ms, hits) = Db.SearchCorpus(q, filter, 40);
+        SearchElapsedMs = ms;
+        SearchHits = hits;
+        OnPropertyChanged(nameof(SearchHits));
+        OnPropertyChanged(nameof(SearchElapsedMs));
+    }
+
+    public bool IsBookmarked(EntryRecord entry)
+    {
+        if (ActiveBook is null) return false;
+        return Bookmarks.Any(b => b.BookId == ActiveBook.Id && b.ChapterNumber == ActiveChapterNum && b.EntryIndex == entry.EntryIndex);
+    }
+
+    public bool ToggleBookmark(EntryRecord entry)
+    {
+        if (ActiveBook is null) return false;
+        var moolaFlat = entry.Moola.Replace('\n', ' ');
+        var preview = moolaFlat.Length > 80 ? moolaFlat[..80] : moolaFlat;
+        var item = new BookmarkItem(
+            BookId: ActiveBook.Id,
+            BookTitleSa: ActiveBook.TitleSa,
+            Collection: ActiveBook.Collection,
+            ChapterNumber: ActiveChapterNum,
+            EntryIndex: entry.EntryIndex,
+            EntryId: entry.EntryId,
+            Heading: entry.Heading,
+            MoolaPreview: preview
+        );
+        bool added = Db.ToggleBookmark(item);
+        Bookmarks = Db.GetBookmarks();
+        OnPropertyChanged(nameof(Bookmarks));
+        return added;
+    }
+
+    public string FormatCitationText(EntryRecord entry)
+    {
+        if (ActiveBook is null) return "";
+        var parts = new List<string>();
+        if (!string.IsNullOrEmpty(entry.Moola)) parts.Add(entry.Moola);
+        if (ShowBhashya && !string.IsNullOrEmpty(entry.Bhashya))
+        {
+            parts.Add($"॥ {ActiveBook.ProseLabelSa} ॥\n{entry.Bhashya}");
+        }
+        var tk = entry.Teekas.TryGetValue(ActiveTeekaId, out var val) ? val : entry.Teeka;
+        var tkName = ActiveBook.TeekaOptions.FirstOrDefault(o => o.Id == ActiveTeekaId)?.NameSa ?? "टीका";
+        if (ShowTeeka && !string.IsNullOrEmpty(tk))
+        {
+            parts.Add($"॥ {tkName} ॥\n{tk}");
+        }
+        parts.Add($"— {ActiveBook.TitleSa} ({entry.EntryId})");
+        return string.Join("\n\n", parts);
+    }
+
+    public void PrevTourStep()
+    {
+        if (TourStep is int s && s > 0)
+        {
+            TourStep = s - 1;
+        }
+    }
+
+    public void NextTourStep()
+    {
+        if (TourStep is not int s) return;
+        if (s + 1 >= 6)
+        {
+            TourStep = null;
+            Prefs.TourCompleted = true;
+            SavePrefs();
+        }
+        else
+        {
+            TourStep = s + 1;
+        }
+    }
+
+    public void SkipTour()
+    {
+        TourStep = null;
+        Prefs.TourCompleted = true;
+        SavePrefs();
+    }
+
+    private void OnPropertyChanged([CallerMemberName] string? name = null)
+        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+}
