@@ -24,14 +24,14 @@
 
 ---
 
-## Study Features (macOS & Windows)
+## Study Features (macOS, Windows & Android)
 
 - **100% Sanskrit UI**: Exact Sanskrit division units across all 39 granthas (`विभागः`, `खण्डः`, `प्रश्नः`, `मुण्डकम्`, `प्रकरणम्`, `वल्ली`, `अध्यायः`, `परिच्छेदः`, `सूत्रम्`, `स्तोत्रम्`).
-- **3-Pane Reader + `पार्श्वे` (Side-by-Side)**: Simultaneous Moola, Bhashya, and selectable Teeka views (`रत्नप्रभा`, `न्यायनिर्णयः`, `भामतीव्याख्या`, `पञ्चपादिका`, `आनन्दगिरिटीका`, `बृहदारण्यकवार्तिकम्`, `वनमालाव्याख्या`, `तैत्तिरीयवार्तिकम्`, etc.).
+- **3-Pane Reader + `पार्श्वे` (Side-by-Side)**: Simultaneous Moola, Bhashya, and selectable Teeka views (`रत्नप्रभा`, `न्यायनिर्णयः`, `भामतीव्याख्या`, `पञ्चपादिका`, `आनन्दगिरिटीका`, `बृहदारण्यकवार्तिकम्`, `वनमालाव्याख्या`, `तैत्तिरीयवार्तिकम्`, etc.), including responsive tablet/desktop layouts.
 - **Hierarchical Navigation**: Chapter pills, Pada pills (`प्रथमः पादः` .. `चतुर्थः पादः`), Adhikarana badges, and `↑` / `↓` jump arrows at every level.
-- **Instant SQLite FTS5 Search**: Devanagari matra-aware full-text search across all 39 texts with highlighted snippets and whole-corpus or current-book filtering.
+- **Instant Offline Search**: Devanagari matra-aware full-text search across all 39 texts (SQLite FTS5 on macOS/Windows, full-text in-memory search on Android) with highlighted snippets and whole-corpus or current-book filtering.
 - **Themes & Typography (`अआ`)**: System-matched `स्वतः` default, `पत्रम्` (Sepia with Warmth slider), `शुक्लम्` (Light), and `रात्रिः` (Dark), plus font size and line spacing controls.
-- **Multi-Window, Copy with Citation, Bookmarks (`चिह्नितानि`), & 6-Step Sanskrit Welcome Tour (`स्वागत-परिचयः`)**.
+- **Bookmarks, Citation Copy & Welcome Tour**: Multi-window on macOS/Windows, zero-permission offline APK on Android, copy with citation, bookmarks (`चिह्नितानि`), and 6-step Sanskrit Welcome Tour (`स्वागत-परिचयः`).
 
 ---
 
@@ -50,6 +50,13 @@ dotnet test windows-native/AdvaitaGranthaaH.Tests/AdvaitaGranthaaH.Tests.csproj 
 dotnet publish windows-native/AdvaitaGranthaaH.Wpf/AdvaitaGranthaaH.Wpf.csproj `
   -c Release -r win-x64 --self-contained true `
   -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist/win-x64
+```
+
+### Android
+```bash
+pip install requests beautifulsoup4 lxml
+python scripts/fetch_advaita_sharada.py --out-dir android/app/src/main/assets/advaita_granthaah
+cd android && gradle assembleDebug
 ```
 
 ---

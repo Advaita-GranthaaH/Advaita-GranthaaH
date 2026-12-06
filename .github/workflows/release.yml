@@ -190,7 +190,21 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release-assets/* --clobber
           else
+            PREV_TAG=$(git describe --tags --abbrev=0 --match "v*" "${TAG}^" 2>/dev/null || true)
+            RANGE="${PREV_TAG:+${PREV_TAG}..}${TAG}"
+            NOTES_FILE=$(mktemp)
+            {
+              echo "अद्वैतग्रन्थाः — 100% offline Sanskrit Advaita Vedanta reader for **macOS**, **Windows**, and **Android**."
+              echo ""
+              echo "## Changelog"
+              echo ""
+              git log "$RANGE" --no-merges --pretty=format:"- %s (\`%h\`)" | grep -v "chore: bump version" || true
+              if [ -n "$PREV_TAG" ]; then
+                echo ""
+                echo "**Full Changelog**: https://github.com/${{ github.repository }}/compare/${PREV_TAG}...${TAG}"
+              fi
+            } > "$NOTES_FILE"
             gh release create "$TAG" release-assets/* \
               --title "Advaita GranthaaH $TAG" \
-              --generate-notes
+              --notes-file "$NOTES_FILE"
           fi
