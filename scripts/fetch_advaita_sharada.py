@@ -488,6 +488,11 @@ def fetch_json(session: requests.Session, url: str, retries: int = 3) -> dict | 
     return None
 
 
+INLINE_AFTER_DANDA_NUM_RE = re.compile(
+    r"(॥\s*[०-९0-9]+\s*॥)[ \t]*(?![ \t\n]|$|[०-९0-9]+\s*॥|॥|[”\"'’\)\]°।,;:]|इति(?=\s|$|[।॥]))"
+)
+
+
 def clean_text(text: str) -> str:
     if not text:
         return ""
@@ -501,7 +506,10 @@ def extract_html_text(el: Tag | str, preserve_breaks: bool = True) -> str:
     if preserve_breaks:
         for br in soup.find_all("br"):
             br.replace_with(NavigableString("\n"))
-    return clean_text(soup.get_text(" " if not preserve_breaks else ""))
+    txt = clean_text(soup.get_text(" " if not preserve_breaks else ""))
+    if preserve_breaks and txt:
+        txt = INLINE_AFTER_DANDA_NUM_RE.sub(r"\1\n", txt)
+    return txt
 
 
 def discover_chunks(session: requests.Session, work: str, start_chunk: str = "1") -> list[tuple[str, str]]:
