@@ -1,0 +1,69 @@
+namespace AdvaitaGranthaaH.Core;
+
+public sealed record TeekaOption(string Id, string NameSa);
+
+public sealed record BookSummary(
+    string Id,
+    string Collection,
+    string TitleSa,
+    string AuthorSa,
+    string ProseLabelSa,
+    IReadOnlyList<TeekaOption> TeekaOptions,
+    int ChapterCount
+);
+
+public sealed record ChapterSummary(int Number, string TitleSa);
+
+public sealed record TocItem(
+    int EntryIndex,
+    string EntryId,
+    string Heading,
+    string SubSection,
+    string Adhikarana,
+    string MoolaPreview
+);
+
+public sealed record EntryRecord(
+    int EntryIndex,
+    string EntryId,
+    string Heading,
+    string SubSection,
+    string Adhikarana,
+    string Moola,
+    string Bhashya,
+    string Teeka,
+    IReadOnlyDictionary<string, string> Teekas
+);
+
+public sealed record SearchHit(
+    string BookId,
+    string BookTitleSa,
+    string Collection,
+    int ChapterNumber,
+    int EntryIndex,
+    string EntryId,
+    string Heading,
+    string SnippetText
+);
+
+public sealed record BookmarkItem(
+    string BookId,
+    string BookTitleSa,
+    string Collection,
+    int ChapterNumber,
+    int EntryIndex,
+    string EntryId,
+    string Heading,
+    string MoolaPreview
+);
+
+public sealed record ReadingState(string BookId, int ChapterNumber, int EntryIndex);
+
+public sealed class UserPrefs
+{
+    public string ThemeMode { get; set; } = "system"; // "system", "sepia", "light", "dark"
+    public double SepiaWarmth { get; set; } = 0.5;
+    public double FontSize { get; set; } = 19.0;
+    public double LineSpacing { get; set; } = 6.0;
+    public bool TourCompleted { get; set; }
+}

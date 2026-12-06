@@ -30,17 +30,77 @@ jobs:
           echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
           bash scripts/package_macos.sh --universal --dmg
 
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-dmg
+          path: dist/Advaita.GranthaaH_${{ env.APP_VERSION }}_universal.dmg
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Verify SQLite FTS5 corpus database
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "resources/corpus.sqlite")) {
+            python scripts/build_corpus_db.py --output resources/corpus.sqlite --seed-demo
+          }
+
+      - name: Run Core unit & integration tests
+        run: dotnet test windows-native/AdvaitaGranthaaH.Tests/AdvaitaGranthaaH.Tests.csproj -c Release
+
+      - name: Publish Windows WPF app (win-x64)
+        shell: pwsh
+        run: |
+          $version = (Get-Content VERSION -Raw).Trim()
+          echo "APP_VERSION=$version" >> $env:GITHUB_ENV
+          dotnet publish windows-native/AdvaitaGranthaaH.Wpf/AdvaitaGranthaaH.Wpf.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:Version=$version `
+            -o dist/win-x64
+          Compress-Archive -Path "dist/win-x64/*" -DestinationPath "dist/Advaita.GranthaaH_${version}_win-x64.zip" -Force
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-zip
+          path: dist/Advaita.GranthaaH_${{ env.APP_VERSION }}_win-x64.zip
+
+  release:
+    needs: [build-macos, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist-artifacts
+
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v${APP_VERSION}"
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          TAG="v${VERSION}"
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG already exists; skipping creation. Bump VERSION to publish a new release."
           else
             gh release create "$TAG" \
-              "dist/Advaita.GranthaaH_${APP_VERSION}_universal.dmg" \
+              "dist-artifacts/macos-dmg/Advaita.GranthaaH_${VERSION}_universal.dmg" \
+              "dist-artifacts/windows-zip/Advaita.GranthaaH_${VERSION}_win-x64.zip" \
               --title "Advaita GranthaaH $TAG" \
-              --notes "अद्वैतग्रन्थाः — 100% ऑफ़्लाइन् संस्कृतग्रन्थाध्ययनम् (Apple Native Swift + CoreText + SQLite FTS5)।" \
+              --notes "अद्वैतग्रन्थाः — 100% ऑफ़्लाइन् संस्कृतग्रन्थाध्ययनम् (macOS Apple Native Swift + Windows Native WPF, SQLite FTS5)।" \
               --generate-notes
           fi

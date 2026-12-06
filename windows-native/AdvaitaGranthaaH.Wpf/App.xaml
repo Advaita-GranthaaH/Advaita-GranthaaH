@@ -1,0 +1,7 @@
+<Application x:Class="AdvaitaGranthaaH.Wpf.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Application.Resources>
+        <FontFamily x:Key="DevaFont">Nirmala UI, Sanskrit Text, Mangal, Segoe UI</FontFamily>
+    </Application.Resources>
+</Application>
