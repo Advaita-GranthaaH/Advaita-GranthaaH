@@ -591,6 +591,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 }
 
+private struct PrunedAppMenuCommands: Commands {
+    var body: some Commands {
+        CommandGroup(replacing: .appSettings) {}
+        CommandGroup(replacing: .systemServices) {}
+        CommandGroup(replacing: .saveItem) {}
+        CommandGroup(replacing: .importExport) {}
+        CommandGroup(replacing: .printItem) {}
+    }
+}
+
+private struct PrunedEditViewHelpCommands: Commands {
+    var body: some Commands {
+        CommandGroup(replacing: .undoRedo) {}
+        CommandGroup(replacing: .textFormatting) {}
+        CommandGroup(replacing: .toolbar) {}
+        CommandGroup(replacing: .sidebar) {}
+        CommandGroup(replacing: .help) {}
+    }
+}
+
 @main
 struct AdvaitaGranthaaHApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
@@ -609,22 +629,14 @@ struct AdvaitaGranthaaHApp: App {
         }
         .defaultSize(width: 1320, height: 860)
         .commands {
-            CommandGroup(replacing: .appSettings) {}
-            CommandGroup(replacing: .systemServices) {}
+            PrunedAppMenuCommands()
+            PrunedEditViewHelpCommands()
             CommandGroup(replacing: .newItem) {
                 Button("नूतनसन्दर्भगवाक्षः (New Window)") {
                     openWindow(id: "main")
                 }
                 .keyboardShortcut("n", modifiers: .command)
             }
-            CommandGroup(replacing: .saveItem) {}
-            CommandGroup(replacing: .importExport) {}
-            CommandGroup(replacing: .printItem) {}
-            CommandGroup(replacing: .undoRedo) {}
-            CommandGroup(replacing: .textFormatting) {}
-            CommandGroup(replacing: .toolbar) {}
-            CommandGroup(replacing: .sidebar) {}
-            CommandGroup(replacing: .help) {}
             CommandGroup(after: .textEditing) {
                 Button("अन्वेषणम् (Find)") {
                     model.showSearchSheet = true

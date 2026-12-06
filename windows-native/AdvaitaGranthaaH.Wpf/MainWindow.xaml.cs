@@ -1159,6 +1159,21 @@ public partial class MainWindow : Window
         return root;
     }
 
+    private void NavigateInReader(Action navigate)
+    {
+        int prevChap = _state.ActiveChapterNum;
+        string prevPada = _state.ActivePada;
+        navigate();
+        if (_state.ActiveChapterNum == prevChap && _state.ActivePada == prevPada)
+        {
+            UpdateActiveEntryHighlight(_state.ActiveEntryIndex);
+        }
+        else
+        {
+            RenderAll();
+        }
+    }
+
     private void UpdateActiveEntryHighlight(int newIdx)
     {
         var pal = CurrentPalette;
@@ -1228,13 +1243,7 @@ public partial class MainWindow : Window
                     Foreground = pal.Accent,
                     Margin = new Thickness(4, 0, 0, 0)
                 });
-                up.Click += (_, _) =>
-                {
-                    int prevChap = _state.ActiveChapterNum;
-                    _state.JumpToPrevAdhikarana(entryPos);
-                    if (_state.ActiveChapterNum == prevChap) UpdateActiveEntryHighlight(_state.ActiveEntryIndex);
-                    else RenderAll();
-                };
+                up.Click += (_, _) => NavigateInReader(() => _state.JumpToPrevAdhikarana(entryPos));
                 adhPanel.Children.Add(up);
             }
             if (_state.HasNextAdhikarana(entryPos))
@@ -1248,13 +1257,7 @@ public partial class MainWindow : Window
                     Foreground = pal.Accent,
                     Margin = new Thickness(4, 0, 0, 0)
                 });
-                dn.Click += (_, _) =>
-                {
-                    int prevChap = _state.ActiveChapterNum;
-                    _state.JumpToNextAdhikarana(entryPos);
-                    if (_state.ActiveChapterNum == prevChap) UpdateActiveEntryHighlight(_state.ActiveEntryIndex);
-                    else RenderAll();
-                };
+                dn.Click += (_, _) => NavigateInReader(() => _state.JumpToNextAdhikarana(entryPos));
                 adhPanel.Children.Add(dn);
             }
 
@@ -1283,26 +1286,14 @@ public partial class MainWindow : Window
         {
             var prevArrow = UiHelpers.CreatePillButton("↑", pal, active: true, fontSize: 12, weight: FontWeights.Bold, padding: new Thickness(5, 1, 5, 1), cornerRadius: new CornerRadius(4));
             prevArrow.Margin = new Thickness(2, 0, 2, 0);
-            prevArrow.Click += (_, _) =>
-            {
-                int prevChap = _state.ActiveChapterNum;
-                _state.JumpToPrevEntry(entryPos);
-                if (_state.ActiveChapterNum == prevChap) UpdateActiveEntryHighlight(_state.ActiveEntryIndex);
-                else RenderAll();
-            };
+            prevArrow.Click += (_, _) => NavigateInReader(() => _state.JumpToPrevEntry(entryPos));
             leftMeta.Children.Add(prevArrow);
         }
         if (_state.HasNextEntry(entryPos))
         {
             var nextArrow = UiHelpers.CreatePillButton("↓", pal, active: true, fontSize: 12, weight: FontWeights.Bold, padding: new Thickness(5, 1, 5, 1), cornerRadius: new CornerRadius(4));
             nextArrow.Margin = new Thickness(2, 0, 2, 0);
-            nextArrow.Click += (_, _) =>
-            {
-                int prevChap = _state.ActiveChapterNum;
-                _state.JumpToNextEntry(entryPos);
-                if (_state.ActiveChapterNum == prevChap) UpdateActiveEntryHighlight(_state.ActiveEntryIndex);
-                else RenderAll();
-            };
+            nextArrow.Click += (_, _) => NavigateInReader(() => _state.JumpToNextEntry(entryPos));
             leftMeta.Children.Add(nextArrow);
         }
 
