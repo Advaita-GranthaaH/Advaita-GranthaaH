@@ -1,0 +1,986 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="sepia">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>अद्वैतग्रन्थाः — Advaita GranthaaH | Offline Sanskrit Advaita Vedanta Reader</title>
+  <meta name="description" content="100% offline Sanskrit Advaita Vedanta study and reading app for macOS, Windows, and Android — 39 classical texts and commentaries." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Serif+Devanagari:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root,
+    [data-theme="sepia"] {
+      --bg: #fbf6ec;
+      --bg-elevated: #f4ead8;
+      --bg-card: #fffaf0;
+      --bg-pill: #efe1c8;
+      --text: #2b2118;
+      --text-muted: #6c5b4b;
+      --accent: #7b3f00;
+      --accent-hover: #623200;
+      --accent-soft: rgba(123, 63, 0, 0.1);
+      --accent-text: #ffffff;
+      --border: #e1d2ba;
+      --shadow: 0 12px 32px rgba(62, 31, 5, 0.08);
+      --code-bg: #efe5d3;
+    }
+
+    [data-theme="light"] {
+      --bg: #fafafa;
+      --bg-elevated: #f1f0ee;
+      --bg-card: #ffffff;
+      --bg-pill: #ece9e4;
+      --text: #1c1917;
+      --text-muted: #57534e;
+      --accent: #7b3f00;
+      --accent-hover: #5e3000;
+      --accent-soft: rgba(123, 63, 0, 0.08);
+      --accent-text: #ffffff;
+      --border: #e5e2dc;
+      --shadow: 0 12px 32px rgba(0, 0, 0, 0.06);
+      --code-bg: #f3f1ed;
+    }
+
+    [data-theme="dark"] {
+      --bg: #121212;
+      --bg-elevated: #1b1917;
+      --bg-card: #1e1e1e;
+      --bg-pill: #2a241e;
+      --text: #e6e1d6;
+      --text-muted: #b0a798;
+      --accent: #e09f5a;
+      --accent-hover: #ebb375;
+      --accent-soft: rgba(224, 159, 90, 0.14);
+      --accent-text: #241403;
+      --border: #332d26;
+      --shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+      --code-bg: #262320;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      font-family: 'Inter', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    .devanagari-serif {
+      font-family: 'Noto Serif Devanagari', 'Noto Sans Devanagari', serif;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Top Nav */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: color-mix(in srgb, var(--bg) 88%, transparent);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .topbar-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      min-height: 64px;
+      flex-wrap: wrap;
+      padding: 8px 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--text);
+    }
+
+    .brand-sa {
+      font-family: 'Noto Serif Devanagari', serif;
+      font-size: 1.35rem;
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    .brand-en {
+      font-size: 0.92rem;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+
+    .nav-links a {
+      text-decoration: none;
+      color: var(--text-muted);
+      font-size: 0.9rem;
+      font-weight: 500;
+      transition: color 0.15s ease;
+    }
+
+    .nav-links a:hover {
+      color: var(--accent);
+    }
+
+    .theme-switcher {
+      display: inline-flex;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 3px;
+      gap: 2px;
+    }
+
+    .theme-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .theme-btn.active {
+      background: var(--accent);
+      color: var(--accent-text);
+    }
+
+    /* Hero */
+    .hero {
+      padding: 64px 0 48px;
+      display: grid;
+      grid-template-columns: 1.05fr 1.15fr;
+      gap: 40px;
+      align-items: center;
+    }
+
+    .hero-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      margin-bottom: 16px;
+    }
+
+    .hero h1 {
+      font-family: 'Noto Serif Devanagari', serif;
+      font-size: clamp(2.2rem, 4.5vw, 3.25rem);
+      line-height: 1.25;
+      color: var(--text);
+      margin-bottom: 8px;
+    }
+
+    .hero-subtitle-en {
+      font-size: 1.15rem;
+      font-weight: 600;
+      color: var(--accent);
+      margin-bottom: 14px;
+    }
+
+    .hero p {
+      color: var(--text-muted);
+      font-size: 1.02rem;
+      margin-bottom: 24px;
+      max-width: 54ch;
+    }
+
+    .hero-actions {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 22px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 11px 20px;
+      border-radius: 10px;
+      font-size: 0.94rem;
+      font-weight: 600;
+      text-decoration: none;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: var(--accent-text);
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+      transform: translateY(-1px);
+    }
+
+    .btn-secondary {
+      background: var(--bg-card);
+      color: var(--text);
+      border-color: var(--border);
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .hero-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .badge {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 0.8rem;
+      font-weight: 500;
+      padding: 4px 10px;
+      border-radius: 8px;
+    }
+
+    .hero-preview {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 10px;
+      box-shadow: var(--shadow);
+    }
+
+    .hero-preview img {
+      width: 100%;
+      display: block;
+      border-radius: 10px;
+      cursor: zoom-in;
+    }
+
+    /* Sections */
+    section {
+      padding: 56px 0;
+      border-top: 1px solid var(--border);
+    }
+
+    .section-header {
+      margin-bottom: 32px;
+    }
+
+    .section-kicker {
+      font-size: 0.8rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+
+    .section-header h2 {
+      font-size: clamp(1.5rem, 2.5vw, 2rem);
+      line-height: 1.3;
+      margin-bottom: 8px;
+    }
+
+    .section-header p {
+      color: var(--text-muted);
+      max-width: 64ch;
+    }
+
+    /* Download Cards */
+    .download-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.03);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .card.recommended {
+      border-color: var(--accent);
+      box-shadow: var(--shadow);
+    }
+
+    .platform-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+
+    .platform-name {
+      font-size: 1.15rem;
+      font-weight: 700;
+    }
+
+    .platform-tag {
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--bg-pill);
+      color: var(--text-muted);
+    }
+
+    .card.recommended .platform-tag {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .platform-meta {
+      font-size: 0.88rem;
+      color: var(--text-muted);
+      margin-bottom: 16px;
+    }
+
+    .card .btn {
+      width: 100%;
+      margin-bottom: 14px;
+    }
+
+    details.install-note {
+      margin-top: auto;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.83rem;
+      color: var(--text-muted);
+    }
+
+    details.install-note summary {
+      cursor: pointer;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    details.install-note p {
+      margin-top: 8px;
+      line-height: 1.5;
+    }
+
+    .cmd-box {
+      margin-top: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.74rem;
+      color: var(--text);
+      overflow-x: auto;
+    }
+
+    .copy-btn {
+      flex-shrink: 0;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text);
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    .copy-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    /* Screenshots */
+    .screenshots-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 20px;
+    }
+
+    .shot-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+
+    .shot-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--accent);
+    }
+
+    .shot-card img {
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      object-fit: cover;
+      object-position: top;
+      display: block;
+      cursor: zoom-in;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .shot-caption {
+      padding: 12px 16px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .shot-caption span {
+      font-size: 0.78rem;
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+
+    /* Corpus Filter & Grid */
+    .filter-pills {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
+    }
+
+    .pill-btn {
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 0.88rem;
+      font-weight: 600;
+      padding: 7px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .pill-btn.active {
+      background: var(--accent);
+      color: var(--accent-text);
+      border-color: var(--accent);
+    }
+
+    .texts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+      gap: 12px;
+    }
+
+    .text-item {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+
+    .text-title {
+      font-family: 'Noto Serif Devanagari', 'Noto Sans Devanagari', serif;
+      font-size: 1.02rem;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 2px;
+    }
+
+    .text-author {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    /* Features */
+    .features-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
+
+    .feature-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+
+    .feature-card h3 {
+      font-size: 1.02rem;
+      margin-bottom: 6px;
+      color: var(--accent);
+    }
+
+    .feature-card p {
+      font-size: 0.9rem;
+      color: var(--text-muted);
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 36px 0 48px;
+      color: var(--text-muted);
+      font-size: 0.88rem;
+    }
+
+    .footer-inner {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+
+    footer a {
+      color: var(--accent);
+      text-decoration: none;
+      font-weight: 500;
+    }
+
+    footer a:hover {
+      text-decoration: underline;
+    }
+
+    /* Lightbox */
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.84);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      z-index: 100;
+      cursor: zoom-out;
+    }
+
+    .lightbox.open {
+      display: flex;
+    }
+
+    .lightbox img {
+      max-width: min(1100px, 95vw);
+      max-height: 90vh;
+      border-radius: 12px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+    }
+
+    @media (max-width: 900px) {
+      .hero {
+        grid-template-columns: 1fr;
+        padding-top: 40px;
+      }
+      .download-grid,
+      .features-grid,
+      .screenshots-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="#" class="brand">
+        <span class="brand-sa">अद्वैतग्रन्थाः</span>
+        <span class="brand-en">Advaita GranthaaH</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#downloads">Downloads</a>
+        <a href="#screenshots">Screenshots</a>
+        <a href="#texts">39 Texts</a>
+        <a href="#features">Features</a>
+        <a href="https://github.com/param1903/Advaita-GranthaaH" target="_blank" rel="noopener">GitHub</a>
+        <div class="theme-switcher" role="group" aria-label="Theme">
+          <button class="theme-btn active" data-set-theme="sepia">पत्रम्</button>
+          <button class="theme-btn" data-set-theme="light">शुक्लम्</button>
+          <button class="theme-btn" data-set-theme="dark">रात्रिः</button>
+        </div>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero" style="border-top: none;">
+      <div>
+        <div class="hero-eyebrow">
+          <span id="version-badge">Release v1.0.35</span>
+          <span>•</span>
+          <span>100% Offline</span>
+        </div>
+        <h1>अद्वैतग्रन्थाः</h1>
+        <div class="hero-subtitle-en">Advaita GranthaaH — Native Sanskrit Study Reader</div>
+        <p>
+          Read and search 39 classical Advaita Vedanta texts and commentaries
+          (<code>प्रस्थानत्रयी</code>, <code>प्रकरणग्रन्थाः</code>, <code>स्तोत्राणि</code>, and <code>शिष्यग्रन्थाः</code>)
+          completely offline on <strong>macOS</strong>, <strong>Windows</strong>, and <strong>Android</strong>.
+        </p>
+        <div class="hero-actions">
+          <a id="primary-download-btn" href="#downloads" class="btn btn-primary">Download Now</a>
+          <a href="https://github.com/param1903/Advaita-GranthaaH" target="_blank" rel="noopener" class="btn btn-secondary">View Source on GitHub</a>
+        </div>
+        <div class="hero-badges">
+          <span class="badge">39 Granthas + Teekas</span>
+          <span class="badge">Pure Sanskrit UI</span>
+          <span class="badge">Zero Telemetry</span>
+          <span class="badge">MIT License</span>
+        </div>
+      </div>
+
+      <div class="hero-preview">
+        <img src="screenshots/macos-reader-sepia.png" alt="Advaita GranthaaH macOS Sepia Side-by-Side Reader" data-lightbox />
+      </div>
+    </section>
+
+    <section id="downloads">
+      <div class="section-header">
+        <div class="section-kicker">Downloads</div>
+        <h2>Native Apps for macOS, Windows &amp; Android</h2>
+        <p>
+          All builds bundle the complete 39-text corpus offline. Latest release:
+          <strong id="release-version-label">v1.0.35</strong>
+          (<a id="release-notes-link" href="https://github.com/param1903/Advaita-GranthaaH/releases/latest" target="_blank" rel="noopener">Release notes</a>).
+        </p>
+      </div>
+
+      <div class="download-grid">
+        <div class="card" data-platform="macos">
+          <div class="platform-top">
+            <span class="platform-name">macOS</span>
+            <span class="platform-tag">Universal .dmg</span>
+          </div>
+          <p class="platform-meta">SwiftUI + CoreText (Kohinoor Devanagari) · Apple Silicon &amp; Intel</p>
+          <a id="dl-macos" href="https://github.com/param1903/Advaita-GranthaaH/releases/download/v1.0.35/Advaita.GranthaaH_1.0.35_universal.dmg" class="btn btn-primary">
+            Download .dmg
+          </a>
+          <details class="install-note">
+            <summary>Gatekeeper install note</summary>
+            <p>Not Apple-notarized. After dragging <code>Advaita GranthaaH.app</code> to <strong>Applications</strong>, run once in Terminal:</p>
+            <div class="cmd-box">
+              <code>xattr -cr "/Applications/Advaita GranthaaH.app"</code>
+              <button class="copy-btn" type="button" data-copy='xattr -cr "/Applications/Advaita GranthaaH.app"'>Copy</button>
+            </div>
+          </details>
+        </div>
+
+        <div class="card" data-platform="windows">
+          <div class="platform-top">
+            <span class="platform-name">Windows</span>
+            <span class="platform-tag">x64 Setup .exe</span>
+          </div>
+          <p class="platform-meta">Native WPF (.NET 8) · Standard &amp; Portable modes included</p>
+          <a id="dl-windows" href="https://github.com/param1903/Advaita-GranthaaH/releases/download/v1.0.35/Advaita.GranthaaH_1.0.35_win-x64-setup.exe" class="btn btn-primary">
+            Download setup.exe
+          </a>
+          <details class="install-note">
+            <summary>SmartScreen install note</summary>
+            <p>Not Authenticode-signed. If Windows Defender SmartScreen shows <em>"Windows protected your PC"</em>, click <strong>More info → Run anyway</strong>.</p>
+          </details>
+        </div>
+
+        <div class="card" data-platform="android">
+          <div class="platform-top">
+            <span class="platform-name">Android</span>
+            <span class="platform-tag">Offline .apk</span>
+          </div>
+          <p class="platform-meta">Kotlin + Jetpack Compose · Zero Android permissions · Phone &amp; Tablet</p>
+          <a id="dl-android" href="https://github.com/param1903/Advaita-GranthaaH/releases/download/v1.0.35/AdvaitaGranthaaH-Offline-v1.0.35.apk" class="btn btn-primary">
+            Download .apk
+          </a>
+          <details class="install-note">
+            <summary>Sideloading &amp; Play Protect note</summary>
+            <p>Allow <strong>Install unknown apps</strong> when prompted. If Play Protect prompts, tap <strong>More details → Install anyway</strong>.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section id="screenshots">
+      <div class="section-header">
+        <div class="section-kicker">Screenshots</div>
+        <h2>Designed for Focused Sanskrit Study</h2>
+        <p>Click any screenshot to inspect full-size. All three platforms share a unified Sanskrit interface and theme system.</p>
+      </div>
+
+      <div class="screenshots-grid">
+        <figure class="shot-card">
+          <img src="screenshots/macos-reader-sepia.png" alt="macOS Side-by-Side Reader in Sepia" data-lightbox />
+          <figcaption class="shot-caption">macOS — Side-by-Side (पार्श्वे) Reader <span>Sepia (पत्रम्)</span></figcaption>
+        </figure>
+        <figure class="shot-card">
+          <img src="screenshots/macos-library-light.png" alt="macOS Library Index in Light" data-lightbox />
+          <figcaption class="shot-caption">macOS — Library Index <span>Light (शुक्लम्)</span></figcaption>
+        </figure>
+        <figure class="shot-card">
+          <img src="screenshots/windows-reader-dark.png" alt="Windows Native WPF Reader in Dark" data-lightbox />
+          <figcaption class="shot-caption">Windows — Native WPF Reader <span>Dark (रात्रिः)</span></figcaption>
+        </figure>
+        <figure class="shot-card">
+          <img src="screenshots/android-phone-tablet.png" alt="Android Phone and Tablet Two-Pane" data-lightbox />
+          <figcaption class="shot-caption">Android — Phone &amp; Tablet Two-Pane <span>पार्श्वे</span></figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="texts">
+      <div class="section-header">
+        <div class="section-kicker">Corpus (39 Texts)</div>
+        <h2>Complete Offline Library (<span class="devanagari-serif">ग्रन्थसूची</span>)</h2>
+        <p>Includes Moola, Shankara Bhashya, and selectable classical Teekas such as रत्नप्रभा, न्यायनिर्णयः, भामतीव्याख्या, पञ्चपादिका, आनन्दगिरिटीका, and वार्तिकम्.</p>
+      </div>
+
+      <div class="filter-pills" role="tablist" aria-label="Filter texts">
+        <button class="pill-btn active" data-filter="all">सर्वम् (39)</button>
+        <button class="pill-btn" data-filter="prasthana">प्रस्थानत्रयी (13)</button>
+        <button class="pill-btn" data-filter="prakarana">प्रकरणग्रन्थाः (11)</button>
+        <button class="pill-btn" data-filter="stotra">स्तोत्राणि (13)</button>
+        <button class="pill-btn" data-filter="shishya">शिष्यग्रन्थाः (2)</button>
+      </div>
+
+      <div id="texts-grid" class="texts-grid"></div>
+    </section>
+
+    <section id="features">
+      <div class="section-header">
+        <div class="section-kicker">Capabilities</div>
+        <h2>Built for Real Vedanta Study</h2>
+      </div>
+      <div class="features-grid">
+        <div class="feature-card">
+          <h3>100% Sanskrit Interface</h3>
+          <p>Authentic division names across all 39 texts: अध्यायः, पादः, प्रकरणम्, वल्ली, मुण्डकम्, प्रश्नः, खण्डः, परिच्छेदः, सूत्रम्, and स्तोत्रम्.</p>
+        </div>
+        <div class="feature-card">
+          <h3>3-Pane &amp; पार्श्वे Mode</h3>
+          <p>Read Moola, Bhashya, and multiple selectable Teekas together in stacked or side-by-side layouts across desktop and tablet.</p>
+        </div>
+        <div class="feature-card">
+          <h3>Instant Offline Search</h3>
+          <p>Devanagari matra-aware full-text search (SQLite FTS5 on desktop, instant in-memory search on Android) with highlighted snippets.</p>
+        </div>
+        <div class="feature-card">
+          <h3>Hierarchical Navigation</h3>
+          <p>Chapter pills, Pada pills, Adhikarana badges, and quick ↑ / ↓ jump arrows at every level.</p>
+        </div>
+        <div class="feature-card">
+          <h3>Themes &amp; Typography (अआ)</h3>
+          <p>System-matched स्वतः, adjustable-warmth पत्रम् (Sepia), शुक्लम् (Light), and रात्रिः (Dark), plus font size and line spacing.</p>
+        </div>
+        <div class="feature-card">
+          <h3>Bookmarks &amp; Citations</h3>
+          <p>Save passages to चिह्नितानि, copy verses with formatted Sanskrit citations, and open multiple windows on macOS and Windows.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <div>
+        <p>
+          All Sanskrit texts and classical commentaries are sourced from
+          <a href="https://advaitasharada.sringeri.net/" target="_blank" rel="noopener">Advaita Sharada (Sri Sringeri Sharada Peetham)</a>.
+        </p>
+        <p>Advaita GranthaaH is a free, open-source, non-commercial study and reading tool.</p>
+      </div>
+      <div>
+        <p>
+          <a href="https://github.com/param1903/Advaita-GranthaaH" target="_blank" rel="noopener">GitHub Repository</a> ·
+          <a href="https://github.com/param1903/Advaita-GranthaaH/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
+        </p>
+      </div>
+    </div>
+  </footer>
+
+  <div id="lightbox" class="lightbox" aria-hidden="true">
+    <img id="lightbox-img" src="" alt="Expanded screenshot preview" />
+  </div>
+
+  <script>
+    // Theme switcher
+    const root = document.documentElement;
+    const savedTheme = localStorage.getItem('ag-site-theme') || 'sepia';
+    function applyTheme(theme) {
+      root.setAttribute('data-theme', theme);
+      localStorage.setItem('ag-site-theme', theme);
+      document.querySelectorAll('[data-set-theme]').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.setTheme === theme);
+      });
+    }
+    applyTheme(savedTheme);
+    document.querySelectorAll('[data-set-theme]').forEach(btn => {
+      btn.addEventListener('click', () => applyTheme(btn.dataset.setTheme));
+    });
+
+    // OS detection for highlighting recommended platform
+    const ua = navigator.userAgent.toLowerCase();
+    let detected = 'macos';
+    if (ua.includes('android')) detected = 'android';
+    else if (ua.includes('win')) detected = 'windows';
+    else if (ua.includes('mac')) detected = 'macos';
+
+    const recCard = document.querySelector(`.card[data-platform="${detected}"]`);
+    if (recCard) recCard.classList.add('recommended');
+
+    const osLabels = { macos: 'Download for macOS', windows: 'Download for Windows', android: 'Download for Android' };
+    const primaryBtn = document.getElementById('primary-download-btn');
+    const recLink = document.getElementById(`dl-${detected}`);
+    if (primaryBtn && recLink) {
+      primaryBtn.textContent = osLabels[detected];
+      primaryBtn.href = recLink.href;
+    }
+
+    // Fetch latest release from GitHub API (falls back to v1.0.35 if offline/rate-limited)
+    fetch('https://api.github.com/repos/param1903/Advaita-GranthaaH/releases/latest')
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => {
+        if (!data || !data.tag_name) return;
+        const tag = data.tag_name;
+        const ver = tag.replace(/^v/, '');
+        document.getElementById('version-badge').textContent = `Release ${tag}`;
+        document.getElementById('release-version-label').textContent = tag;
+        if (data.html_url) document.getElementById('release-notes-link').href = data.html_url;
+        const assets = data.assets || [];
+        const dmg = assets.find(a => a.name.endsWith('.dmg'));
+        const exe = assets.find(a => a.name.endsWith('.exe'));
+        const apk = assets.find(a => a.name.endsWith('.apk'));
+        if (dmg) document.getElementById('dl-macos').href = dmg.browser_download_url;
+        if (exe) document.getElementById('dl-windows').href = exe.browser_download_url;
+        if (apk) document.getElementById('dl-android').href = apk.browser_download_url;
+        if (primaryBtn && recLink) primaryBtn.href = recLink.href;
+      })
+      .catch(() => {});
+
+    // Copy buttons
+    document.querySelectorAll('.copy-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        navigator.clipboard?.writeText(btn.dataset.copy || '').then(() => {
+          const orig = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = orig; }, 1500);
+        });
+      });
+    });
+
+    // Lightbox
+    const lightbox = document.getElementById('lightbox');
+    const lightboxImg = document.getElementById('lightbox-img');
+    document.querySelectorAll('[data-lightbox]').forEach(img => {
+      img.addEventListener('click', () => {
+        lightboxImg.src = img.src;
+        lightbox.classList.add('open');
+      });
+    });
+    lightbox.addEventListener('click', () => lightbox.classList.remove('open'));
+
+    // 39 Texts Catalog
+    const TEXTS = [
+      { group: 'prasthana', title: 'ईशावास्योपनिषत्', author: 'श्रीशङ्करभगवत्पूज्यपादाः' },
+      { group: 'prasthana', title: 'केनोपनिषत् (पदभाष्यम्)', author: 'श्रीशङ्करभगवत्पूज्यपादाः' },
+      { group: 'prasthana', title: 'केनोपनिषत् (वाक्यभाष्यम्)', author: 'श्रीशङ्करभगवत्पूज्यपादाः' },
+      { group: 'prasthana', title: 'कठोपनिषत्', author: 'श्रीशङ्करभगवत्पूज्यपादाः' },
+      { group: 'prasthana', title: 'प्रश्नोपनिषत्', author: 'श्रीशङ्करभगवत्पूज्यपादाः' },
+      { group: 'prasthana', title: 'मुण्डकोपनिषत्', author: 'श्रीशङ्करभगवत्पूज्यपादाः' },
+      { group: 'prasthana', title: 'माण्डूक्योपनिषत्', author: 'श्रीशङ्करभगवत्पूज्यपादाः' },
+      { group: 'prasthana', title: 'तैत्तिरीयोपनिषत्', author: 'श्रीशङ्करभगवत्पूज्यपादाः' },
+      { group: 'prasthana', title: 'ऐतरेयोपनिषत्', author: 'श्रीशङ्करभगवत्पूज्यपादाः' },
+      { group: 'prasthana', title: 'छान्दोग्योपनिषत्', author: 'श्रीशङ्करभगवत्पूज्यपादाः' },
+      { group: 'prasthana', title: 'बृहदारण्यकोपनिषत्', author: 'श्रीशङ्करभगवत्पूज्यपादाः' },
+      { group: 'prasthana', title: 'ब्रह्मसूत्राणि', author: 'श्रीशङ्करभगवत्पूज्यपादाः' },
+      { group: 'prasthana', title: 'श्रीमद्भगवद्गीता', author: 'श्रीशङ्करभगवत्पूज्यपादाः' },
+      { group: 'prakarana', title: 'विवेकचूडामणिः', author: 'श्रीशङ्करभगवत्पूज्यपादाः (श्रीचन्द्रशेखरभारतीव्याख्या)' },
+      { group: 'prakarana', title: 'अपरोक्षानुभूतिः', author: 'श्रीशङ्करभगवत्पूज्यपादाः' },
+      { group: 'prakarana', title: 'शतश्लोकी', author: 'श्रीशङ्करभगवत्पूज्यपादाः' },
+      { group: 'prakarana', title: 'सर्ववेदान्तसिद्धान्तसारसङ्ग्रहः', author: 'श्रीशङ्करभगवत्पूज्यपादाः' },
+      { group: 'prakarana', title: 'हस्तामलकीयभाष्यम्', author: 'श्रीशङ्करभगवत्पूज्यपादाः' },
+      { group: 'prakarana', title: 'वेदान्तसारः', author: 'श्रीसदानन्दयोगीन्द्रसरस्वती' },
+      { group: 'prakarana', title: 'वेदान्तपरिभाषा', author: 'श्रीधर्मराजाध्वरीन्द्रः' },
+      { group: 'prakarana', title: 'अद्वैतसिद्धिः', author: 'श्रीमत्परमहंसमधुसूदनसरस्वती' },
+      { group: 'prakarana', title: 'शास्त्रसिद्धान्तलेशसङ्ग्रहः', author: 'श्रीमदप्पय्यदीक्षितः' },
+      { group: 'prakarana', title: 'विवरणप्रमेयसङ्ग्रहः', author: 'श्रीविद्यारण्यमुनिः' },
+      { group: 'prakarana', title: 'न्यायरक्षामणिः', author: 'श्रीमदप्पय्यदीक्षितः' },
+      { group: 'stotra', title: 'श्रीदक्षिणामूर्तिस्तोत्रम्', author: 'श्रीशङ्करभगवत्पूज्यपादाः' },
+      { group: 'stotra', title: 'श्रीगणेशपञ्चरत्नम्', author: 'श्रीशङ्करभगवत्पूज्यपादाः' },
+      { group: 'stotra', title: 'शिवपञ्चाक्षरस्तोत्रम्', author: 'श्रीशङ्करभगवत्पूज्यपादाः' },
+      { group: 'stotra', title: 'श्रीलक्ष्मीनृसिंहपञ्चरत्नम्', author: 'श्रीशङ्करभगवत्पूज्यपादाः' },
+      { group: 'stotra', title: 'हनुमत्पञ्चरत्नम्', author: 'श्रीशङ्करभगवत्पूज्यपादाः' },
+      { group: 'stotra', title: 'उपदेशपञ्चकम्', author: 'श्रीशङ्करभगवत्पूज्यपादाः' },
+      { group: 'stotra', title: 'अद्वैतपञ्चरत्नम्', author: 'श्रीशङ्करभगवत्पूज्यपादाः' },
+      { group: 'stotra', title: 'यतिपञ्चकम्', author: 'श्रीशङ्करभगवत्पूज्यपादाः' },
+      { group: 'stotra', title: 'मायापञ्चकम्', author: 'श्रीशङ्करभगवत्पूज्यपादाः' },
+      { group: 'stotra', title: 'मीनाक्षीपञ्चकम्', author: 'श्रीशङ्करभगवत्पूज्यपादाः' },
+      { group: 'stotra', title: 'जाग्रत्पञ्चकम् - विवेकपञ्चकम्', author: 'श्रीशङ्करभगवत्पूज्यपादाः' },
+      { group: 'stotra', title: 'मनीषापञ्चकम्', author: 'श्रीशङ्करभगवत्पूज्यपादाः' },
+      { group: 'stotra', title: 'काशीपञ्चकम्', author: 'श्रीशङ्करभगवत्पूज्यपादाः' },
+      { group: 'shishya', title: 'हस्तामलकीयम्', author: 'श्रीहस्तामलकाचार्यः' },
+      { group: 'shishya', title: 'श्रुतिसारसमुद्धरणम्', author: 'श्रीतोटकाचार्यः' }
+    ];
+
+    const textsGrid = document.getElementById('texts-grid');
+    function renderTexts(filter) {
+      const items = filter === 'all' ? TEXTS : TEXTS.filter(t => t.group === filter);
+      textsGrid.innerHTML = items.map(t => `
+        <div class="text-item">
+          <div class="text-title">${t.title}</div>
+          <div class="text-author">${t.author}</div>
+        </div>
+      `).join('');
+    }
+    renderTexts('all');
+
+    document.querySelectorAll('.pill-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.pill-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        renderTexts(btn.dataset.filter);
+      });
+    });
+  </script>
+</body>
+</html>
