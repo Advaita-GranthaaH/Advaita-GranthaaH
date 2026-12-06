@@ -5,6 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>अद्वैतग्रन्थाः — Advaita GranthaaH | Offline Sanskrit Advaita Vedanta Reader</title>
   <meta name="description" content="100% offline Sanskrit Advaita Vedanta study and reading app for macOS, Windows, and Android — 39 classical texts and commentaries." />
+  <script>
+    (function () {
+      var pref = localStorage.getItem('ag-site-theme') || 'system';
+      var effective = pref === 'system'
+        ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'sepia')
+        : pref;
+      document.documentElement.setAttribute('data-theme', effective);
+    })();
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Serif+Devanagari:wght@500;600;700&display=swap" rel="stylesheet" />
@@ -638,7 +647,8 @@
         <a href="#features">Features</a>
         <a href="https://github.com/param1903/Advaita-GranthaaH" target="_blank" rel="noopener">GitHub</a>
         <div class="theme-switcher" role="group" aria-label="Theme">
-          <button class="theme-btn active" data-set-theme="sepia">पत्रम्</button>
+          <button class="theme-btn active" data-set-theme="system" title="Match system theme">स्वतः</button>
+          <button class="theme-btn" data-set-theme="sepia">पत्रम्</button>
           <button class="theme-btn" data-set-theme="light">शुक्लम्</button>
           <button class="theme-btn" data-set-theme="dark">रात्रिः</button>
         </div>
@@ -843,17 +853,28 @@
   </div>
 
   <script>
-    // Theme switcher
+    // Theme switcher (स्वतः defaults to Dark on dark OS, Sepia on light OS)
     const root = document.documentElement;
-    const savedTheme = localStorage.getItem('ag-site-theme') || 'sepia';
-    function applyTheme(theme) {
-      root.setAttribute('data-theme', theme);
-      localStorage.setItem('ag-site-theme', theme);
+    const darkMq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+    let themePref = localStorage.getItem('ag-site-theme') || 'system';
+    function resolveEffectiveTheme(pref) {
+      if (pref === 'system') return darkMq && darkMq.matches ? 'dark' : 'sepia';
+      return pref;
+    }
+    function applyTheme(pref) {
+      themePref = pref;
+      root.setAttribute('data-theme', resolveEffectiveTheme(pref));
+      localStorage.setItem('ag-site-theme', pref);
       document.querySelectorAll('[data-set-theme]').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.setTheme === theme);
+        btn.classList.toggle('active', btn.dataset.setTheme === pref);
       });
     }
-    applyTheme(savedTheme);
+    applyTheme(themePref);
+    if (darkMq && darkMq.addEventListener) {
+      darkMq.addEventListener('change', () => {
+        if (themePref === 'system') applyTheme('system');
+      });
+    }
     document.querySelectorAll('[data-set-theme]').forEach(btn => {
       btn.addEventListener('click', () => applyTheme(btn.dataset.setTheme));
     });
