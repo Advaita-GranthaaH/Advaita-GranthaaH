@@ -104,4 +104,4 @@ PY
   rm -f "$NOTES_FILE"
 fi
 
-echo "Done: https://github.com/Advaita-GranthaaH/Advaita-GranthaaH/releases/tag/${TAG}"
+echo "Done: https://github.com/GranthaSangraha/Advaita-GranthaaH/releases/tag/${TAG}"
