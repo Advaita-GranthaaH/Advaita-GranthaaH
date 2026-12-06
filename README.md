@@ -1,6 +1,6 @@
 # अद्वैतग्रन्थाः (Advaita GranthaaH)
 
-100% offline desktop study and reading application for **Advaita Vedanta** (`प्रस्थानत्रयी`, `प्रकरणग्रन्थाः`, `स्तोत्राणि`, and `शिष्यग्रन्थाः`) — **39 Sanskrit texts** and their classical commentaries, built natively for **macOS** (SwiftUI + CoreText) and **Windows** (WPF + .NET 8) backed by a shared **SQLite FTS5** corpus.
+100% offline study and reading application for **Advaita Vedanta** (`प्रस्थानत्रयी`, `प्रकरणग्रन्थाः`, `स्तोत्राणि`, and `शिष्यग्रन्थाः`) — **39 Sanskrit texts** and their classical commentaries, built natively for **macOS** (SwiftUI + CoreText), **Windows** (WPF + .NET 8), and **Android** (Kotlin + Jetpack Compose).
 
 ---
 
@@ -18,6 +18,9 @@
   - **Standard Install (Program Files)**: Creates Start Menu/Desktop shortcuts and stores user data in `%LocalAppData%\AdvaitaGranthaaH\user_data.sqlite`.
   - **Portable Mode**: Self-contained folder with `portable.marker`, keeping `user_data.sqlite` alongside `AdvaitaGranthaaH.exe`.
 - **Shortcuts**: `Ctrl+F` (Search), `Ctrl+N` (New Window), `Ctrl+1` / `Ctrl+2` / `Ctrl+3` (Sepia / Light / Dark), `Ctrl+` / `Ctrl-` (Font Size).
+
+### Android (`android/`)
+- **Kotlin + Jetpack Compose**: 100% offline, zero-permission Android reader (`com.advaitagranthaah.reader`) with pure Sanskrit UI, bundled JSON corpus, bookmarks, and welcome tour. See [android/README.md](android/README.md) for Android-specific details.
 
 ---
 
@@ -51,10 +54,16 @@ dotnet publish windows-native/AdvaitaGranthaaH.Wpf/AdvaitaGranthaaH.Wpf.csproj `
 
 ---
 
-## Corpus Pipeline & Local Releases
+## Corpus Pipeline & Unified Releases
 
-- `scripts/fetch_advaita_sharada.py` — Fetches all 39 texts + commentaries into `corpus_json/`.
+- `scripts/fetch_advaita_sharada.py` — Unified scraper fetching all 39 texts + commentaries (`--out-dir` defaults to `corpus_json/` for Desktop; CI passes `android/app/src/main/assets/advaita_granthaah` for Android).
 - `scripts/build_corpus_db.py` — Indexes the corpus into `resources/corpus.sqlite` (SQLite FTS5 with Devanagari `tokenchars`).
-- `scripts/package_macos.sh` — Builds, codesigns, installs to `/Applications`, and packages a `.dmg` (with an `Applications` drag-and-drop shortcut).
-- `scripts/release_macos.sh` — Builds/installs macOS locally, tags `v<VERSION>`, and creates or uploads the `.dmg` to the GitHub Release via `gh`.
-- `scripts/release_windows.ps1` — Runs Windows tests, publishes single-file WPF, builds `win-x64-setup.exe` via Inno Setup, and creates or uploads it to the GitHub Release via `gh`.
+- `VERSION` — Single source of truth for unified version numbers across macOS, Windows, and Android.
+- `.github/workflows/release.yml` — Tagging `v<VERSION>` (or triggering via `workflow_dispatch`) builds `.dmg` (macOS), `setup.exe` (Windows), and `.apk` (Android) in parallel and publishes them to one unified GitHub Release.
+- `scripts/release_macos.sh` / `scripts/release_windows.ps1` — Optional local build & upload scripts.
+
+---
+
+## License
+
+Released under the [MIT License](LICENSE).
