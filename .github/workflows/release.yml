@@ -2,12 +2,13 @@ name: Release Desktop App
 
 on:
   push:
-    branches: [main]
-    paths-ignore:
-      - '**.md'
-      - '.gitignore'
-      - 'LICENSE'
+    tags:
+      - 'v*'
   workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -27,6 +28,10 @@ jobs:
       - name: Package .app and .dmg
         run: |
           VERSION="$(tr -d '[:space:]' < VERSION)"
+          if [ "${{ github.ref_type }}" = "tag" ] && [ "v${VERSION}" != "${{ github.ref_name }}" ]; then
+            echo "Error: VERSION ($VERSION) does not match tag (${{ github.ref_name }})." >&2
+            exit 1
+          fi
           echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
           bash scripts/package_macos.sh --universal --dmg
 
@@ -60,6 +65,10 @@ jobs:
         shell: pwsh
         run: |
           $version = (Get-Content VERSION -Raw).Trim()
+          if ("${{ github.ref_type }}" -eq "tag" -and "v$version" -ne "${{ github.ref_name }}") {
+            Write-Error "VERSION ($version) does not match tag (${{ github.ref_name }})."
+            exit 1
+          }
           echo "APP_VERSION=$version" >> $env:GITHUB_ENV
           dotnet publish windows-native/AdvaitaGranthaaH.Wpf/AdvaitaGranthaaH.Wpf.csproj `
             -c Release `
