@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.*
@@ -21,6 +22,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.core.view.WindowCompat
 import com.advaitagranthaah.reader.data.OfflineRepository
 import com.advaitagranthaah.reader.model.ReadingTheme
@@ -132,7 +136,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            MaterialTheme(colorScheme = colorScheme) {
+            MaterialTheme(
+                colorScheme = colorScheme,
+                typography = DevanagariTypography
+            ) {
                 var activeBook by remember { mutableStateOf<ScriptureBook?>(null) }
                 var initialChapter by remember { mutableIntStateOf(1) }
                 var initialEntryId by remember { mutableStateOf<String?>(null) }
@@ -242,3 +249,33 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+
+private val DevanagariPlatformStyle = PlatformTextStyle(includeFontPadding = true)
+private val DevanagariLineHeightStyle = LineHeightStyle(
+    alignment = LineHeightStyle.Alignment.Center,
+    trim = LineHeightStyle.Trim.None
+)
+
+private fun TextStyle.withDevanagariMetrics(): TextStyle = copy(
+    platformStyle = DevanagariPlatformStyle,
+    lineHeightStyle = DevanagariLineHeightStyle
+)
+
+private val BaseTypography = Typography()
+private val DevanagariTypography = Typography(
+    displayLarge = BaseTypography.displayLarge.withDevanagariMetrics(),
+    displayMedium = BaseTypography.displayMedium.withDevanagariMetrics(),
+    displaySmall = BaseTypography.displaySmall.withDevanagariMetrics(),
+    headlineLarge = BaseTypography.headlineLarge.withDevanagariMetrics(),
+    headlineMedium = BaseTypography.headlineMedium.withDevanagariMetrics(),
+    headlineSmall = BaseTypography.headlineSmall.withDevanagariMetrics(),
+    titleLarge = BaseTypography.titleLarge.withDevanagariMetrics(),
+    titleMedium = BaseTypography.titleMedium.withDevanagariMetrics(),
+    titleSmall = BaseTypography.titleSmall.withDevanagariMetrics(),
+    bodyLarge = BaseTypography.bodyLarge.withDevanagariMetrics(),
+    bodyMedium = BaseTypography.bodyMedium.withDevanagariMetrics(),
+    bodySmall = BaseTypography.bodySmall.withDevanagariMetrics(),
+    labelLarge = BaseTypography.labelLarge.withDevanagariMetrics(),
+    labelMedium = BaseTypography.labelMedium.withDevanagariMetrics(),
+    labelSmall = BaseTypography.labelSmall.withDevanagariMetrics(),
+)
