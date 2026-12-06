@@ -41,7 +41,7 @@ jobs:
         run: dotnet test "windows-native\AdvaitaGranthaaH.Tests\AdvaitaGranthaaH.Tests.csproj" -c Release
 
   check-macos:
-    runs-on: macos-14
+    runs-on: macos-latest
     if: github.event_name == 'pull_request' || contains(github.event.head_commit.modified, 'macos-swift/') || contains(github.event.head_commit.added, 'macos-swift/')
     steps:
       - uses: actions/checkout@v4
