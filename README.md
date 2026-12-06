@@ -11,6 +11,11 @@
 - **Devanagari Typography**: Uses Apple CoreText with **Kohinoor Devanagari** for traditional Sanskrit conjunct shaping (`ब्रह्मसूत्राणि`, `द्वितीयोऽध्यायः`, `शङ्कर`, `त्त्व`, `ङ्ख`).
 - **Low Memory Footprint**: Native `LazyVStack` + `ScrollViewReader` with Pada-scoped rendering and automatic long-prose chunking.
 - **Shortcuts**: `⌘F` (Search), `⌘N` (New Window), `⌘1` / `⌘2` / `⌘3` (Sepia / Light / Dark), `⌘+` / `⌘-` (Font Size).
+- **Installing Prebuilt `.dmg` (Gatekeeper Notice)**: The macOS release is **not signed with an Apple Developer ID or notarized by Apple**, so macOS Gatekeeper quarantines downloaded `.dmg` / `.app` files and may say `"Advaita GranthaaH.app" is damaged` or `"cannot be verified"`. After dragging `Advaita GranthaaH.app` to **Applications**, remove the quarantine attribute once in Terminal:
+  ```bash
+  xattr -cr "/Applications/Advaita GranthaaH.app"
+  ```
+  *(Alternatively, open **System Settings → Privacy & Security** and click **Open Anyway**.)*
 
 ### Windows (`windows-native/`)
 - **Windows Native WPF App (.NET 8)**: Clean solution split into `AdvaitaGranthaaH.Core`, `AdvaitaGranthaaH.Wpf`, and `AdvaitaGranthaaH.Tests` using `Microsoft.Data.Sqlite`.
@@ -18,9 +23,11 @@
   - **Standard Install (Program Files)**: Creates Start Menu/Desktop shortcuts and stores user data in `%LocalAppData%\AdvaitaGranthaaH\user_data.sqlite`.
   - **Portable Mode**: Self-contained folder with `portable.marker`, keeping `user_data.sqlite` alongside `AdvaitaGranthaaH.exe`.
 - **Shortcuts**: `Ctrl+F` (Search), `Ctrl+N` (New Window), `Ctrl+1` / `Ctrl+2` / `Ctrl+3` (Sepia / Light / Dark), `Ctrl+` / `Ctrl-` (Font Size).
+- **Installing Prebuilt `setup.exe` (SmartScreen Notice)**: The Windows installer is **not Authenticode-signed** with a commercial code-signing certificate, so **Windows Defender SmartScreen** may display `"Windows protected your PC"` (*Unknown publisher*). Click **More info → Run anyway** to proceed (or unblock the downloaded file in PowerShell via `Unblock-File .\Advaita.GranthaaH_*_win-x64-setup.exe`).
 
 ### Android (`android/`)
 - **Kotlin + Jetpack Compose**: 100% offline, zero-permission Android reader (`com.advaitagranthaah.reader`) with pure Sanskrit UI, bundled JSON corpus, bookmarks, and welcome tour. See [android/README.md](android/README.md) for Android-specific details.
+- **Installing Prebuilt `.apk` (Sideloading & Play Protect Notice)**: Because the APK is distributed directly via GitHub Releases rather than the Google Play Store, Android will prompt you to allow **"Install unknown apps"** for your browser or file manager, and **Google Play Protect** may show an unverified-developer prompt (tap **More details → Install anyway**). The APK is signed with a persistent release key (for in-place updates) and declares **zero Android permissions**.
 
 ---
 
