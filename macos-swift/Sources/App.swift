@@ -90,6 +90,7 @@ final class AppModel: ObservableObject {
     func selectPada(_ pada: String) {
         activePada = pada
         if let first = toc.first(where: { $0.subSection == pada }) {
+            pendingScrollEntryIndex = first.entryIndex
             selectEntry(first.entryIndex)
         }
     }
@@ -98,7 +99,10 @@ final class AppModel: ObservableObject {
         activeEntryIndex = idx
         scrollTargetIndex = idx
         if let item = toc.first(where: { $0.entryIndex == idx }), !item.subSection.isEmpty {
-            activePada = item.subSection
+            if activePada != item.subSection {
+                activePada = item.subSection
+                pendingScrollEntryIndex = idx
+            }
         }
         if let book = activeBook {
             let rs = ReadingState(bookId: book.id, chapterNumber: activeChapterNum, entryIndex: idx)
@@ -355,11 +359,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self?.schedulePrune()
             }
         )
-        observers.append(
-            nc.addObserver(forName: NSApplication.didUpdateNotification, object: nil, queue: .main) { [weak self] _ in
-                self?.pruneMainMenu()
-            }
-        )
         schedulePrune()
     }
 
@@ -614,7 +613,9 @@ private struct PrunedEditViewHelpCommands: Commands {
 @main
 struct AdvaitaGranthaaHApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @StateObject private var model = AppModel()
+    // Keep as a plain reference (not @StateObject) so App.body/.commands never
+    // re-evaluate and flash/rebuild NSApp.mainMenu on reading-state updates.
+    private let model = AppModel()
     @Environment(\.openWindow) private var openWindow
 
     var body: some Scene {

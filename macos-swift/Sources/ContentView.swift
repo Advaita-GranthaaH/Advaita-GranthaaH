@@ -384,6 +384,23 @@ struct ReaderView: View {
         return model.toc.filter { $0.subSection == model.activePada || $0.subSection.isEmpty }
     }
 
+    var visibleEntries: [(pos: Int, entry: EntryRecord)] {
+        let enumerated = model.entries.enumerated().map { (pos: $0.offset, entry: $0.element) }
+        if model.padas.count <= 1 || model.activePada.isEmpty {
+            return enumerated
+        }
+        return enumerated.filter { $0.entry.subSection == model.activePada || $0.entry.subSection.isEmpty }
+    }
+
+    var bookmarkedIndices: Set<Int> {
+        guard let book = model.activeBook else { return [] }
+        return Set(
+            model.bookmarks
+                .filter { $0.bookId == book.id && $0.chapterNumber == model.activeChapterNum }
+                .map(\.entryIndex)
+        )
+    }
+
     var body: some View {
         if let book = model.activeBook {
             readerBody(book: book)
@@ -622,11 +639,37 @@ struct ReaderView: View {
                     }
 
                     ScrollViewReader { proxy in
+                        let currentBookmarks = bookmarkedIndices
                         ScrollView {
                             LazyVStack(spacing: 16) {
-                                ForEach(Array(model.entries.enumerated()), id: \.element.id) { idx, entry in
-                                    EntryCardView(entry: entry, entryPos: idx, book: book, pal: pal)
-                                        .id(entry.entryIndex)
+                                ForEach(visibleEntries, id: \.entry.id) { item in
+                                    let entry = item.entry
+                                    let entryPos = item.pos
+                                    EntryCardView(
+                                        entry: entry,
+                                        book: book,
+                                        pal: pal,
+                                        isActive: entry.entryIndex == model.activeEntryIndex,
+                                        isBookmarked: currentBookmarks.contains(entry.entryIndex),
+                                        showMoola: model.showMoola,
+                                        showBhashya: model.showBhashya,
+                                        showTeeka: model.showTeeka,
+                                        sideBySide: model.sideBySide,
+                                        activeTeekaId: model.activeTeekaId,
+                                        fontSize: model.prefs.fontSize,
+                                        lineSpacing: model.prefs.lineSpacing,
+                                        hasPrevAdh: model.hasPrevAdhikarana(fromIndex: entryPos),
+                                        hasNextAdh: model.hasNextAdhikarana(fromIndex: entryPos),
+                                        hasPrevEntry: model.hasPrevEntry(fromIndex: entryPos),
+                                        hasNextEntry: model.hasNextEntry(fromIndex: entryPos),
+                                        onPrevAdh: { model.jumpToPrevAdhikarana(fromIndex: entryPos) },
+                                        onNextAdh: { model.jumpToNextAdhikarana(fromIndex: entryPos) },
+                                        onPrevEntry: { model.jumpToPrevEntry(fromIndex: entryPos) },
+                                        onNextEntry: { model.jumpToNextEntry(fromIndex: entryPos) },
+                                        onCopy: { model.copyWithCitation(entry) },
+                                        onToggleBookmark: { model.toggleBookmark(for: entry) }
+                                    )
+                                    .id(entry.entryIndex)
                                 }
 
                                 // Bottom Prev / Next Bar (steps through padas/sections first, then chapters)
@@ -655,14 +698,28 @@ struct ReaderView: View {
                         .onChange(of: model.scrollTargetIndex) { target in
                             if let target {
                                 proxy.scrollTo(target, anchor: .top)
-                                model.pendingScrollEntryIndex = nil
+                                if model.pendingScrollEntryIndex != nil {
+                                    model.pendingScrollEntryIndex = nil
+                                }
+                            }
+                        }
+                        .onChange(of: model.activePada) { _ in
+                            if let pending = model.pendingScrollEntryIndex {
+                                DispatchQueue.main.async {
+                                    proxy.scrollTo(pending, anchor: .top)
+                                    if model.pendingScrollEntryIndex != nil {
+                                        model.pendingScrollEntryIndex = nil
+                                    }
+                                }
                             }
                         }
                         .onChange(of: model.entries) { _ in
                             if let pending = model.pendingScrollEntryIndex {
                                 DispatchQueue.main.async {
                                     proxy.scrollTo(pending, anchor: .top)
-                                    model.pendingScrollEntryIndex = nil
+                                    if model.pendingScrollEntryIndex != nil {
+                                        model.pendingScrollEntryIndex = nil
+                                    }
                                 }
                             }
                         }
@@ -670,7 +727,9 @@ struct ReaderView: View {
                             if let pending = model.pendingScrollEntryIndex ?? model.scrollTargetIndex {
                                 DispatchQueue.main.async {
                                     proxy.scrollTo(pending, anchor: .top)
-                                    model.pendingScrollEntryIndex = nil
+                                    if model.pendingScrollEntryIndex != nil {
+                                        model.pendingScrollEntryIndex = nil
+                                    }
                                 }
                             }
                         }
@@ -682,30 +741,40 @@ struct ReaderView: View {
 }
 
 struct EntryCardView: View {
-    @EnvironmentObject var model: AppModel
     let entry: EntryRecord
-    let entryPos: Int
     let book: BookSummary
     let pal: AppPalette
-
-    var isBookmarked: Bool {
-        model.bookmarks.contains {
-            $0.bookId == book.id && $0.chapterNumber == model.activeChapterNum && $0.entryIndex == entry.entryIndex
-        }
-    }
+    let isActive: Bool
+    let isBookmarked: Bool
+    let showMoola: Bool
+    let showBhashya: Bool
+    let showTeeka: Bool
+    let sideBySide: Bool
+    let activeTeekaId: String
+    let fontSize: CGFloat
+    let lineSpacing: CGFloat
+    let hasPrevAdh: Bool
+    let hasNextAdh: Bool
+    let hasPrevEntry: Bool
+    let hasNextEntry: Bool
+    let onPrevAdh: () -> Void
+    let onNextAdh: () -> Void
+    let onPrevEntry: () -> Void
+    let onNextEntry: () -> Void
+    let onCopy: () -> Void
+    let onToggleBookmark: () -> Void
 
     var teekaText: String {
-        entry.teekas[model.activeTeekaId] ?? entry.teeka
+        entry.teekas[activeTeekaId] ?? entry.teeka
     }
 
     var teekaName: String {
-        book.teekaOptions.first(where: { $0.id == model.activeTeekaId })?.nameSa ?? "टीका"
+        book.teekaOptions.first(where: { $0.id == activeTeekaId })?.nameSa ?? "टीका"
     }
 
     var body: some View {
-        let isActive = entry.entryIndex == model.activeEntryIndex
-        let showBh = model.showBhashya && !entry.bhashya.isEmpty
-        let showTk = model.showTeeka && !teekaText.isEmpty
+        let showBh = showBhashya && !entry.bhashya.isEmpty
+        let showTk = showTeeka && !teekaText.isEmpty
 
         VStack(alignment: .leading, spacing: 12) {
             // Card Header
@@ -715,16 +784,16 @@ struct EntryCardView: View {
                         Text(entry.adhikarana)
                             .font(devaFont(12, weight: .bold))
                             .foregroundColor(pal.accent)
-                        if model.hasPrevAdhikarana(fromIndex: entryPos) {
-                            Button { model.jumpToPrevAdhikarana(fromIndex: entryPos) } label: {
+                        if hasPrevAdh {
+                            Button(action: onPrevAdh) {
                                 Text("↑")
                                     .font(devaFont(12, weight: .bold))
                                     .foregroundColor(pal.accent)
                             }
                             .buttonStyle(.plain)
                         }
-                        if model.hasNextAdhikarana(fromIndex: entryPos) {
-                            Button { model.jumpToNextAdhikarana(fromIndex: entryPos) } label: {
+                        if hasNextAdh {
+                            Button(action: onNextAdh) {
                                 Text("↓")
                                     .font(devaFont(12, weight: .bold))
                                     .foregroundColor(pal.accent)
@@ -741,8 +810,8 @@ struct EntryCardView: View {
                     Text(entry.heading.isEmpty ? entry.entryId : entry.heading)
                         .font(devaFont(13, weight: .bold))
                         .foregroundColor(pal.accent)
-                    if model.hasPrevEntry(fromIndex: entryPos) {
-                        Button { model.jumpToPrevEntry(fromIndex: entryPos) } label: {
+                    if hasPrevEntry {
+                        Button(action: onPrevEntry) {
                             Text("↑")
                                 .font(devaFont(12, weight: .bold))
                                 .foregroundColor(pal.accent)
@@ -753,8 +822,8 @@ struct EntryCardView: View {
                         }
                         .buttonStyle(.plain)
                     }
-                    if model.hasNextEntry(fromIndex: entryPos) {
-                        Button { model.jumpToNextEntry(fromIndex: entryPos) } label: {
+                    if hasNextEntry {
+                        Button(action: onNextEntry) {
                             Text("↓")
                                 .font(devaFont(12, weight: .bold))
                                 .foregroundColor(pal.accent)
@@ -767,27 +836,27 @@ struct EntryCardView: View {
                     }
                 }
                 Spacer()
-                Button { model.copyWithCitation(entry) } label: {
+                Button(action: onCopy) {
                     Text("⧉ प्रतिलिपिः").font(devaFont(12, weight: .semibold))
                 }
                 .buttonStyle(PillButtonStyle(active: false, pal: pal))
 
-                Button { model.toggleBookmark(for: entry) } label: {
+                Button(action: onToggleBookmark) {
                     Text(isBookmarked ? "★" : "☆").font(devaFont(14, weight: .bold))
                 }
                 .buttonStyle(PillButtonStyle(active: isBookmarked, pal: pal))
             }
 
-            if model.showMoola && !entry.moola.isEmpty {
+            if showMoola && !entry.moola.isEmpty {
                 Text(entry.moola)
-                    .font(devaFont(model.prefs.fontSize * 1.15, weight: .semibold))
-                    .lineSpacing(model.prefs.lineSpacing)
+                    .font(devaFont(fontSize * 1.15, weight: .semibold))
+                    .lineSpacing(lineSpacing)
                     .textSelection(.enabled)
                     .padding(.bottom, 10)
                 Divider().background(pal.border)
             }
 
-            if model.sideBySide && showBh && showTk {
+            if sideBySide && showBh && showTk {
                 HStack(alignment: .top, spacing: 14) {
                     bhashyaBox
                     teekaBox
@@ -814,8 +883,8 @@ struct EntryCardView: View {
                 .foregroundColor(pal.accent)
             ChunkedDevaText(
                 text: entry.bhashya,
-                fontSize: model.prefs.fontSize,
-                lineSpacing: model.prefs.lineSpacing
+                fontSize: fontSize,
+                lineSpacing: lineSpacing
             )
         }
         .padding(14)
@@ -832,8 +901,8 @@ struct EntryCardView: View {
                 .foregroundColor(pal.accent)
             ChunkedDevaText(
                 text: teekaText,
-                fontSize: model.prefs.fontSize,
-                lineSpacing: model.prefs.lineSpacing
+                fontSize: fontSize,
+                lineSpacing: lineSpacing
             )
         }
         .padding(14)
