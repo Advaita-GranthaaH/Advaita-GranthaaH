@@ -4,6 +4,18 @@
 
 ---
 
+## Screenshots
+
+| macOS — Side-by-Side (`पार्श्वे`) Reader (Sepia `पत्रम्`) | macOS — Library Index (Light `शुक्लम्`) |
+| :---: | :---: |
+| ![macOS Reader Sepia](docs/screenshots/macos-reader-sepia.png) | ![macOS Library Light](docs/screenshots/macos-library-light.png) |
+
+| Windows — Native WPF Reader (Dark `रात्रिः`) | Android — Phone & Tablet Two-Pane (`पार्श्वे`) |
+| :---: | :---: |
+| ![Windows Reader Dark](docs/screenshots/windows-reader-dark.png) | ![Android Phone and Tablet](docs/screenshots/android-phone-tablet.png) |
+
+---
+
 ## Platforms & Architecture
 
 ### macOS (`macos-swift/`)
