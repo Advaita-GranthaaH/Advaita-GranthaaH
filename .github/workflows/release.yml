@@ -183,6 +183,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Download build artifacts
         uses: actions/download-artifact@v4
@@ -204,7 +206,82 @@ jobs:
             echo "No release artifacts found." >&2
             exit 1
           fi
+
+          PREV_TAG="$(git describe --tags --abbrev=0 --match 'v*' HEAD^ 2>/dev/null || true)"
+          MACOS_BUILT="${{ needs.build-macos.result == 'success' }}"
+          WINDOWS_BUILT="${{ needs.build-windows.result == 'success' }}"
+          NOTES_FILE="/tmp/release_notes.md"
+
+          python3 - "$PREV_TAG" "$TAG" "$MACOS_BUILT" "$WINDOWS_BUILT" "$NOTES_FILE" << 'PY'
+          import subprocess, sys
+
+          prev_tag, tag, mac_built, win_built, out_path = sys.argv[1:6]
+          mac_built = mac_built == "true"
+          win_built = win_built == "true"
+
+          rng = f"{prev_tag}..HEAD" if prev_tag else "HEAD"
+          log_out = subprocess.check_output(
+              ["git", "log", rng, "--no-merges", "--pretty=format:%H%x09%h%x09%s"],
+              text=True,
+          ).strip()
+
+          mac_items, win_items, shared_items, other_items = [], [], [], []
+          for line in log_out.splitlines():
+              if not line.strip():
+                  continue
+              sha, short_sha, subject = line.split("\t", 2)
+              if subject.startswith("chore: bump version"):
+                  continue
+              files = subprocess.check_output(
+                  ["git", "diff-tree", "--no-commit-id", "--name-only", "-r", sha],
+                  text=True,
+              ).splitlines()
+              has_mac = any(f.startswith("macos-swift/") for f in files)
+              has_win = any(f.startswith("windows-native/") for f in files)
+              has_shared = any(f.startswith(("resources/", "scripts/")) for f in files)
+
+              bullet = f"- {subject} (`{short_sha}`)"
+              if has_shared:
+                  shared_items.append(bullet)
+              if has_mac and mac_built:
+                  mac_items.append(bullet)
+              if has_win and win_built:
+                  win_items.append(bullet)
+              if not (has_mac or has_win or has_shared):
+                  other_items.append(bullet)
+
+          lines = [
+              "अद्वैतग्रन्थाः — 100% ऑफ़्लाइन् संस्कृतग्रन्थाध्ययनम् (SQLite FTS5).",
+              "",
+          ]
+          platforms = []
+          if mac_built:
+              platforms.append("macOS Universal (`.dmg`)")
+          if win_built:
+              platforms.append("Windows x64 Setup / Portable (`win-x64-setup.exe`)")
+          lines.append(f"**Platforms in this release:** {' + '.join(platforms)}")
+          lines.append("")
+          lines.append("## Changelog")
+
+          if mac_built and mac_items:
+              lines.append("\n### macOS (`macos-swift`)")
+              lines.extend(mac_items)
+          if win_built and win_items:
+              lines.append("\n### Windows (`windows-native`)")
+              lines.extend(win_items)
+          if shared_items:
+              lines.append("\n### Corpus & Scripts")
+              lines.extend(shared_items)
+          if other_items:
+              lines.append("\n### Other Changes")
+              lines.extend(other_items)
+          if not (mac_items or win_items or shared_items or other_items):
+              lines.append(f"\n- Release `{tag}`")
+
+          with open(out_path, "w", encoding="utf-8") as f:
+              f.write("\n".join(lines) + "\n")
+          PY
+
           gh release create "$TAG" "${ASSETS[@]}" \
             --title "Advaita GranthaaH $TAG" \
-            --notes "अद्वैतग्रन्थाः — 100% ऑफ़्लाइन् संस्कृतग्रन्थाध्ययनम् (macOS Apple Native Swift + Windows Native WPF Installer/Portable, SQLite FTS5)।" \
-            --generate-notes
+            --notes-file "$NOTES_FILE"
