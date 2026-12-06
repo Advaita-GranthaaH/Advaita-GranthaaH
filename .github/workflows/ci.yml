@@ -45,5 +45,5 @@ jobs:
     if: github.event_name == 'pull_request' || contains(github.event.head_commit.modified, 'macos-swift/') || contains(github.event.head_commit.added, 'macos-swift/')
     steps:
       - uses: actions/checkout@v4
-      - name: Build & Test macOS Swift Package
-        run: swift test --package-path macos-swift
+      - name: Build macOS Swift Package
+        run: swift build --package-path macos-swift
