@@ -46,19 +46,26 @@ if (-not (Test-Path $SetupExe)) {
     throw "Expected installer not found at $SetupExe"
 }
 
-git rev-parse -q --verify "refs/tags/$Tag" 2>$null | Out-Null
-if ($LASTEXITCODE -ne 0) {
-    git tag $Tag
-}
-git push origin HEAD $Tag
+git pull --rebase origin main
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+git push origin HEAD
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+$ErrorActionPreference = "Continue"
 gh release view $Tag 2>$null | Out-Null
-if ($LASTEXITCODE -eq 0) {
+$releaseExists = ($LASTEXITCODE -eq 0)
+$ErrorActionPreference = "Stop"
+if ($releaseExists) {
     Write-Host "=== Uploading $(Split-Path $SetupExe -Leaf) to existing release $Tag ==="
     gh release upload $Tag $SetupExe --clobber
 } else {
+    git tag -f $Tag
+    git push origin "refs/tags/${Tag}" --force
     Write-Host "=== Creating release $Tag with $(Split-Path $SetupExe -Leaf) ==="
+    $ErrorActionPreference = "Continue"
     $PrevTag = git describe --tags --abbrev=0 --match "v*" "${Tag}^" 2>$null
+    if ($LASTEXITCODE -ne 0) { $PrevTag = $null }
+    $ErrorActionPreference = "Stop"
     $Range = if ($PrevTag) { "${PrevTag}..HEAD" } else { "HEAD" }
     $Commits = git log $Range --no-merges --pretty=format:"%h`t%s" | Where-Object { $_ -and ($_ -notmatch "`tchore: bump version") }
     $NotesPath = [System.IO.Path]::GetTempFileName()
