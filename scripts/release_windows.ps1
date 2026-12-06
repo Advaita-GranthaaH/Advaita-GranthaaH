@@ -28,10 +28,13 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Write-Host "=== Building Single-File Installer (Setup.exe) ==="
 $Iscc = Get-Command iscc -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
 if (-not $Iscc) {
-    $DefaultIscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
-    if (Test-Path $DefaultIscc) {
-        $Iscc = $DefaultIscc
-    } else {
+    $Candidates = @(
+        "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+        (Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 6\ISCC.exe"),
+        "C:\Program Files\Inno Setup 6\ISCC.exe"
+    )
+    $Iscc = $Candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $Iscc) {
         throw "Inno Setup 6 (ISCC.exe) not found. Install Inno Setup 6 and retry."
     }
 }
