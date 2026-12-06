@@ -51,9 +51,10 @@ dotnet publish windows-native/AdvaitaGranthaaH.Wpf/AdvaitaGranthaaH.Wpf.csproj `
 
 ---
 
-## Corpus Pipeline & Releases
+## Corpus Pipeline & Local Releases
 
 - `scripts/fetch_advaita_sharada.py` — Fetches all 39 texts + commentaries into `corpus_json/`.
 - `scripts/build_corpus_db.py` — Indexes the corpus into `resources/corpus.sqlite` (SQLite FTS5 with Devanagari `tokenchars`).
-- `.github/workflows/ci-macos.yml` & `.github/workflows/ci-windows.yml` — Path-filtered per-OS CI checks on `main`.
-- `.github/workflows/release.yml` — Builds only the changed platform(s) on `v*` tag pushes (or manual `workflow_dispatch`) and publishes GitHub Releases with per-platform changelogs.
+- `scripts/package_macos.sh` — Builds, codesigns, installs to `/Applications`, and packages a `.dmg` (with an `Applications` drag-and-drop shortcut).
+- `scripts/release_macos.sh` — Builds/installs macOS locally, tags `v<VERSION>`, and creates or uploads the `.dmg` to the GitHub Release via `gh`.
+- `scripts/release_windows.ps1` — Runs Windows tests, publishes single-file WPF, builds `win-x64-setup.exe` via Inno Setup, and creates or uploads it to the GitHub Release via `gh`.

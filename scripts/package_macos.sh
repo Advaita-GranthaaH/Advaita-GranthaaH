@@ -79,8 +79,21 @@ if [ "$INSTALL_APP" = true ]; then
 fi
 
 if [ "$CREATE_DMG" = true ]; then
-  DMG_NAME="Advaita.GranthaaH_${VERSION}_universal.dmg"
+  if [ "$UNIVERSAL" = true ]; then
+    ARCH_LABEL="universal"
+  else
+    ARCH_LABEL="$(uname -m)"
+  fi
+  DMG_NAME="Advaita.GranthaaH_${VERSION}_${ARCH_LABEL}.dmg"
   DMG_PATH="$DIST_DIR/$DMG_NAME"
-  hdiutil create -volname "Advaita GranthaaH" -srcfolder "$APP_DIR" -ov -format UDZO "$DMG_PATH"
+  DMG_STAGE="$DIST_DIR/dmg-staging"
+
+  rm -rf "$DMG_STAGE" "$DMG_PATH"
+  mkdir -p "$DMG_STAGE"
+  cp -R "$APP_DIR" "$DMG_STAGE/"
+  ln -s /Applications "$DMG_STAGE/Applications"
+
+  hdiutil create -volname "Advaita GranthaaH" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_PATH"
+  rm -rf "$DMG_STAGE"
   echo "Created DMG: $DMG_PATH"
 fi
