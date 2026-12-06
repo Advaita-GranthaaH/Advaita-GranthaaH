@@ -1,0 +1,234 @@
+package com.advaitagranthaah.reader.data
+
+import android.content.Context
+import com.advaitagranthaah.reader.model.BookmarkItem
+import com.advaitagranthaah.reader.model.CatalogItem
+import com.advaitagranthaah.reader.model.Chapter
+import com.advaitagranthaah.reader.model.GlobalSearchHit
+import com.advaitagranthaah.reader.model.ReadingTheme
+import com.advaitagranthaah.reader.model.ScriptureBook
+import com.advaitagranthaah.reader.model.TeekaOption
+import com.advaitagranthaah.reader.model.VerseEntry
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
+
+class OfflineRepository(private val context: Context) {
+
+    private val prefs = context.getSharedPreferences("prasthana_prefs", Context.MODE_PRIVATE)
+    private val assetDir = "prasthana_trayi"
+    private val bookCache = ConcurrentHashMap<String, ScriptureBook>()
+
+    fun loadCatalog(): List<CatalogItem> {
+        return try {
+            val jsonStr = context.assets.open("$assetDir/catalog.json")
+                .bufferedReader().use { it.readText() }
+            val arr = JSONArray(jsonStr)
+            List(arr.length()) { i ->
+                val obj = arr.getJSONObject(i)
+                val teekaArr = obj.optJSONArray("teekaNames")
+                val teekaList = if (teekaArr != null) {
+                    List(teekaArr.length()) { tIdx -> teekaArr.optString(tIdx) }.filter { it.isNotBlank() }
+                } else emptyList()
+                CatalogItem(
+                    id = obj.optString("id"),
+                    collection = obj.optString("collection", "prasthana"),
+                    category = obj.optString("category"),
+                    titleSa = obj.optString("titleSa"),
+                    titleEn = obj.optString("titleEn"),
+                    authorSa = obj.optString("authorSa"),
+                    teekaNameSa = obj.optString("teekaNameSa"),
+                    teekaNames = teekaList,
+                    chapterCount = obj.optInt("chapterCount", 1),
+                    file = obj.optString("file"),
+                    chapterUnitSa = obj.optString("chapterUnitSa", ""),
+                    chapterUnitPluralSa = obj.optString("chapterUnitPluralSa", "")
+                )
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    fun loadBook(fileName: String): ScriptureBook? {
+        bookCache[fileName]?.let { return it }
+        return try {
+            val jsonStr = context.assets.open("$assetDir/$fileName")
+                .bufferedReader().use { it.readText() }
+            val obj = JSONObject(jsonStr)
+
+            val teekaOptionsArr = obj.optJSONArray("teekaOptions")
+            val teekaOptions = if (teekaOptionsArr != null) {
+                List(teekaOptionsArr.length()) { idx ->
+                    val tObj = teekaOptionsArr.getJSONObject(idx)
+                    TeekaOption(
+                        id = tObj.optString("id"),
+                        nameSa = tObj.optString("nameSa")
+                    )
+                }
+            } else {
+                val fallbackName = obj.optString("teekaNameSa")
+                if (fallbackName.isNotBlank()) listOf(TeekaOption(id = "default", nameSa = fallbackName))
+                else emptyList()
+            }
+
+            val chaptersArr = obj.optJSONArray("chapters") ?: JSONArray()
+            val chapters = List(chaptersArr.length()) { cIdx ->
+                val cObj = chaptersArr.getJSONObject(cIdx)
+                val entriesArr = cObj.optJSONArray("entries") ?: JSONArray()
+                val entries = List(entriesArr.length()) { eIdx ->
+                    val eObj = entriesArr.getJSONObject(eIdx)
+                    val teekaFallback = eObj.optString("teeka")
+                    val teekasObj = eObj.optJSONObject("teekas")
+                    val teekasMap = buildMap {
+                        if (teekasObj != null) {
+                            val keys = teekasObj.keys()
+                            while (keys.hasNext()) {
+                                val k = keys.next()
+                                val v = teekasObj.optString(k)
+                                if (v.isNotBlank()) put(k, v)
+                            }
+                        } else if (teekaFallback.isNotBlank()) {
+                            put(teekaOptions.first().id, teekaFallback)
+                        }
+                    }
+                    VerseEntry(
+                        id = eObj.optString("id"),
+                        heading = eObj.optString("heading"),
+                        subSection = eObj.optString("subSection"),
+                        adhikarana = eObj.optString("adhikarana"),
+                        moola = eObj.optString("moola"),
+                        bhashya = eObj.optString("bhashya"),
+                        teeka = teekaFallback,
+                        teekas = teekasMap
+                    )
+                }
+                Chapter(
+                    number = cObj.optInt("number", cIdx + 1),
+                    titleSa = cObj.optString("titleSa"),
+                    titleEn = cObj.optString("titleEn"),
+                    entries = entries
+                )
+            }
+            ScriptureBook(
+                id = obj.optString("id"),
+                collection = obj.optString("collection", "prasthana"),
+                category = obj.optString("category"),
+                titleSa = obj.optString("titleSa"),
+                titleEn = obj.optString("titleEn"),
+                authorSa = obj.optString("authorSa"),
+                proseLabelSa = obj.optString("proseLabelSa").ifBlank { "श्रीशाङ्करभाष्यम्" },
+                teekaNameSa = obj.optString("teekaNameSa"),
+                teekaOptions = teekaOptions,
+                chapters = chapters,
+                chapterUnitSa = obj.optString("chapterUnitSa", ""),
+                chapterUnitPluralSa = obj.optString("chapterUnitPluralSa", "")
+            ).also { bookCache[fileName] = it }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    fun searchAllBooks(catalog: List<CatalogItem>, rawQuery: String, maxResults: Int = 80): List<GlobalSearchHit> {
+        val query = rawQuery.trim()
+        if (query.length < 2) return emptyList()
+        val hits = ArrayList<GlobalSearchHit>(maxResults)
+        for (item in catalog) {
+            val book = loadBook(item.file) ?: continue
+            for (ch in book.chapters) {
+                for (entry in ch.entries) {
+                    val matched = entry.moola.contains(query, ignoreCase = true) ||
+                        entry.bhashya.contains(query, ignoreCase = true) ||
+                        entry.teeka.contains(query, ignoreCase = true) ||
+                        entry.teekas.values.any { it.contains(query, ignoreCase = true) } ||
+                        entry.heading.contains(query, ignoreCase = true) ||
+                        entry.adhikarana.contains(query, ignoreCase = true)
+                    if (matched) {
+                        hits.add(GlobalSearchHit(item, ch.number, ch.titleSa, entry))
+                        if (hits.size >= maxResults) return hits
+                    }
+                }
+            }
+        }
+        return hits
+    }
+
+    fun getFontSize(): Float = prefs.getFloat("font_size", 18f)
+    fun saveFontSize(size: Float) = prefs.edit().putFloat("font_size", size).apply()
+
+    fun getSepiaWarmth(): Float = prefs.getFloat("sepia_warmth", 0.15f).coerceIn(0f, 1f)
+    fun saveSepiaWarmth(warmth: Float) = prefs.edit().putFloat("sepia_warmth", warmth.coerceIn(0f, 1f)).apply()
+
+    fun getLineSpacing(): Float = prefs.getFloat("line_spacing", 1.55f).coerceIn(1.3f, 2.0f)
+    fun saveLineSpacing(spacing: Float) = prefs.edit().putFloat("line_spacing", spacing.coerceIn(1.3f, 2.0f)).apply()
+
+    fun getTheme(): ReadingTheme {
+        val name = prefs.getString("theme", ReadingTheme.SYSTEM.name) ?: ReadingTheme.SYSTEM.name
+        return runCatching { ReadingTheme.valueOf(name) }.getOrDefault(ReadingTheme.SYSTEM)
+    }
+
+    fun saveTheme(theme: ReadingTheme) = prefs.edit().putString("theme", theme.name).apply()
+
+    fun hasCompletedOnboarding(): Boolean = prefs.getBoolean("onboarding_completed", false)
+    fun markOnboardingCompleted() = prefs.edit().putBoolean("onboarding_completed", true).apply()
+
+    fun saveLastRead(bookId: String, chapterNumber: Int) {
+        prefs.edit()
+            .putString("last_book", bookId)
+            .putInt("last_chapter", chapterNumber)
+            .apply()
+    }
+
+    fun getLastRead(): Pair<String, Int>? {
+        val id = prefs.getString("last_book", null) ?: return null
+        val ch = prefs.getInt("last_chapter", 1)
+        return id to ch
+    }
+
+    fun getBookmarks(): List<BookmarkItem> {
+        val raw = prefs.getString("bookmarks", "[]") ?: "[]"
+        return try {
+            val arr = JSONArray(raw)
+            List(arr.length()) { i ->
+                val o = arr.getJSONObject(i)
+                BookmarkItem(
+                    bookId = o.optString("bookId"),
+                    bookTitleSa = o.optString("bookTitleSa"),
+                    chapterNumber = o.optInt("chapterNumber", 1),
+                    entryId = o.optString("entryId"),
+                    heading = o.optString("heading"),
+                    preview = o.optString("preview")
+                )
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    fun toggleBookmark(item: BookmarkItem): List<BookmarkItem> {
+        val current = getBookmarks().toMutableList()
+        val existingIdx = current.indexOfFirst {
+            it.bookId == item.bookId && it.chapterNumber == item.chapterNumber && it.entryId == item.entryId
+        }
+        if (existingIdx >= 0) {
+            current.removeAt(existingIdx)
+        } else {
+            current.add(0, item)
+        }
+        val arr = JSONArray()
+        current.forEach { b ->
+            arr.put(
+                JSONObject().apply {
+                    put("bookId", b.bookId)
+                    put("bookTitleSa", b.bookTitleSa)
+                    put("chapterNumber", b.chapterNumber)
+                    put("entryId", b.entryId)
+                    put("heading", b.heading)
+                    put("preview", b.preview)
+                }
+            )
+        }
+        prefs.edit().putString("bookmarks", arr.toString()).apply()
+        return current
+    }
+}
