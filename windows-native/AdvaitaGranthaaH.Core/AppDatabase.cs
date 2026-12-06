@@ -39,10 +39,18 @@ public sealed class AppDatabase : IDisposable
         }
         else
         {
-            var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            var appDir = Path.Combine(appData, "AdvaitaGranthaaH");
-            Directory.CreateDirectory(appDir);
-            resolvedUserPath = Path.Combine(appDir, "user_data.sqlite");
+            var portableMarker = Path.Combine(AppContext.BaseDirectory, "portable.marker");
+            if (File.Exists(portableMarker))
+            {
+                resolvedUserPath = Path.Combine(AppContext.BaseDirectory, "user_data.sqlite");
+            }
+            else
+            {
+                var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                var appDir = Path.Combine(appData, "AdvaitaGranthaaH");
+                Directory.CreateDirectory(appDir);
+                resolvedUserPath = Path.Combine(appDir, "user_data.sqlite");
+            }
         }
 
         var userCsb = new SqliteConnectionStringBuilder

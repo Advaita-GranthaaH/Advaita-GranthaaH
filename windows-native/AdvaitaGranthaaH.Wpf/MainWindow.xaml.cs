@@ -32,10 +32,12 @@ public partial class MainWindow : Window
     private readonly AppState _state;
     private readonly App _app;
     private readonly DispatcherTimer _toastTimer;
-    private readonly Dictionary<int, FrameworkElement> _entryCards = new();
+    private readonly Dictionary<int, Border> _entryCards = new();
+    private readonly Dictionary<int, Border> _tocCards = new();
     private bool _showAaPanel;
     private ScrollViewer? _readerScrollViewer;
     private UniformGrid? _bookGrid;
+    private int _lastHighlightedEntryIndex = -1;
 
     public MainWindow(AppState state, App app)
     {
@@ -183,6 +185,7 @@ public partial class MainWindow : Window
         ContentHost.IsHitTestVisible = _state.TourStep is null;
 
         ContentHost.Children.Clear();
+        _lastHighlightedEntryIndex = _state.ActiveEntryIndex;
         if (_state.ActiveBook is not null)
         {
             ContentHost.Children.Add(BuildReaderView(pal, _state.ActiveBook));
@@ -920,6 +923,7 @@ public partial class MainWindow : Window
 
             var tocScroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             var tocList = new StackPanel { Orientation = Orientation.Vertical };
+            _tocCards.Clear();
             foreach (var item in _state.GetVisibleToc())
             {
                 bool active = item.EntryIndex == _state.ActiveEntryIndex;
@@ -969,10 +973,11 @@ public partial class MainWindow : Window
                 };
                 var itemBtn = UiHelpers.CreatePlainButton(itemCard);
                 var idx = item.EntryIndex;
+                _tocCards[idx] = itemCard;
                 itemBtn.Click += (_, _) =>
                 {
                     _state.SelectEntry(idx);
-                    RenderAll();
+                    UpdateActiveEntryHighlight(idx);
                 };
                 tocList.Children.Add(itemBtn);
             }
@@ -1154,7 +1159,37 @@ public partial class MainWindow : Window
         return root;
     }
 
-    private FrameworkElement BuildEntryCard(EntryRecord entry, int entryPos, BookSummary book, WpfPalette pal)
+    private void UpdateActiveEntryHighlight(int newIdx)
+    {
+        var pal = CurrentPalette;
+        if (_lastHighlightedEntryIndex >= 0 && _lastHighlightedEntryIndex != newIdx)
+        {
+            if (_entryCards.TryGetValue(_lastHighlightedEntryIndex, out var prevCard))
+            {
+                prevCard.BorderBrush = pal.Border;
+                prevCard.BorderThickness = new Thickness(1);
+            }
+            if (_tocCards.TryGetValue(_lastHighlightedEntryIndex, out var prevToc))
+            {
+                prevToc.Background = pal.Bg;
+                prevToc.BorderBrush = pal.Border;
+            }
+        }
+
+        if (_entryCards.TryGetValue(newIdx, out var nextCard))
+        {
+            nextCard.BorderBrush = pal.Accent;
+            nextCard.BorderThickness = new Thickness(2);
+        }
+        if (_tocCards.TryGetValue(newIdx, out var nextToc))
+        {
+            nextToc.Background = pal.AccentSoft;
+            nextToc.BorderBrush = pal.Accent;
+        }
+        _lastHighlightedEntryIndex = newIdx;
+    }
+
+    private Border BuildEntryCard(EntryRecord entry, int entryPos, BookSummary book, WpfPalette pal)
     {
         bool isActive = entry.EntryIndex == _state.ActiveEntryIndex;
         bool isBookmarked = _state.IsBookmarked(entry);
@@ -1193,7 +1228,13 @@ public partial class MainWindow : Window
                     Foreground = pal.Accent,
                     Margin = new Thickness(4, 0, 0, 0)
                 });
-                up.Click += (_, _) => { _state.JumpToPrevAdhikarana(entryPos); RenderAll(); };
+                up.Click += (_, _) =>
+                {
+                    int prevChap = _state.ActiveChapterNum;
+                    _state.JumpToPrevAdhikarana(entryPos);
+                    if (_state.ActiveChapterNum == prevChap) UpdateActiveEntryHighlight(_state.ActiveEntryIndex);
+                    else RenderAll();
+                };
                 adhPanel.Children.Add(up);
             }
             if (_state.HasNextAdhikarana(entryPos))
@@ -1207,7 +1248,13 @@ public partial class MainWindow : Window
                     Foreground = pal.Accent,
                     Margin = new Thickness(4, 0, 0, 0)
                 });
-                dn.Click += (_, _) => { _state.JumpToNextAdhikarana(entryPos); RenderAll(); };
+                dn.Click += (_, _) =>
+                {
+                    int prevChap = _state.ActiveChapterNum;
+                    _state.JumpToNextAdhikarana(entryPos);
+                    if (_state.ActiveChapterNum == prevChap) UpdateActiveEntryHighlight(_state.ActiveEntryIndex);
+                    else RenderAll();
+                };
                 adhPanel.Children.Add(dn);
             }
 
@@ -1236,14 +1283,26 @@ public partial class MainWindow : Window
         {
             var prevArrow = UiHelpers.CreatePillButton("↑", pal, active: true, fontSize: 12, weight: FontWeights.Bold, padding: new Thickness(5, 1, 5, 1), cornerRadius: new CornerRadius(4));
             prevArrow.Margin = new Thickness(2, 0, 2, 0);
-            prevArrow.Click += (_, _) => { _state.JumpToPrevEntry(entryPos); RenderAll(); };
+            prevArrow.Click += (_, _) =>
+            {
+                int prevChap = _state.ActiveChapterNum;
+                _state.JumpToPrevEntry(entryPos);
+                if (_state.ActiveChapterNum == prevChap) UpdateActiveEntryHighlight(_state.ActiveEntryIndex);
+                else RenderAll();
+            };
             leftMeta.Children.Add(prevArrow);
         }
         if (_state.HasNextEntry(entryPos))
         {
             var nextArrow = UiHelpers.CreatePillButton("↓", pal, active: true, fontSize: 12, weight: FontWeights.Bold, padding: new Thickness(5, 1, 5, 1), cornerRadius: new CornerRadius(4));
             nextArrow.Margin = new Thickness(2, 0, 2, 0);
-            nextArrow.Click += (_, _) => { _state.JumpToNextEntry(entryPos); RenderAll(); };
+            nextArrow.Click += (_, _) =>
+            {
+                int prevChap = _state.ActiveChapterNum;
+                _state.JumpToNextEntry(entryPos);
+                if (_state.ActiveChapterNum == prevChap) UpdateActiveEntryHighlight(_state.ActiveEntryIndex);
+                else RenderAll();
+            };
             leftMeta.Children.Add(nextArrow);
         }
 
