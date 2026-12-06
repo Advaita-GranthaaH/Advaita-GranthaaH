@@ -63,4 +63,21 @@ public sealed class WpfPalette
             IsDark = spec.IsDark
         };
     }
+
+    public static void ApplyScrollBrushes(WpfPalette pal)
+    {
+        var app = System.Windows.Application.Current;
+        if (app is null) return;
+
+        var muted = pal.Muted.Color;
+        var accent = pal.Accent.Color;
+
+        var thumb = new SolidColorBrush(Color.FromArgb(115, muted.R, muted.G, muted.B));
+        thumb.Freeze();
+        var thumbHover = new SolidColorBrush(Color.FromArgb(190, accent.R, accent.G, accent.B));
+        thumbHover.Freeze();
+
+        app.Resources["ScrollThumbBrush"] = thumb;
+        app.Resources["ScrollThumbHoverBrush"] = thumbHover;
+    }
 }

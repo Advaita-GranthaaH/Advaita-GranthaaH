@@ -40,7 +40,7 @@ public sealed class AppDatabase : IDisposable
         else
         {
             var portableMarker = Path.Combine(AppContext.BaseDirectory, "portable.marker");
-            if (File.Exists(portableMarker))
+            if (File.Exists(portableMarker) && CanWriteDirectory(AppContext.BaseDirectory))
             {
                 resolvedUserPath = Path.Combine(AppContext.BaseDirectory, "user_data.sqlite");
             }
@@ -96,6 +96,20 @@ public sealed class AppDatabase : IDisposable
             initCmd.ExecuteNonQuery();
         }
         MigrateUserDb();
+    }
+
+    private static bool CanWriteDirectory(string dir)
+    {
+        try
+        {
+            var probe = Path.Combine(dir, $".write_probe_{Guid.NewGuid():N}.tmp");
+            using (File.Create(probe, 1, FileOptions.DeleteOnClose)) { }
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     public static string ResolveCorpusPath()

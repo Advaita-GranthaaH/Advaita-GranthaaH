@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Media;
 using AdvaitaGranthaaH.Core;
 
 namespace AdvaitaGranthaaH.Wpf;
@@ -7,11 +8,38 @@ public partial class App : Application
 {
     private AppDatabase? _sharedDb;
 
-    protected override void OnStartup(StartupEventArgs e)
+    private void OnAppStartup(object sender, StartupEventArgs e)
     {
-        base.OnStartup(e);
-        _sharedDb = new AppDatabase();
-        OpenNewMainWindow();
+        DispatcherUnhandledException += (_, exArgs) =>
+        {
+            MessageBox.Show(
+                exArgs.Exception.Message,
+                "अद्वैतग्रन्थाः — त्रुटिः",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+            exArgs.Handled = true;
+        };
+
+        if (!Resources.Contains("DevaFont"))
+        {
+            Resources["DevaFont"] = UiHelpers.DevaFont;
+        }
+        ScrollPeek.Register();
+
+        try
+        {
+            _sharedDb = new AppDatabase();
+            OpenNewMainWindow();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                ex.Message,
+                "अद्वैतग्रन्थाः — आरम्भत्रुटिः",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+            Shutdown(1);
+        }
     }
 
     public void OpenNewMainWindow()
