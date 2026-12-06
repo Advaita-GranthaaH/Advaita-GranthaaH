@@ -331,8 +331,269 @@ final class AppModel: ObservableObject {
     }
 }
 
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private var observers: [NSObjectProtocol] = []
+    weak var model: AppModel?
+    var openNewWindow: (() -> Void)?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSWindow.allowsAutomaticWindowTabbing = false
+        let nc = NotificationCenter.default
+        observers.append(
+            nc.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) { [weak self] _ in
+                self?.pruneMainMenu()
+                DispatchQueue.main.async { self?.pruneMainMenu() }
+            }
+        )
+        observers.append(
+            nc.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] _ in
+                self?.schedulePrune()
+            }
+        )
+        observers.append(
+            nc.addObserver(forName: NSWindow.didBecomeMainNotification, object: nil, queue: .main) { [weak self] _ in
+                self?.schedulePrune()
+            }
+        )
+        observers.append(
+            nc.addObserver(forName: NSApplication.didUpdateNotification, object: nil, queue: .main) { [weak self] _ in
+                self?.pruneMainMenu()
+            }
+        )
+        schedulePrune()
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        schedulePrune()
+    }
+
+    deinit {
+        for obs in observers {
+            NotificationCenter.default.removeObserver(obs)
+        }
+    }
+
+    private func schedulePrune() {
+        pruneMainMenu()
+        DispatchQueue.main.async { [weak self] in
+            self?.pruneMainMenu()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            self?.pruneMainMenu()
+        }
+    }
+
+    private func pruneMainMenu() {
+        guard let mainMenu = NSApp.mainMenu else { return }
+
+        if mainMenu.items.count == 5,
+           mainMenu.items[0].submenu?.identifier == NSUserInterfaceItemIdentifier("ag.app.menu"),
+           mainMenu.items[1].submenu?.identifier == NSUserInterfaceItemIdentifier("ag.file.menu"),
+           mainMenu.items[2].submenu?.identifier == NSUserInterfaceItemIdentifier("ag.edit.menu"),
+           mainMenu.items[3].title == "प्रदर्शनम् (Display)",
+           mainMenu.items[4].submenu?.identifier == NSUserInterfaceItemIdentifier("ag.window.menu") {
+            return
+        }
+
+        // Remove unnecessary top-level menus (View, Help, Format, etc.).
+        // Keep: App (index 0), File, Edit, अध्ययनम्, Window.
+        let keepIdentifiers: Set<String> = [
+            "com.apple.menu.application",
+            "com.apple.menu.file",
+            "com.apple.menu.edit",
+            "com.apple.menu.window"
+        ]
+        for item in mainMenu.items.reversed() {
+            let id = item.identifier?.rawValue ?? ""
+            let title = item.title
+            if title.hasPrefix("प्रदर्शनम्") || item == mainMenu.items.first || keepIdentifiers.contains(id) {
+                continue
+            }
+            if ["File", "Edit", "Window", "सञ्चिका (File)", "सम्पादनम् (Edit)", "गवाक्षः (Window)"].contains(title) {
+                continue
+            }
+            mainMenu.removeItem(item)
+        }
+
+        // 1. App Menu (अद्वैतग्रन्थाः)
+        if let appItem = mainMenu.items.first {
+            appItem.title = "अद्वैतग्रन्थाः"
+            let agAppID = NSUserInterfaceItemIdentifier("ag.app.menu")
+            if appItem.submenu?.identifier != agAppID {
+                let cleanApp = NSMenu(title: "अद्वैतग्रन्थाः")
+                cleanApp.identifier = agAppID
+
+                let aboutItem = NSMenuItem(title: "अद्वैतग्रन्थाः विषये (About)", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+                let hideItem = NSMenuItem(title: "अद्वैतग्रन्थाः गोपयतु (Hide)", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+                let hideOthersItem = NSMenuItem(title: "अन्यानि गोपयतु (Hide Others)", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
+                hideOthersItem.keyEquivalentModifierMask = [.command, .option]
+                let showAllItem = NSMenuItem(title: "सर्वाणि दर्शयतु (Show All)", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
+                let quitItem = NSMenuItem(title: "अद्वैतग्रन्थाः समापयतु (Quit)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+
+                cleanApp.addItem(aboutItem)
+                cleanApp.addItem(.separator())
+                cleanApp.addItem(hideItem)
+                cleanApp.addItem(hideOthersItem)
+                cleanApp.addItem(showAllItem)
+                cleanApp.addItem(.separator())
+                cleanApp.addItem(quitItem)
+
+                appItem.submenu = cleanApp
+            }
+        }
+
+        // 2. File Menu (सञ्चिका (File))
+        let agFileID = NSUserInterfaceItemIdentifier("ag.file.menu")
+        let fileItem: NSMenuItem
+        if let existingFile = mainMenu.items.first(where: {
+            $0.identifier?.rawValue == "com.apple.menu.file" || $0.title == "File" || $0.title.hasPrefix("सञ्चिका")
+        }) {
+            fileItem = existingFile
+        } else {
+            fileItem = NSMenuItem(title: "सञ्चिका (File)", action: nil, keyEquivalent: "")
+            mainMenu.insertItem(fileItem, at: min(1, mainMenu.items.count))
+        }
+        fileItem.title = "सञ्चिका (File)"
+        if fileItem.submenu?.identifier != agFileID {
+            let cleanFile = NSMenu(title: "सञ्चिका (File)")
+            cleanFile.identifier = agFileID
+
+            let newWinItem = NSMenuItem(title: "नूतनसन्दर्भगवाक्षः (New Window)", action: #selector(openNewWindowMenu(_:)), keyEquivalent: "n")
+            newWinItem.target = self
+            let closeItem = NSMenuItem(title: "गवाक्षं पिदधातु (Close)", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+
+            cleanFile.addItem(newWinItem)
+            cleanFile.addItem(closeItem)
+            fileItem.submenu = cleanFile
+        }
+
+        // 3. Edit Menu (सम्पादनम् (Edit))
+        if let editItem = mainMenu.items.first(where: {
+            $0.identifier?.rawValue == "com.apple.menu.edit" || $0.title == "Edit" || $0.title.hasPrefix("सम्पादनम्")
+        }) {
+            editItem.title = "सम्पादनम् (Edit)"
+            let agEditID = NSUserInterfaceItemIdentifier("ag.edit.menu")
+            if editItem.submenu?.identifier != agEditID {
+                let cleanEdit = NSMenu(title: "सम्पादनम् (Edit)")
+                cleanEdit.identifier = agEditID
+
+                let cut = NSMenuItem(title: "कर्तयतु (Cut)", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+                let copy = NSMenuItem(title: "प्रतिलिपिः (Copy)", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+                let paste = NSMenuItem(title: "आरोपयतु (Paste)", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+                let del = NSMenuItem(title: "मार्जयतु (Delete)", action: #selector(NSText.delete(_:)), keyEquivalent: "")
+                let selAll = NSMenuItem(title: "सर्वं चिनुतु (Select All)", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+                let findItem = NSMenuItem(title: "अन्वेषणम् (Find)", action: #selector(openSearchMenu(_:)), keyEquivalent: "f")
+                findItem.target = self
+
+                cleanEdit.addItem(cut)
+                cleanEdit.addItem(copy)
+                cleanEdit.addItem(paste)
+                cleanEdit.addItem(del)
+                cleanEdit.addItem(selAll)
+                cleanEdit.addItem(.separator())
+                cleanEdit.addItem(findItem)
+                editItem.submenu = cleanEdit
+            }
+        }
+
+        // 4. Window Menu (गवाक्षः (Window))
+        if let winItem = mainMenu.items.first(where: {
+            $0.identifier?.rawValue == "com.apple.menu.window" || $0.title == "Window" || $0.title.hasPrefix("गवाक्षः")
+        }) {
+            winItem.title = "गवाक्षः (Window)"
+            let agWinID = NSUserInterfaceItemIdentifier("ag.window.menu")
+            if winItem.submenu?.identifier != agWinID {
+                let cleanWin = NSMenu(title: "गवाक्षः (Window)")
+                cleanWin.identifier = agWinID
+
+                let minItem = NSMenuItem(title: "न्यूनतमम् (Minimize)", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+                let zoomItem = NSMenuItem(title: "विस्तारः (Zoom)", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
+                let fsItem = NSMenuItem(title: "पूर्णपटलम् (Full Screen)", action: #selector(toggleKeyWindowFullScreen(_:)), keyEquivalent: "f")
+                fsItem.target = self
+                fsItem.keyEquivalentModifierMask = [.command, .control]
+                let frontItem = NSMenuItem(title: "सर्वाणि पुरतः (Bring All to Front)", action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: "")
+
+                cleanWin.addItem(minItem)
+                cleanWin.addItem(zoomItem)
+                cleanWin.addItem(fsItem)
+                cleanWin.addItem(.separator())
+                cleanWin.addItem(frontItem)
+
+                winItem.submenu = cleanWin
+                cleanWin.delegate = self
+                NSApp.windowsMenu = cleanWin
+            } else {
+                winItem.submenu?.delegate = self
+            }
+        }
+    }
+
+    @objc private func openNewWindowMenu(_ sender: Any?) {
+        openNewWindow?()
+    }
+
+    @objc private func openSearchMenu(_ sender: Any?) {
+        model?.showSearchSheet = true
+    }
+
+    @objc private func toggleKeyWindowFullScreen(_ sender: Any?) {
+        NSApp.keyWindow?.toggleFullScreen(nil)
+    }
+
+    func menuWillOpen(_ menu: NSMenu) {
+        guard menu.identifier == NSUserInterfaceItemIdentifier("ag.window.menu") else { return }
+        let isFullScreen = NSApp.keyWindow?.styleMask.contains(.fullScreen) == true
+        for item in menu.items.reversed() {
+            if item.isSeparatorItem { continue }
+            if item.submenu != nil {
+                menu.removeItem(item)
+                continue
+            }
+            let t = item.title
+            let action = item.action
+            if action == #selector(NSWindow.performMiniaturize(_:)) || t.hasPrefix("न्यूनतमम्") {
+                item.title = "न्यूनतमम् (Minimize)"
+            } else if action == #selector(NSWindow.performZoom(_:)) || t.hasPrefix("विस्तारः") {
+                item.title = "विस्तारः (Zoom)"
+            } else if action == #selector(toggleKeyWindowFullScreen(_:)) {
+                item.title = isFullScreen ? "पूर्णपटलात् बहिः (Exit Full Screen)" : "पूर्णपटलम् (Full Screen)"
+            } else if action == #selector(NSWindow.toggleFullScreen(_:)) || t.contains("Full Screen") {
+                menu.removeItem(item)
+            } else if action == #selector(NSApplication.arrangeInFront(_:)) || t.hasPrefix("सर्वाणि पुरतः") {
+                item.title = "सर्वाणि पुरतः (Bring All to Front)"
+            } else if t == "Fill" || t == "Center" || t == "Remove Window from Set" || t.hasPrefix("Move ") || t.hasPrefix("Tile ") {
+                menu.removeItem(item)
+            } else if action == NSSelectorFromString("makeKeyAndOrderFront:") || (action == nil && item.target == nil) {
+                continue
+            } else if action != nil && t != "अद्वैतग्रन्थाः" {
+                menu.removeItem(item)
+            }
+        }
+        collapseSeparators(in: menu)
+    }
+
+    private func collapseSeparators(in menu: NSMenu) {
+        var prevWasSep = true
+        for item in menu.items {
+            if item.isSeparatorItem {
+                if prevWasSep {
+                    menu.removeItem(item)
+                } else {
+                    prevWasSep = true
+                }
+            } else {
+                prevWasSep = false
+            }
+        }
+        if let last = menu.items.last, last.isSeparatorItem {
+            menu.removeItem(last)
+        }
+    }
+}
+
 @main
 struct AdvaitaGranthaaHApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var model = AppModel()
     @Environment(\.openWindow) private var openWindow
 
@@ -341,22 +602,36 @@ struct AdvaitaGranthaaHApp: App {
             RootView()
                 .environmentObject(model)
                 .frame(minWidth: 940, minHeight: 640)
+                .onAppear {
+                    appDelegate.model = model
+                    appDelegate.openNewWindow = { openWindow(id: "main") }
+                }
         }
         .defaultSize(width: 1320, height: 860)
         .commands {
-            CommandGroup(after: .textEditing) {
-                Button("अन्वेषणम्") {
-                    model.showSearchSheet = true
-                }
-                .keyboardShortcut("f", modifiers: .command)
-            }
+            CommandGroup(replacing: .appSettings) {}
+            CommandGroup(replacing: .systemServices) {}
             CommandGroup(replacing: .newItem) {
-                Button("नूतनसन्दर्भगवाक्षः") {
+                Button("नूतनसन्दर्भगवाक्षः (New Window)") {
                     openWindow(id: "main")
                 }
                 .keyboardShortcut("n", modifiers: .command)
             }
-            CommandMenu("अध्ययनम्") {
+            CommandGroup(replacing: .saveItem) {}
+            CommandGroup(replacing: .importExport) {}
+            CommandGroup(replacing: .printItem) {}
+            CommandGroup(replacing: .undoRedo) {}
+            CommandGroup(replacing: .textFormatting) {}
+            CommandGroup(replacing: .toolbar) {}
+            CommandGroup(replacing: .sidebar) {}
+            CommandGroup(replacing: .help) {}
+            CommandGroup(after: .textEditing) {
+                Button("अन्वेषणम् (Find)") {
+                    model.showSearchSheet = true
+                }
+                .keyboardShortcut("f", modifiers: .command)
+            }
+            CommandMenu("प्रदर्शनम् (Display)") {
                 Button("स्वतः") { model.prefs.themeMode = "system"; model.savePrefs() }
                 Button("पत्रम्") { model.prefs.themeMode = "sepia"; model.savePrefs() }
                     .keyboardShortcut("1", modifiers: .command)
