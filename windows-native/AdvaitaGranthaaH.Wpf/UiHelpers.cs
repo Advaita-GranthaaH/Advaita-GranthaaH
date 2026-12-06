@@ -105,6 +105,7 @@ internal static class UiHelpers
             BorderThickness = new Thickness(0),
             IsReadOnly = true,
             IsReadOnlyCaretVisible = false,
+            IsUndoEnabled = false,
             TextWrapping = TextWrapping.Wrap,
             AcceptsReturn = true,
             Padding = new Thickness(0),

@@ -56,7 +56,7 @@ jobs:
       - name: Run Core unit & integration tests
         run: dotnet test windows-native/AdvaitaGranthaaH.Tests/AdvaitaGranthaaH.Tests.csproj -c Release
 
-      - name: Publish Windows WPF app (win-x64)
+      - name: Publish Windows WPF app and build single-file Setup.exe
         shell: pwsh
         run: |
           $version = (Get-Content VERSION -Raw).Trim()
@@ -69,13 +69,26 @@ jobs:
             -p:IncludeNativeLibrariesForSelfExtract=true `
             -p:Version=$version `
             -o dist/win-x64
-          Compress-Archive -Path "dist/win-x64/*" -DestinationPath "dist/Advaita.GranthaaH_${version}_win-x64.zip" -Force
 
-      - name: Upload Windows artifact
+          $iscc = Get-Command iscc -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+          if (-not $iscc) {
+            $defaultIscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+            if (Test-Path $defaultIscc) {
+              $iscc = $defaultIscc
+            } else {
+              choco install innosetup -y --no-progress
+              $iscc = $defaultIscc
+            }
+          }
+
+          & $iscc "/DAppVersion=$version" "/DPublishDir=..\dist\win-x64" "/DOutputDir=..\dist" "windows-native\installer.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload Windows installer artifact
         uses: actions/upload-artifact@v4
         with:
-          name: windows-zip
-          path: dist/Advaita.GranthaaH_${{ env.APP_VERSION }}_win-x64.zip
+          name: windows-setup
+          path: dist/Advaita.GranthaaH_${{ env.APP_VERSION }}_win-x64-setup.exe
 
   release:
     needs: [build-macos, build-windows]
@@ -99,8 +112,8 @@ jobs:
           else
             gh release create "$TAG" \
               "dist-artifacts/macos-dmg/Advaita.GranthaaH_${VERSION}_universal.dmg" \
-              "dist-artifacts/windows-zip/Advaita.GranthaaH_${VERSION}_win-x64.zip" \
+              "dist-artifacts/windows-setup/Advaita.GranthaaH_${VERSION}_win-x64-setup.exe" \
               --title "Advaita GranthaaH $TAG" \
-              --notes "अद्वैतग्रन्थाः — 100% ऑफ़्लाइन् संस्कृतग्रन्थाध्ययनम् (macOS Apple Native Swift + Windows Native WPF, SQLite FTS5)।" \
+              --notes "अद्वैतग्रन्थाः — 100% ऑफ़्लाइन् संस्कृतग्रन्थाध्ययनम् (macOS Apple Native Swift + Windows Native WPF Installer/Portable, SQLite FTS5)।" \
               --generate-notes
           fi
