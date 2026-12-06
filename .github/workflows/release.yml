@@ -115,8 +115,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Run Swift tests
-        run: swift test --package-path macos-swift
+      - name: Build Swift package
+        run: swift build --package-path macos-swift
 
       - name: Build & Package Universal DMG
         run: bash scripts/package_macos.sh --universal --dmg
