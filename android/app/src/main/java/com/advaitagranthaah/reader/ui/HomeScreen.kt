@@ -699,7 +699,7 @@ private fun HomeBookmarkCard(
                     text = bm.preview,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.5.sp, lineHeight = 19.sp)
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.5.sp, lineHeight = 21.sp)
                 )
             }
             IconButton(onClick = onRemove) {
@@ -756,7 +756,7 @@ private fun HomeBookCard(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = highlightQueryText(item.authorSa, searchQuery),
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.5.sp, lineHeight = 18.sp),
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.5.sp, lineHeight = 20.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -770,7 +770,7 @@ private fun HomeBookCard(
             }
             Text(
                 text = meta,
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.5.sp, lineHeight = 18.sp),
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.5.sp, lineHeight = 20.sp),
                 color = MaterialTheme.colorScheme.primary
             )
         }
@@ -808,7 +808,7 @@ private fun HomeSearchHitCard(
             Spacer(Modifier.height(4.dp))
             Text(
                 text = highlightQueryText(snippet, searchQuery),
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.5.sp, lineHeight = 19.sp),
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.5.sp, lineHeight = 21.sp),
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis
             )
