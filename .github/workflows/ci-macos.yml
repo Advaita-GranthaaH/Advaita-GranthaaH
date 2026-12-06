@@ -7,7 +7,6 @@ on:
       - 'macos-swift/**'
       - 'resources/**'
       - 'scripts/**'
-      - 'VERSION'
       - '.github/workflows/ci-macos.yml'
   workflow_dispatch:
 

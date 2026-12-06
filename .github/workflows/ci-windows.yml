@@ -7,7 +7,6 @@ on:
       - 'windows-native/**'
       - 'resources/**'
       - 'scripts/**'
-      - 'VERSION'
       - '.github/workflows/ci-windows.yml'
   workflow_dispatch:
 
