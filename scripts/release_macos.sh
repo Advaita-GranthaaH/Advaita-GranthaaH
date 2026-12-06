@@ -27,15 +27,15 @@ if [ ! -f "$DMG_PATH" ]; then
   exit 1
 fi
 
-if ! git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
-  git tag "$TAG"
-fi
-git push origin HEAD "$TAG"
+git pull --rebase origin main
+git push origin HEAD
 
 if gh release view "$TAG" >/dev/null 2>&1; then
   echo "=== Uploading ${DMG_PATH##*/} to existing release ${TAG} ==="
   gh release upload "$TAG" "$DMG_PATH" --clobber
 else
+  git tag -f "$TAG"
+  git push origin "refs/tags/${TAG}" --force
   echo "=== Creating release ${TAG} with ${DMG_PATH##*/} ==="
   PREV_TAG="$(git describe --tags --abbrev=0 --match 'v*' "${TAG}^" 2>/dev/null || true)"
   NOTES_FILE="$(mktemp)"
