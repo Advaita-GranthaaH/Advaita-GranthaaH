@@ -16,7 +16,7 @@ import java.util.concurrent.ConcurrentHashMap
 class OfflineRepository(private val context: Context) {
 
     private val prefs = context.getSharedPreferences("prasthana_prefs", Context.MODE_PRIVATE)
-    private val assetDir = "prasthana_trayi"
+    private val assetDir = "advaita_granthaah"
     private val bookCache = ConcurrentHashMap<String, ScriptureBook>()
 
     fun loadCatalog(): List<CatalogItem> {
