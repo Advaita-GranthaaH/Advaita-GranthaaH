@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """
-Fetches the complete Advaita Granthavali corpus from https://advaitasharada.sringeri.net/
+Fetches the complete Advaita GranthaaH corpus from https://advaitasharada.sringeri.net/
 (Prasthana Trayi + Commentaries, Shankara & Post-Shankara Prakarana Granthas,
-Stotras, and Disciple Works) and writes structured JSON files into
-app/src/main/assets/prasthana_trayi/ for 100% offline reading in the Android APK.
+Stotras, and Disciple Works) and writes structured JSON files for offline reading
+across Desktop (macOS/Windows) and Android.
 """
 
+import argparse
 import json
 import os
 import re
@@ -15,7 +16,7 @@ import requests
 from bs4 import BeautifulSoup, NavigableString, Tag
 
 BASE_URL = "https://advaitasharada.sringeri.net"
-OUT_DIR = "corpus_json"
+OUT_DIR = os.environ.get("OUT_DIR", "corpus_json")
 
 HEADERS = {
     "User-Agent": (
@@ -548,6 +549,11 @@ def extract_sidebar_metadata(soup: BeautifulSoup) -> tuple[dict[str, str], dict[
     return section_map, adhikarana_map
 
 
+def to_devanagari(n: int) -> str:
+    digits = "०१२३४५६७८९"
+    return "".join(digits[int(ch)] if ch.isdigit() else ch for ch in str(n))
+
+
 def parse_chunk_entries(
     html: str,
     vy_maps: dict[str, dict],
@@ -568,20 +574,15 @@ def parse_chunk_entries(
 
     section_map, adhikarana_map = extract_sidebar_metadata(soup)
 
-    DEVA_DIGITS = "०१२३४५६७८९"
-
-    def to_devanagari(n: int) -> str:
-        return "".join(DEVA_DIGITS[int(d)] for d in str(n))
-
     entries = []
     idx = start_idx
     sub_heading = ""
-    base_heading = "उपोद्घातः"
-    part_num = 1
 
-    def new_cur(heading: str) -> dict:
+    def new_cur(heading: str, base_heading: str = "", part_num: int = 1) -> dict:
         return {
             "heading": heading,
+            "baseHeading": base_heading or heading,
+            "partNum": part_num,
             "subSection": sub_heading,
             "adhikarana": "",
             "moola": [],
@@ -589,7 +590,7 @@ def parse_chunk_entries(
             "teekas": {vy_id: [] for vy_id in vy_maps},
         }
 
-    cur = new_cur(base_heading)
+    cur = new_cur("उपोद्घातः", base_heading="उपोद्घातः", part_num=1)
 
     def append_teeka_for(unit_id: str | None):
         if not unit_id:
@@ -605,8 +606,8 @@ def parse_chunk_entries(
     def has_content(c: dict) -> bool:
         return bool(c["moola"] or c["bhashya"] or any(c["teekas"].values()))
 
-    def flush(is_prose_split: bool = False):
-        nonlocal idx, cur, part_num
+    def flush(is_continuation: bool = False):
+        nonlocal idx, cur
         if has_content(cur):
             teekas_joined = {
                 vy_id: "\n\n".join(parts).strip()
@@ -629,11 +630,15 @@ def parse_chunk_entries(
                 }
             )
             idx += 1
-            if is_prose_split:
-                part_num += 1
-                cur = new_cur(f"{base_heading} ({to_devanagari(part_num)})")
+            if is_continuation:
+                next_part = cur["partNum"] + 1
+                base_h = cur["baseHeading"]
+                cur = new_cur(
+                    f"{base_h} ({to_devanagari(next_part)})",
+                    base_heading=base_h,
+                    part_num=next_part,
+                )
             else:
-                part_num = 1
                 cur = new_cur(f"{entry_label} {to_devanagari(idx)}")
 
     for unit in main.select(".unit"):
@@ -646,10 +651,10 @@ def parse_chunk_entries(
                 if has_content(cur):
                     flush()
                 sub_heading = heading_txt
-                base_heading = heading_txt
-                part_num = 1
                 cur["subSection"] = sub_heading
                 cur["heading"] = heading_txt
+                cur["baseHeading"] = heading_txt
+                cur["partNum"] = 1
             append_teeka_for(unit_id)
             continue
 
@@ -658,14 +663,14 @@ def parse_chunk_entries(
                 flush()
 
             uvaca_el = unit.select_one(".uvaca")
-            verse_text_el = unit.select_one(".verse-text")
-            verse_no_el = unit.select_one(".verse-no")
             uvaca_txt = extract_html_text(uvaca_el, preserve_breaks=False) if uvaca_el else ""
-            moola_txt = extract_html_text(verse_text_el or unit, preserve_breaks=True)
-            if uvaca_txt and moola_txt:
-                moola_txt = f"{uvaca_txt}\n{moola_txt}"
-            elif uvaca_txt:
-                moola_txt = uvaca_txt
+            verse_text_el = unit.select_one(".verse-text")
+            verse_txt = extract_html_text(verse_text_el or unit, preserve_breaks=True)
+            if uvaca_txt and verse_text_el:
+                moola_txt = f"{uvaca_txt}\n{verse_txt}" if verse_txt else uvaca_txt
+            else:
+                moola_txt = verse_txt
+            verse_no_el = unit.select_one(".verse-no")
             v_no = clean_text(verse_no_el.get_text(" ", strip=True)) if verse_no_el else ""
 
             adh = adhikarana_map.get(unit_id, "")
@@ -686,17 +691,53 @@ def parse_chunk_entries(
             cur["bhashya"].append(prose_txt)
         append_teeka_for(unit_id)
 
-        # For pure-prose works (no verses), split into readable cards every ~1500 chars
+        # For pure-prose sections (no verses), split into readable cards every ~1500 chars
         if not cur["moola"] and sum(len(p) for p in cur["bhashya"]) >= 1500 and len(cur["bhashya"]) >= 3:
-            flush(is_prose_split=True)
+            flush(is_continuation=True)
 
     flush()
     return chapter_title, entries, idx
 
 
+def division_unit_for(item: dict) -> tuple[str, str]:
+    bid = item["id"]
+    col = item.get("collection", "")
+    if col == "stotra":
+        return ("स्तोत्रम्", "स्तोत्राणि")
+    if bid == "isha":
+        return ("विभागः", "विभागाः")
+    if bid in ("kena_pada", "kena_vakya"):
+        return ("खण्डः", "खण्डाः")
+    if bid == "prashna":
+        return ("प्रश्नः", "प्रश्नाः")
+    if bid == "mundaka":
+        return ("मुण्डकम्", "मुण्डकानि")
+    if bid == "mandukya":
+        return ("प्रकरणम्", "प्रकरणानि")
+    if bid == "taittiriya":
+        return ("वल्ली", "वल्ल्यः")
+    if bid in ("vivekachudamani", "sarvavedanta_siddhanta"):
+        return ("विभागः", "विभागाः")
+    if bid in (
+        "aparokshanubhuti",
+        "shatashloki",
+        "hastamalakiya_bhashya",
+        "vedantasara",
+        "hastamalakiyam",
+        "shrutisarasamuddharanam",
+    ):
+        return ("प्रकरणम्", "प्रकरणानि")
+    if bid in ("vedantaparibhasha", "advaitasiddhi", "siddhantalesha"):
+        return ("परिच्छेदः", "परिच्छेदाः")
+    if bid == "vivaranaprameya":
+        return ("सूत्रम्", "सूत्राणि")
+    return ("अध्यायः", "अध्यायाः")
+
+
 def write_book_and_catalog_entry(item: dict, chapters: list[dict], catalog: list[dict]):
     out_file = f"{item['id']}.json"
     teeka_opts = item.get("teekaOptions", [])
+    unit_sa, unit_plural_sa = division_unit_for(item)
     payload = {
         "id": item["id"],
         "collection": item["collection"],
@@ -707,6 +748,8 @@ def write_book_and_catalog_entry(item: dict, chapters: list[dict], catalog: list
         "proseLabelSa": item.get("proseLabelSa", "श्रीशाङ्करभाष्यम्"),
         "teekaNameSa": item.get("teekaNameSa", ""),
         "teekaOptions": teeka_opts,
+        "chapterUnitSa": unit_sa,
+        "chapterUnitPluralSa": unit_plural_sa,
         "chapters": chapters,
     }
     with open(os.path.join(OUT_DIR, out_file), "w", encoding="utf-8") as f:
@@ -723,12 +766,26 @@ def write_book_and_catalog_entry(item: dict, chapters: list[dict], catalog: list
             "teekaNameSa": item.get("teekaNameSa", ""),
             "teekaNames": [t["nameSa"] for t in teeka_opts],
             "chapterCount": len(chapters),
+            "chapterUnitSa": unit_sa,
+            "chapterUnitPluralSa": unit_plural_sa,
             "file": out_file,
         }
     )
 
 
 def main():
+    global OUT_DIR
+    parser = argparse.ArgumentParser(
+        description="Fetch Advaita GranthaaH corpus JSON files from advaitasharada.sringeri.net."
+    )
+    parser.add_argument(
+        "--out-dir",
+        default=OUT_DIR,
+        help="Directory to write JSON corpus files (default: corpus_json or $OUT_DIR).",
+    )
+    args = parser.parse_args()
+    OUT_DIR = args.out_dir
+
     os.makedirs(OUT_DIR, exist_ok=True)
     session = requests.Session()
     catalog = []
