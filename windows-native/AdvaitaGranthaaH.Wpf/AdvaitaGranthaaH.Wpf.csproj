@@ -9,7 +9,7 @@
     <AssemblyName>AdvaitaGranthaaH</AssemblyName>
     <RootNamespace>AdvaitaGranthaaH.Wpf</RootNamespace>
     <ApplicationIcon>..\..\resources\AppIcon.ico</ApplicationIcon>
-    <Version>1.0.14</Version>
+    <Version>1.0.16</Version>
     <Product>अद्वैतग्रन्थाः (Advaita GranthaaH)</Product>
     <Company>Advaita GranthaaH</Company>
   </PropertyGroup>
