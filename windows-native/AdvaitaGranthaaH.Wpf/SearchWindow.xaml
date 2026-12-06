@@ -64,7 +64,7 @@
 
         <Border x:Name="DividerBorder" Grid.Row="2" Height="1" Margin="0,0,0,10"/>
 
-        <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
+        <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" Padding="0,0,12,0">
             <StackPanel x:Name="ResultsPanel"/>
         </ScrollViewer>
     </Grid>

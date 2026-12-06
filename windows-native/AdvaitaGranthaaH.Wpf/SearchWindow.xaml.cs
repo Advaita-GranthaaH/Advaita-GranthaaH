@@ -45,6 +45,7 @@ public partial class SearchWindow : Window
 
     private void ApplyPalette()
     {
+        WpfPalette.ApplyScrollBrushes(_pal);
         Background = _pal.Card;
         Foreground = _pal.Text;
 

@@ -1,17 +1,32 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using AdvaitaGranthaaH.Core;
 
 namespace AdvaitaGranthaaH.Wpf;
 
 internal static class UiHelpers
 {
+    private static readonly FontFamily FallbackDevaFont = new("Nirmala UI, Sanskrit Text, Mangal, Segoe UI");
+
     public static FontFamily DevaFont =>
-        (FontFamily)Application.Current.Resources["DevaFont"];
+        Application.Current?.TryFindResource("DevaFont") as FontFamily ?? FallbackDevaFont;
+
+    private static readonly ControlTemplate FlatButtonTemplate = CreateFlatButtonTemplate();
+
+    private static ControlTemplate CreateFlatButtonTemplate()
+    {
+        var template = new ControlTemplate(typeof(Button));
+        template.VisualTree = new FrameworkElementFactory(typeof(ContentPresenter));
+        return template;
+    }
 
     public static Button CreatePillButton(
         string text,
@@ -58,13 +73,26 @@ internal static class UiHelpers
             Focusable = false
         };
 
-        // Clean flat template so WPF doesn't paint default hover chrome
-        var template = new ControlTemplate(typeof(Button));
-        var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
-        template.VisualTree = presenter;
-        btn.Template = template;
+        btn.Template = FlatButtonTemplate;
 
         return btn;
+    }
+
+    public static void UpdatePillButton(
+        Button btn,
+        string? text,
+        WpfPalette pal,
+        bool active,
+        bool solid = false)
+    {
+        if (btn.Content is not Border border || border.Child is not TextBlock tb) return;
+        border.Background = solid ? pal.AccentFill : (active ? pal.AccentSoft : pal.Bg);
+        border.BorderBrush = (solid || active) ? pal.Accent : pal.Border;
+        tb.Foreground = solid ? Brushes.White : (active ? pal.Accent : pal.Text);
+        if (text is not null)
+        {
+            tb.Text = text;
+        }
     }
 
     public static Button CreatePlainButton(UIElement content, Cursor? cursor = null)
@@ -80,10 +108,7 @@ internal static class UiHelpers
             Cursor = cursor ?? Cursors.Hand,
             Focusable = false
         };
-        var template = new ControlTemplate(typeof(Button));
-        var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
-        template.VisualTree = presenter;
-        btn.Template = template;
+        btn.Template = FlatButtonTemplate;
         return btn;
     }
 
@@ -196,5 +221,295 @@ internal static class UiHelpers
         canvas.Children.Add(path);
         vb.Child = canvas;
         return vb;
+    }
+}
+
+/// <summary>
+/// Renders Devanagari prose with a lightweight TextBlock by default and swaps
+/// to a selectable read-only TextBox on click so large chapters open instantly.
+/// </summary>
+internal sealed class SelectableDevaChunk : Grid
+{
+    private readonly string _text;
+    private readonly FontWeight _weight;
+    private double _fontSize;
+    private double _lineSpacing;
+    private Brush _foreground;
+
+    private TextBlock? _textBlock;
+    private TextBox? _textBox;
+
+    public SelectableDevaChunk(
+        string text,
+        double fontSize,
+        double lineSpacing,
+        FontWeight weight,
+        Brush foreground)
+    {
+        _text = text;
+        _fontSize = fontSize;
+        _lineSpacing = lineSpacing;
+        _weight = weight;
+        _foreground = foreground;
+
+        Background = Brushes.Transparent;
+        Cursor = Cursors.IBeam;
+
+        ShowTextBlock();
+        MouseLeftButtonDown += OnChunkMouseLeftButtonDown;
+    }
+
+    public void UpdateStyle(double fontSize, double lineSpacing, Brush foreground)
+    {
+        bool sizeChanged = Math.Abs(_fontSize - fontSize) > 0.01 || Math.Abs(_lineSpacing - lineSpacing) > 0.01;
+        _fontSize = fontSize;
+        _lineSpacing = lineSpacing;
+        _foreground = foreground;
+
+        if (_textBlock is not null)
+        {
+            _textBlock.Foreground = foreground;
+            if (sizeChanged)
+            {
+                _textBlock.FontSize = fontSize;
+                _textBlock.LineHeight = fontSize + lineSpacing + 4;
+            }
+        }
+
+        if (_textBox is not null)
+        {
+            _textBox.Foreground = foreground;
+            if (sizeChanged)
+            {
+                _textBox.FontSize = fontSize;
+                TextBlock.SetLineHeight(_textBox, fontSize + lineSpacing + 4);
+            }
+        }
+    }
+
+    private void ShowTextBlock()
+    {
+        _textBox = null;
+        _textBlock = new TextBlock
+        {
+            Text = _text,
+            FontFamily = UiHelpers.DevaFont,
+            FontSize = _fontSize,
+            FontWeight = _weight,
+            Foreground = _foreground,
+            TextWrapping = TextWrapping.Wrap,
+            LineHeight = _fontSize + _lineSpacing + 4,
+            LineStackingStrategy = LineStackingStrategy.BlockLineHeight
+        };
+        Children.Clear();
+        Children.Add(_textBlock);
+    }
+
+    private void OnChunkMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_textBox is not null) return;
+
+        var clickPoint = e.GetPosition(this);
+        var tb = (TextBox)UiHelpers.CreateSelectableDevaText(
+            _text,
+            _fontSize,
+            _lineSpacing,
+            _weight,
+            _foreground);
+
+        tb.LostKeyboardFocus += (_, _) =>
+        {
+            if (tb.SelectionLength == 0)
+            {
+                ShowTextBlock();
+            }
+        };
+
+        _textBox = tb;
+        _textBlock = null;
+        Children.Clear();
+        Children.Add(tb);
+
+        UpdateLayout();
+        tb.Focus();
+        int idx = tb.GetCharacterIndexFromPoint(clickPoint, snapToText: true);
+        if (idx >= 0)
+        {
+            tb.CaretIndex = idx;
+        }
+    }
+}
+
+/// <summary>
+/// Keeps overlay scrollbars hidden at rest and smoothly reveals them on hover, drag, or active scrolling.
+/// </summary>
+internal static class ScrollPeek
+{
+    private static bool _registered;
+
+    public static readonly DependencyProperty AttachScrollBarProperty =
+        DependencyProperty.RegisterAttached(
+            "AttachScrollBar",
+            typeof(bool),
+            typeof(ScrollPeek),
+            new PropertyMetadata(false, OnAttachScrollBarChanged));
+
+    private static readonly DependencyProperty IsPeekingProperty =
+        DependencyProperty.RegisterAttached("IsPeeking", typeof(bool), typeof(ScrollPeek), new PropertyMetadata(false));
+
+    private static readonly DependencyProperty PeekTimerProperty =
+        DependencyProperty.RegisterAttached("PeekTimer", typeof(DispatcherTimer), typeof(ScrollPeek), new PropertyMetadata(null));
+
+    public static bool GetAttachScrollBar(DependencyObject obj) => (bool)obj.GetValue(AttachScrollBarProperty);
+    public static void SetAttachScrollBar(DependencyObject obj, bool value) => obj.SetValue(AttachScrollBarProperty, value);
+
+    public static void Register()
+    {
+        if (_registered) return;
+        _registered = true;
+        EventManager.RegisterClassHandler(
+            typeof(ScrollViewer),
+            ScrollViewer.ScrollChangedEvent,
+            new ScrollChangedEventHandler(OnScrollViewerScrollChanged));
+        EventManager.RegisterClassHandler(
+            typeof(ScrollViewer),
+            UIElement.PreviewMouseWheelEvent,
+            new MouseWheelEventHandler(OnScrollViewerPreviewMouseWheel));
+    }
+
+    public static void AttachHorizontalTouchpadScroll(Window window)
+    {
+        window.SourceInitialized += (_, _) =>
+        {
+            if (PresentationSource.FromVisual(window) is not HwndSource source) return;
+            source.AddHook((IntPtr _, int msg, IntPtr wParam, IntPtr lParam, ref bool handled) =>
+            {
+                const int WM_MOUSEHWHEEL = 0x020E;
+                if (msg != WM_MOUSEHWHEEL) return IntPtr.Zero;
+
+                int rawDelta = (short)((wParam.ToInt64() >> 16) & 0xFFFF);
+                if (rawDelta == 0) return IntPtr.Zero;
+
+                long lp = lParam.ToInt64();
+                int screenX = (short)(lp & 0xFFFF);
+                int screenY = (short)((lp >> 16) & 0xFFFF);
+
+                Point clientPt;
+                try
+                {
+                    clientPt = window.PointFromScreen(new Point(screenX, screenY));
+                }
+                catch
+                {
+                    return IntPtr.Zero;
+                }
+
+                var hit = VisualTreeHelper.HitTest(window, clientPt)?.VisualHit;
+                var sv = FindHorizontalScrollViewer(hit);
+                if (sv is not null)
+                {
+                    double next = Math.Clamp(sv.HorizontalOffset + (rawDelta * 0.55), 0, sv.ScrollableWidth);
+                    sv.ScrollToHorizontalOffset(next);
+                    handled = true;
+                }
+                return IntPtr.Zero;
+            });
+        };
+    }
+
+    private static ScrollViewer? FindHorizontalScrollViewer(DependencyObject? node)
+    {
+        while (node is not null)
+        {
+            if (node is ScrollViewer sv &&
+                sv.HorizontalScrollBarVisibility != ScrollBarVisibility.Disabled &&
+                sv.ScrollableWidth > 0)
+            {
+                return sv;
+            }
+            node = node is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(node)
+                : LogicalTreeHelper.GetParent(node);
+        }
+        return null;
+    }
+
+    private static void OnScrollViewerPreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (sender is not ScrollViewer sv) return;
+        if (sv.VerticalScrollBarVisibility == ScrollBarVisibility.Disabled &&
+            sv.HorizontalScrollBarVisibility != ScrollBarVisibility.Disabled &&
+            sv.ScrollableWidth > 0)
+        {
+            double next = Math.Clamp(sv.HorizontalOffset - (e.Delta * 0.65), 0, sv.ScrollableWidth);
+            sv.ScrollToHorizontalOffset(next);
+            e.Handled = true;
+        }
+    }
+
+    private static void OnAttachScrollBarChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not ScrollBar sb || e.NewValue is not true) return;
+        sb.MouseEnter += (_, _) => UpdateOpacity(sb);
+        sb.MouseLeave += (_, _) => UpdateOpacity(sb);
+        sb.IsMouseCaptureWithinChanged += (_, _) => UpdateOpacity(sb);
+        sb.Unloaded += (_, _) =>
+        {
+            if (sb.GetValue(PeekTimerProperty) is DispatcherTimer timer)
+            {
+                timer.Stop();
+            }
+        };
+    }
+
+    private static void OnScrollViewerScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (sender is not ScrollViewer sv) return;
+
+        if (Math.Abs(e.VerticalChange) > 0.5 &&
+            sv.Template?.FindName("PART_VerticalScrollBar", sv) is ScrollBar vsb)
+        {
+            Peek(vsb);
+        }
+
+        if (Math.Abs(e.HorizontalChange) > 0.5 &&
+            sv.Template?.FindName("PART_HorizontalScrollBar", sv) is ScrollBar hsb)
+        {
+            Peek(hsb);
+        }
+    }
+
+    private static void Peek(ScrollBar sb)
+    {
+        sb.SetValue(IsPeekingProperty, true);
+        UpdateOpacity(sb);
+
+        if (sb.GetValue(PeekTimerProperty) is not DispatcherTimer timer)
+        {
+            timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1100) };
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                sb.SetValue(IsPeekingProperty, false);
+                UpdateOpacity(sb);
+            };
+            sb.SetValue(PeekTimerProperty, timer);
+        }
+
+        timer.Stop();
+        timer.Start();
+    }
+
+    private static void UpdateOpacity(ScrollBar sb)
+    {
+        bool hoverOrDrag = sb.IsMouseOver || sb.IsMouseCaptureWithin;
+        bool peeking = (bool)sb.GetValue(IsPeekingProperty);
+        double target = hoverOrDrag ? 0.92 : (peeking ? 0.50 : 0.0);
+        var duration = TimeSpan.FromMilliseconds(target > 0 ? 120 : 350);
+        var anim = new DoubleAnimation(target, duration)
+        {
+            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
+        };
+        sb.BeginAnimation(UIElement.OpacityProperty, anim);
     }
 }

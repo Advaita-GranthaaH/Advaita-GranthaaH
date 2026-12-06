@@ -39,6 +39,9 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "portable.marker"; DestDir: "{app}"; Flags: ignoreversion; Check: IsPortable
 
+[InstallDelete]
+Type: files; Name: "{app}\portable.marker"; Check: not IsPortable
+
 [Icons]
 Name: "{group}\Advaita GranthaaH"; Filename: "{app}\AdvaitaGranthaaH.exe"; Check: not IsPortable
 Name: "{group}\Uninstall Advaita GranthaaH"; Filename: "{uninstallexe}"; Check: not IsPortable
