@@ -5,6 +5,17 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      target:
+        description: 'Platforms to build'
+        required: true
+        default: 'auto'
+        type: choice
+        options:
+          - auto
+          - both
+          - macos
+          - windows
 
 concurrency:
   group: release-${{ github.ref }}
@@ -14,7 +25,67 @@ permissions:
   contents: write
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      macos: ${{ steps.detect.outputs.macos }}
+      windows: ${{ steps.detect.outputs.windows }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect changed platforms since previous release tag
+        id: detect
+        run: |
+          TARGET="${{ inputs.target || 'auto' }}"
+          if [ "$TARGET" = "both" ]; then
+            echo "macos=true" >> "$GITHUB_OUTPUT"
+            echo "windows=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          elif [ "$TARGET" = "macos" ]; then
+            echo "macos=true" >> "$GITHUB_OUTPUT"
+            echo "windows=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          elif [ "$TARGET" = "windows" ]; then
+            echo "macos=false" >> "$GITHUB_OUTPUT"
+            echo "windows=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          PREV_TAG="$(git describe --tags --abbrev=0 --match 'v*' HEAD^ 2>/dev/null || true)"
+          if [ -z "$PREV_TAG" ]; then
+            echo "No previous v* tag found; building both platforms."
+            echo "macos=true" >> "$GITHUB_OUTPUT"
+            echo "windows=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          CHANGED="$(git diff --name-only "$PREV_TAG" HEAD)"
+          echo "Changed files since $PREV_TAG:"
+          echo "$CHANGED"
+
+          MACOS=false
+          WINDOWS=false
+          if echo "$CHANGED" | grep -qE '^(macos-swift/|resources/|scripts/)'; then
+            MACOS=true
+          fi
+          if echo "$CHANGED" | grep -qE '^(windows-native/|resources/|scripts/)'; then
+            WINDOWS=true
+          fi
+
+          if [ "$MACOS" = "false" ] && [ "$WINDOWS" = "false" ]; then
+            echo "No platform-specific files changed; building both platforms as fallback."
+            MACOS=true
+            WINDOWS=true
+          fi
+
+          echo "macos=$MACOS" >> "$GITHUB_OUTPUT"
+          echo "windows=$WINDOWS" >> "$GITHUB_OUTPUT"
+
   build-macos:
+    needs: [changes]
+    if: needs.changes.outputs.macos == 'true'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -42,6 +113,8 @@ jobs:
           path: dist/Advaita.GranthaaH_${{ env.APP_VERSION }}_universal.dmg
 
   build-windows:
+    needs: [changes]
+    if: needs.changes.outputs.windows == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -100,7 +173,13 @@ jobs:
           path: dist/Advaita.GranthaaH_${{ env.APP_VERSION }}_win-x64-setup.exe
 
   release:
-    needs: [build-macos, build-windows]
+    needs: [changes, build-macos, build-windows]
+    if: |
+      always() &&
+      needs.changes.result == 'success' &&
+      (needs.build-macos.result == 'success' || needs.build-macos.result == 'skipped') &&
+      (needs.build-windows.result == 'success' || needs.build-windows.result == 'skipped') &&
+      (needs.build-macos.result == 'success' || needs.build-windows.result == 'success')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -118,11 +197,14 @@ jobs:
           TAG="v${VERSION}"
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG already exists; skipping creation. Bump VERSION to publish a new release."
-          else
-            gh release create "$TAG" \
-              "dist-artifacts/macos-dmg/Advaita.GranthaaH_${VERSION}_universal.dmg" \
-              "dist-artifacts/windows-setup/Advaita.GranthaaH_${VERSION}_win-x64-setup.exe" \
-              --title "Advaita GranthaaH $TAG" \
-              --notes "अद्वैतग्रन्थाः — 100% ऑफ़्लाइन् संस्कृतग्रन्थाध्ययनम् (macOS Apple Native Swift + Windows Native WPF Installer/Portable, SQLite FTS5)।" \
-              --generate-notes
+            exit 0
           fi
+          mapfile -t ASSETS < <(find dist-artifacts -type f \( -name '*.dmg' -o -name '*.exe' \) | sort)
+          if [ "${#ASSETS[@]}" -eq 0 ]; then
+            echo "No release artifacts found." >&2
+            exit 1
+          fi
+          gh release create "$TAG" "${ASSETS[@]}" \
+            --title "Advaita GranthaaH $TAG" \
+            --notes "अद्वैतग्रन्थाः — 100% ऑफ़्लाइन् संस्कृतग्रन्थाध्ययनम् (macOS Apple Native Swift + Windows Native WPF Installer/Portable, SQLite FTS5)।" \
+            --generate-notes
