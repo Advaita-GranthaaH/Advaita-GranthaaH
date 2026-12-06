@@ -89,4 +89,4 @@ if ($releaseExists) {
     Remove-Item $NotesPath -Force -ErrorAction SilentlyContinue
 }
 
-Write-Host "Done: https://github.com/Advaita-GranthaaH/Advaita-GranthaaH/releases/tag/$Tag"
+Write-Host "Done: https://github.com/GranthaSangraha/Advaita-GranthaaH/releases/tag/$Tag"
