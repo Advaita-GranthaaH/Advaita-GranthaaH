@@ -2,7 +2,7 @@
 
 100% offline study and reading application for **Advaita Vedanta** (`प्रस्थानत्रयी`, `प्रकरणग्रन्थाः`, `स्तोत्राणि`, and `शिष्यग्रन्थाः`) — **39 Sanskrit texts** and their classical commentaries, built natively for **macOS** (SwiftUI + CoreText), **Windows** (WPF + .NET 8), and **Android** (Kotlin + Jetpack Compose).
 
-**Website & Downloads:** https://param1903.github.io/Advaita-GranthaaH/
+**Website & Downloads:** https://advaita-granthaah.github.io/
 
 ---
 
