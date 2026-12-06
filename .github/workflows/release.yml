@@ -185,6 +185,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           ls -lh release-assets/
           if gh release view "$TAG" >/dev/null 2>&1; then
@@ -195,6 +196,16 @@ jobs:
             NOTES_FILE=$(mktemp)
             {
               echo "अद्वैतग्रन्थाः — 100% offline Sanskrit Advaita Vedanta reader for **macOS**, **Windows**, and **Android**."
+              echo ""
+              echo "## Downloads & Install Notes"
+              echo ""
+              echo "- **macOS** (\`Advaita.GranthaaH_${VERSION}_universal.dmg\`) — Not Apple-notarized. After dragging \`Advaita GranthaaH.app\` to **Applications**, run:"
+              echo '  ```bash'
+              echo '  xattr -cr "/Applications/Advaita GranthaaH.app"'
+              echo '  ```'
+              echo "  *(Or allow via **System Settings → Privacy & Security → Open Anyway**.)*"
+              echo "- **Windows** (\`Advaita.GranthaaH_${VERSION}_win-x64-setup.exe\`) — Not Authenticode-signed. If SmartScreen shows *\"Windows protected your PC\"*, click **More info → Run anyway**."
+              echo "- **Android** (\`AdvaitaGranthaaH-Offline-v${VERSION}.apk\`) — Sideloaded APK (zero permissions). Allow **\"Install unknown apps\"** when prompted (or tap **More details → Install anyway** if Play Protect prompts)."
               echo ""
               echo "## Changelog"
               echo ""
