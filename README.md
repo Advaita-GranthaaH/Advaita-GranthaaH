@@ -71,6 +71,13 @@ cd android && gradle assembleDebug
 
 ---
 
+## Attribution & Non-Commercial Notice
+
+- All Sanskrit texts and classical commentaries are sourced from **[Advaita Sharada (Sri Sringeri Sharada Peetham)](https://advaitasharada.sringeri.net/)**.
+- **Advaita GranthaaH** is a free, open-source, non-commercial study and reading tool.
+
+---
+
 ## License
 
 Released under the [MIT License](LICENSE).
