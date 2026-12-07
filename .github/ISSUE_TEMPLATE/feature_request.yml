@@ -1,0 +1,38 @@
+name: Feature Request / नूतन-सुझावः
+description: Suggest a new feature, study capability, or UI improvement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: checkboxes
+    id: platforms
+    attributes:
+      label: Target Platform(s)
+      options:
+        - label: macOS (`macos-swift/`)
+        - label: Windows (`windows-native/`)
+        - label: Android (`android/`)
+        - label: Website / Docs
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / Study Need
+      description: Describe the study workflow or pain point this feature would solve.
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Suggested Solution
+      description: Describe how you envision the feature working (keep 100% offline & Sanskrit-first UI in mind).
+    validations:
+      required: true
+
+  - type: textarea
+    id: examples
+    attributes:
+      label: Mockups, Screenshots, or References (Optional)
+      description: Attach any sketches, screenshots, or examples.
+    validations:
+      required: false

@@ -1,0 +1,32 @@
+name: PR Triage
+
+# pull_request_target so forked PRs receive the comment safely (API call only, no checkout).
+on:
+  pull_request_target:
+    types: [opened]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  welcome:
+    if: ${{ !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association) }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Comment on external PR
+        uses: actions/github-script@v7
+        with:
+          script: |
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: [
+                "Thanks for opening a PR for **Advaita GranthaaH**! A maintainer will review it soon.",
+                "",
+                "Please double-check that your PR description includes:",
+                "- A linked issue (`Closes #...`, if applicable)",
+                "- A **Before & After screen recording** (for UI/bug fixes; an **After** recording for new UI, or `Not applicable` for docs/CI-only changes)",
+                "- Confirmation that the app remains **100% offline** with **pure Sanskrit UI**",
+              ].join("\n"),
+            });

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Website & Downloads (अद्वैतग्रन्थाः)
+    url: https://advaita-granthaah.github.io/
+    about: Download the latest macOS, Windows, and Android releases or browse the 39-text catalog.
+  - name: Source Texts — Advaita Sharada (Sri Sringeri Sharada Peetham)
+    url: https://advaitasharada.sringeri.net/
+    about: Upstream source for all Sanskrit texts and classical commentaries.

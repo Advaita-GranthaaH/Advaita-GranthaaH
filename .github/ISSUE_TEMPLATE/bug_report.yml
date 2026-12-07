@@ -1,0 +1,91 @@
+name: Bug Report / दोषनिवेदनम्
+description: Report a crash, UI glitch, search issue, or platform bug (macOS, Windows, Android)
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform / यन्त्रम्
+      description: Which platform or component is affected?
+      options:
+        - macOS (.dmg / Homebrew)
+        - Windows (WPF .NET 8)
+        - Android (.apk)
+        - Website (advaita-granthaah.github.io)
+        - All Platforms
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: App Version / संस्करणम्
+      description: Check About / Settings or your downloaded filename.
+      placeholder: "e.g. v1.0.35"
+    validations:
+      required: true
+
+  - type: input
+    id: os_device
+    attributes:
+      label: OS & Device Details
+      description: Operating system version and hardware/device model.
+      placeholder: "e.g. macOS 15.2 (Apple Silicon), Windows 11 23H2, Android 14 (Pixel 7)"
+    validations:
+      required: false
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Issue Faced / समस्या-विवरणम्
+      description: Clearly describe what happened and what you expected to happen.
+      placeholder: "Describe the bug..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce / पुनरुत्पादन-सोपानानि
+      description: Exact steps to recreate the issue.
+      value: |
+        1. Open ...
+        2. Navigate to ...
+        3. Click / Tap ...
+        4. Observe error: ...
+    validations:
+      required: true
+
+  - type: input
+    id: grantha_location
+    attributes:
+      label: Grantha / Section (if applicable)
+      description: Which text or section were you reading when this occurred?
+      placeholder: "e.g. ब्रह्मसूत्राणि → द्वितीयः अध्यायः → प्रथमः पादः"
+    validations:
+      required: false
+
+  - type: textarea
+    id: media
+    attributes:
+      label: Screen Recording or Screenshot / चलच्चित्रम् अथवा चित्रम्
+      description: Mandatory — drag and drop an MP4 screen recording or screenshot showing the issue (for CLI/build crashes, paste the terminal log).
+    validations:
+      required: true
+
+  - type: textarea
+    id: suggested_solution
+    attributes:
+      label: Suggested Solution / Additional Context (Optional)
+      description: Any ideas on how to fix it, or crash logs / error messages.
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Pre-submission Checklist
+      options:
+        - label: I checked that I am using the latest release and searched existing open issues.
+          required: true

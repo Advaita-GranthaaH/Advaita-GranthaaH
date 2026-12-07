@@ -1,0 +1,62 @@
+name: Sanskrit Text / Commentary Issue (पाठदोषः)
+description: Report a Devanagari typo, missing verse/sutra, wrong division label, or commentary mismatch
+title: "[Text]: "
+labels: ["corpus"]
+body:
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform / यन्त्रम्
+      options:
+        - All Platforms
+        - macOS
+        - Windows
+        - Android
+    validations:
+      required: true
+
+  - type: input
+    id: grantha
+    attributes:
+      label: Grantha Name / ग्रन्थनाम
+      placeholder: "e.g. बृहदारण्यकोपनिषत्, ब्रह्मसूत्राणि, विवेकचूडामणिः"
+    validations:
+      required: true
+
+  - type: input
+    id: location
+    attributes:
+      label: Exact Location (Chapter / Pada / Sutra / Mantra)
+      placeholder: "e.g. १.१.४, or तृतीयः अध्यायः → द्वितीयः पादः"
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: layer
+    attributes:
+      label: Affected Layer / विभागः
+      options:
+        - label: Moola (मूलम्)
+        - label: Bhashya (भाष्यम्)
+        - label: Teeka / Vyakhya (टीका)
+        - label: Division / TOC Label (विभागनाम)
+        - label: Search Indexing (अन्वेषणम्)
+
+  - type: textarea
+    id: correction
+    attributes:
+      label: Current Text vs Expected Correction
+      description: Paste the text currently shown in the app and what it should be (with reference to Advaita Sharada if possible).
+      placeholder: |
+        **Shown in app:** ...
+        **Expected:** ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Screenshot (Optional)
+      description: Drag and drop a screenshot showing the text rendering or mismatch.
+    validations:
+      required: false
