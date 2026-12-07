@@ -173,6 +173,8 @@ jobs:
   publish-release:
     needs: [prepare, build-android, build-macos, build-windows]
     runs-on: ubuntu-latest
+    outputs:
+      dmg_sha256: ${{ steps.checksum.outputs.dmg_sha256 }}
     steps:
       - uses: actions/checkout@v4
 
@@ -180,6 +182,15 @@ jobs:
         with:
           path: release-assets
           merge-multiple: true
+
+      - name: Compute macOS DMG SHA-256
+        id: checksum
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          SHA256=$(sha256sum "release-assets/Advaita.GranthaaH_${VERSION}_universal.dmg" | awk '{print $1}')
+          echo "dmg_sha256=${SHA256}" >> "$GITHUB_OUTPUT"
+          echo "macOS DMG SHA-256: ${SHA256}"
 
       - name: Publish Unified GitHub Release
         env:
@@ -199,7 +210,7 @@ jobs:
               echo ""
               echo "## Downloads & Install Notes"
               echo ""
-              echo "- **macOS** (\`Advaita.GranthaaH_${VERSION}_universal.dmg\`) — Not Apple-notarized. After dragging \`Advaita GranthaaH.app\` to **Applications**, run:"
+              echo "- **macOS** (\`Advaita.GranthaaH_${VERSION}_universal.dmg\`) — Not Apple-notarized. Install via Homebrew (\`brew install --cask GranthaSangraha/tap/advaita-granthaah\`), or after dragging \`Advaita GranthaaH.app\` to **Applications**, run:"
               echo '  ```bash'
               echo '  xattr -cr "/Applications/Advaita GranthaaH.app"'
               echo '  ```'
@@ -219,3 +230,54 @@ jobs:
               --title "Advaita GranthaaH $TAG" \
               --notes-file "$NOTES_FILE"
           fi
+
+  update-homebrew-tap:
+    needs: [prepare, publish-release]
+    runs-on: ubuntu-latest
+    env:
+      TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+      DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      SHA256: ${{ needs.publish-release.outputs.dmg_sha256 }}
+    steps:
+      - name: Update GranthaSangraha/homebrew-tap Cask
+        run: |
+          if [ -n "$TAP_TOKEN" ]; then
+            git clone "https://x-access-token:${TAP_TOKEN}@github.com/GranthaSangraha/homebrew-tap.git" tap-repo
+          elif [ -n "$DEPLOY_KEY" ]; then
+            mkdir -p ~/.ssh
+            printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/homebrew_tap_key
+            chmod 600 ~/.ssh/homebrew_tap_key
+            ssh-keyscan -H github.com >> ~/.ssh/known_hosts 2>/dev/null
+            export GIT_SSH_COMMAND="ssh -i ~/.ssh/homebrew_tap_key -o IdentitiesOnly=yes"
+            git clone git@github.com:GranthaSangraha/homebrew-tap.git tap-repo
+          else
+            echo "WARNING: Neither HOMEBREW_TAP_TOKEN nor HOMEBREW_TAP_DEPLOY_KEY is configured; skipping Homebrew tap update."
+            exit 0
+          fi
+
+          cd tap-repo
+          python3 - << 'PY'
+          import os, re
+          from pathlib import Path
+
+          version = os.environ["VERSION"]
+          sha256 = os.environ["SHA256"]
+          cask = Path("Casks/advaita-granthaah.rb")
+          text = cask.read_text(encoding="utf-8")
+          text, n1 = re.subn(r'^(\s*version\s+)"[^"]+"', rf'\1"{version}"', text, count=1, flags=re.M)
+          text, n2 = re.subn(r'^(\s*sha256\s+)"[^"]+"', rf'\1"{sha256}"', text, count=1, flags=re.M)
+          assert n1 == 1 and n2 == 1, f"Failed to update cask fields: n1={n1}, n2={n2}"
+          cask.write_text(text, encoding="utf-8")
+          PY
+
+          if git diff --quiet; then
+            echo "Cask already at v${VERSION} (${SHA256}); nothing to commit."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/advaita-granthaah.rb
+          git commit -m "advaita-granthaah ${VERSION}"
+          git push origin HEAD:main
