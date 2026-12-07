@@ -702,6 +702,8 @@ def parse_chunk_entries(
 def division_unit_for(item: dict) -> tuple[str, str]:
     bid = item["id"]
     col = item.get("collection", "")
+    if bid == "vishnu_sahasranama":
+        return ("विभागः", "विभागाः")
     if col == "stotra":
         return ("स्तोत्रम्", "स्तोत्राणि")
     if bid == "isha":
@@ -783,10 +785,24 @@ def main():
         default=OUT_DIR,
         help="Directory to write JSON corpus files (default: corpus_json or $OUT_DIR).",
     )
+    parser.add_argument(
+        "--curated-only",
+        action="store_true",
+        help="Only merge scripts/curated/*.json into an existing --out-dir without scraping advaitasharada.",
+    )
     args = parser.parse_args()
     OUT_DIR = args.out_dir
 
     os.makedirs(OUT_DIR, exist_ok=True)
+    if args.curated_only:
+        cat_path = os.path.join(OUT_DIR, "catalog.json")
+        catalog = json.load(open(cat_path, encoding="utf-8")) if os.path.exists(cat_path) else []
+        merge_curated_books(OUT_DIR, catalog)
+        with open(cat_path, "w", encoding="utf-8") as f:
+            json.dump(catalog, f, ensure_ascii=False, indent=2)
+        print(f"Merged curated books into {OUT_DIR} (catalog now has {len(catalog)} texts)")
+        return
+
     session = requests.Session()
     catalog = []
 
@@ -892,10 +908,55 @@ def main():
             print(f"  [ERROR] Could not fetch {page_url}")
         time.sleep(0.12)
 
+    merge_curated_books(OUT_DIR, catalog)
+
     with open(os.path.join(OUT_DIR, "catalog.json"), "w", encoding="utf-8") as f:
         json.dump(catalog, f, ensure_ascii=False, indent=2)
 
     print(f"\nDone! Wrote {len(catalog)} texts to {OUT_DIR}")
+
+
+def merge_curated_books(out_dir: str, catalog: list[dict]):
+    """Merge static curated texts (e.g., scripts/curated/*.json) into out_dir and catalog."""
+    curated_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "curated")
+    if not os.path.isdir(curated_dir):
+        return
+    existing_ids = {c["id"] for c in catalog}
+    for fname in sorted(os.listdir(curated_dir)):
+        if not fname.endswith(".json"):
+            continue
+        src = os.path.join(curated_dir, fname)
+        with open(src, encoding="utf-8") as f:
+            book = json.load(f)
+        bid = book["id"]
+        out_file = f"{bid}.json"
+        with open(os.path.join(out_dir, out_file), "w", encoding="utf-8") as f:
+            json.dump(book, f, ensure_ascii=False, indent=2)
+        teeka_opts = book.get("teekaOptions", [])
+        unit_sa, unit_plural_sa = division_unit_for(book)
+        cat_entry = {
+            "id": bid,
+            "collection": book["collection"],
+            "category": book.get("category", book["collection"]),
+            "titleSa": book["titleSa"],
+            "titleEn": book["titleEn"],
+            "authorSa": book.get("authorSa", ""),
+            "teekaNameSa": book.get("teekaNameSa", ""),
+            "teekaNames": [t["nameSa"] for t in teeka_opts],
+            "chapterCount": len(book.get("chapters", [])),
+            "chapterUnitSa": book.get("chapterUnitSa") or unit_sa,
+            "chapterUnitPluralSa": book.get("chapterUnitPluralSa") or unit_plural_sa,
+            "file": out_file,
+        }
+        if bid in existing_ids:
+            for idx, c in enumerate(catalog):
+                if c["id"] == bid:
+                    catalog[idx] = cat_entry
+                    break
+        else:
+            catalog.append(cat_entry)
+            existing_ids.add(bid)
+        print(f"  Merged curated book: {book['titleEn']} ({out_file})")
 
 
 if __name__ == "__main__":

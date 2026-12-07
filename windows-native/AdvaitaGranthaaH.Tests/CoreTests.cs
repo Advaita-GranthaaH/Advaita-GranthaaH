@@ -46,7 +46,12 @@ public sealed class CoreTests : IDisposable
         Assert.True(db.IsCorpusOpen);
 
         var state = new AppState(db);
-        Assert.Equal(39, state.Catalog.Count);
+        Assert.Equal(40, state.Catalog.Count);
+
+        state.OpenBook("vishnu_sahasranama");
+        Assert.NotNull(state.ActiveBook);
+        Assert.Equal(3, state.Chapters.Count);
+        Assert.True(state.Entries.Count > 0);
 
         state.OpenBook("brahmasutra");
         Assert.NotNull(state.ActiveBook);
@@ -63,6 +68,9 @@ public sealed class CoreTests : IDisposable
         var (_, hits) = db.SearchCorpus("ब्रह्मजिज्ञासा", "brahmasutra", 10);
         Assert.NotEmpty(hits);
         Assert.Contains(hits, h => h.SnippetText.Contains('«'));
+
+        var (_, vsHits) = db.SearchCorpus("विष्णुर्वषट्कारो", "vishnu_sahasranama", 10);
+        Assert.NotEmpty(vsHits);
     }
 
     [Fact]
@@ -120,6 +128,7 @@ public sealed class CoreTests : IDisposable
         Assert.Equal("१२३०", SanskritFormat.ToDevaNum(1230));
         Assert.Equal("४ अध्यायाः", SanskritFormat.FormatDivisionCount("brahmasutra", "prasthana", 4));
         Assert.Equal("१ स्तोत्रम्", SanskritFormat.FormatDivisionCount("dakshinamurti", "stotra", 1));
+        Assert.Equal("३ विभागाः", SanskritFormat.FormatDivisionCount("vishnu_sahasranama", "stotra", 3));
 
         var dark = AppPaletteSpec.Resolve("system", 0.5, systemIsDark: true);
         Assert.True(dark.IsDark);

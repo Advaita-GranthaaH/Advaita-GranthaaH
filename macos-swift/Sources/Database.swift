@@ -102,6 +102,9 @@ enum SanskritFormat {
     }
 
     static func divisionTerms(bookId: String, collection: String) -> (String, String) {
+        if bookId == "vishnu_sahasranama" {
+            return ("विभागः", "विभागाः")
+        }
         if collection == "stotra" {
             return ("स्तोत्रम्", "स्तोत्राणि")
         }

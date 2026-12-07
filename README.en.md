@@ -2,7 +2,7 @@
 
 # अद्वैतग्रन्थाः (Advaita GranthaaH)
 
-100% offline study and reading application for **Advaita Vedanta** (`प्रस्थानत्रयी`, `प्रकरणग्रन्थाः`, `स्तोत्राणि`, and `शिष्यग्रन्थाः`) — **39 Sanskrit texts** and their classical commentaries, built natively for **macOS** (SwiftUI + CoreText), **Windows** (WPF + .NET 8), and **Android** (Kotlin + Jetpack Compose).
+100% offline study and reading application for **Advaita Vedanta** (`प्रस्थानत्रयी`, `प्रकरणग्रन्थाः`, `स्तोत्राणि`, and `शिष्यग्रन्थाः`) — **40 Sanskrit texts** and their classical commentaries, built natively for **macOS** (SwiftUI + CoreText), **Windows** (WPF + .NET 8), and **Android** (Kotlin + Jetpack Compose).
 
 **Website & Downloads:** https://advaita-granthaah.github.io/
 
@@ -60,10 +60,10 @@ https://github.com/user-attachments/assets/f23a0cd2-3745-4d30-9113-bb0a47c70e52
 
 ## Study Features (macOS, Windows & Android)
 
-- **100% Sanskrit UI**: Exact Sanskrit division units across all 39 granthas (`विभागः`, `खण्डः`, `प्रश्नः`, `मुण्डकम्`, `प्रकरणम्`, `वल्ली`, `अध्यायः`, `परिच्छेदः`, `सूत्रम्`, `स्तोत्रम्`).
+- **100% Sanskrit UI**: Exact Sanskrit division units across all 40 granthas (`विभागः`, `खण्डः`, `प्रश्नः`, `मुण्डकम्`, `प्रकरणम्`, `वल्ली`, `अध्यायः`, `परिच्छेदः`, `सूत्रम्`, `स्तोत्रम्`).
 - **3-Pane Reader + `पार्श्वे` (Side-by-Side)**: Simultaneous Moola, Bhashya, and selectable Teeka views (`रत्नप्रभा`, `न्यायनिर्णयः`, `भामतीव्याख्या`, `पञ्चपादिका`, `आनन्दगिरिटीका`, `बृहदारण्यकवार्तिकम्`, `वनमालाव्याख्या`, `तैत्तिरीयवार्तिकम्`, etc.), including responsive tablet/desktop layouts.
 - **Hierarchical Navigation**: Chapter pills, Pada pills (`प्रथमः पादः` .. `चतुर्थः पादः`), Adhikarana badges, and `↑` / `↓` jump arrows at every level.
-- **Instant Offline Search**: Devanagari matra-aware full-text search across all 39 texts (SQLite FTS5 on macOS/Windows, full-text in-memory search on Android) with highlighted snippets and whole-corpus or current-book filtering.
+- **Instant Offline Search**: Devanagari matra-aware full-text search across all 40 texts (SQLite FTS5 on macOS/Windows, full-text in-memory search on Android) with highlighted snippets and whole-corpus or current-book filtering.
 - **Themes & Typography (`अआ`)**: System-matched `स्वतः` default, `पत्रम्` (Sepia with Warmth slider), `शुक्लम्` (Light), and `रात्रिः` (Dark), plus font size and line spacing controls.
 - **Bookmarks, Citation Copy & Welcome Tour**: Multi-window on macOS/Windows, zero-permission offline APK on Android, copy with citation, bookmarks (`चिह्नितानि`), and 6-step Sanskrit Welcome Tour (`स्वागत-परिचयः`).
 
@@ -97,7 +97,7 @@ cd android && gradle assembleDebug
 
 ## Corpus Pipeline & Unified Releases
 
-- `scripts/fetch_advaita_sharada.py` — Unified scraper fetching all 39 texts + commentaries (`--out-dir` defaults to `corpus_json/` for Desktop; CI passes `android/app/src/main/assets/advaita_granthaah` for Android).
+- `scripts/fetch_advaita_sharada.py` — Unified scraper fetching all texts + commentaries and merging curated texts in `scripts/curated/` (`--out-dir` defaults to `corpus_json/` for Desktop; CI passes `android/app/src/main/assets/advaita_granthaah` for Android).
 - `scripts/build_corpus_db.py` — Indexes the corpus into `resources/corpus.sqlite` (SQLite FTS5 with Devanagari `tokenchars`).
 - `VERSION` — Single source of truth for unified version numbers across macOS, Windows, and Android.
 - `.github/workflows/release.yml` — Tagging `v<VERSION>` (or triggering via `workflow_dispatch`) builds `.dmg` (macOS), `setup.exe` (Windows), and `.apk` (Android) in parallel and publishes them to one unified GitHub Release.
@@ -108,7 +108,7 @@ cd android && gradle assembleDebug
 ## Attribution & Non-Commercial Notice
 
 - All Sanskrit texts and classical commentaries are sourced from<br>
-  **[Advaita Sharada (Sri Sringeri Sharada Peetham)](https://advaitasharada.sringeri.net/)**.
+  **[Advaita Sharada (Sri Sringeri Sharada Peetham)](https://advaitasharada.sringeri.net/)** and curated public-domain Devanagari editions (*Śrī Viṣṇu Sahasranāma Stotram & Śāṅkara Bhāṣyam* via Sri Vani Vilas Press / Ambuda & Sanskrit Wikisource).
 - **Advaita GranthaaH** is a free, open-source, non-commercial study and reading tool.
 
 ---
