@@ -28,6 +28,10 @@ public static class SanskritFormat
 
     public static (string Singular, string Plural) DivisionTerms(string bookId, string collection)
     {
+        if (bookId == "vishnu_sahasranama")
+        {
+            return ("विभागः", "विभागाः");
+        }
         if (collection == "stotra")
         {
             return ("स्तोत्रम्", "स्तोत्राणि");

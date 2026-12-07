@@ -51,6 +51,7 @@ data class ScriptureBook(
 }
 
 fun defaultDivisionPair(bookId: String, collection: String): Pair<String, String> = when {
+    bookId == "vishnu_sahasranama" -> "विभागः" to "विभागाः"
     collection == "stotra" -> "स्तोत्रम्" to "स्तोत्राणि"
     bookId == "isha" -> "विभागः" to "विभागाः"
     bookId == "kena_pada" || bookId == "kena_vakya" -> "खण्डः" to "खण्डाः"
