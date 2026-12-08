@@ -645,7 +645,7 @@ fun ReaderScreen(
                                     val event = awaitPointerEvent()
                                     val next = event.changes.firstOrNull { it.id == down.id } ?: break
                                     change = next
-                                    moved += next.positionChange().getDistance()
+                                    moved += (next.position - next.previousPosition).getDistance()
                                     if (next.isConsumed || moved > viewConfiguration.touchSlop) {
                                         consumed = true
                                     }
