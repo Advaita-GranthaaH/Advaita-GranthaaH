@@ -88,8 +88,7 @@ dotnet publish windows-native/AdvaitaGranthaaH.Wpf/AdvaitaGranthaaH.Wpf.csproj `
 
 ### Android
 ```bash
-mkdir -p android/app/src/main/assets/advaita_granthaah
-cp corpus_json/*.json android/app/src/main/assets/advaita_granthaah/
+python3 scripts/export_corpus_json.py --db resources/corpus.sqlite --out-dir android/app/src/main/assets/advaita_granthaah
 cd android && gradle assembleDebug
 ```
 
@@ -97,7 +96,8 @@ cd android && gradle assembleDebug
 
 ## Corpus Pipeline & Unified Releases
 
-- `scripts/fetch_advaita_sharada.py` — Unified scraper fetching all texts + commentaries and merging curated texts in `scripts/curated/` (`--out-dir` defaults to `corpus_json/`). Run manually only when refreshing `corpus_json/`; both Desktop and Android release builds bundle directly from `corpus_json/*.json` without scraping on every release.
+- `scripts/fetch_advaita_sharada.py` — Unified scraper fetching all texts + commentaries and merging curated texts in `scripts/curated/` (`--out-dir` defaults to `corpus_json/`, which is gitignored). Run manually only when refreshing the corpus, then rebuild `resources/corpus.sqlite` with `scripts/build_corpus_db.py`.
+- `scripts/export_corpus_json.py` — Exports the committed `resources/corpus.sqlite` into JSON assets for Android builds (`release.yml`), avoiding per-release scraping and keeping `resources/corpus.sqlite` as the single committed source of truth.
 - `scripts/build_corpus_db.py` — Indexes the corpus into `resources/corpus.sqlite` (SQLite FTS5 with Devanagari `tokenchars`).
 - `VERSION` — Single source of truth for unified version numbers across macOS, Windows, and Android.
 - `.github/workflows/release.yml` — Tagging `v<VERSION>` (or triggering via `workflow_dispatch`) builds `.dmg` (macOS), `setup.exe` (Windows), and `.apk` (Android) in parallel and publishes them to one unified GitHub Release.
