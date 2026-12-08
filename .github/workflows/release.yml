@@ -47,10 +47,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Bundle & Verify Advaita GranthaaH corpus from repo
+      - name: Export & Verify Advaita GranthaaH corpus from repo SQLite
         run: |
-          mkdir -p android/app/src/main/assets/advaita_granthaah
-          cp corpus_json/*.json android/app/src/main/assets/advaita_granthaah/
+          python3 scripts/export_corpus_json.py --db resources/corpus.sqlite --out-dir android/app/src/main/assets/advaita_granthaah
           python3 -c "import json, os; d='android/app/src/main/assets/advaita_granthaah'; c=json.load(open(os.path.join(d,'catalog.json'))); assert len(c)>=40, f'Expected >=40 texts, got {len(c)}'; counts=[sum(len(ch['entries']) for ch in json.load(open(os.path.join(d,x['file'])))['chapters']) for x in c]; assert all(n>0 for n in counts), f'Empty text found: {counts}'; bs=json.load(open(os.path.join(d,'brahmasutra.json'))); assert len(bs['chapters'])==4, f'Expected 4 BS chapters, got {len(bs[\"chapters\"])}'; vs=json.load(open(os.path.join(d,'vishnu_sahasranama.json'))); assert len(vs['chapters'])==3, f'Expected 3 VS chapters, got {len(vs[\"chapters\"])}'; print('Verified corpus:', len(c), 'texts,', sum(counts), 'total entries')"
 
       - uses: actions/setup-java@v4
