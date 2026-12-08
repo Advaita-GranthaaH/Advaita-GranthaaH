@@ -88,8 +88,8 @@ dotnet publish windows-native/AdvaitaGranthaaH.Wpf/AdvaitaGranthaaH.Wpf.csproj `
 
 ### Android
 ```bash
-pip install requests beautifulsoup4 lxml
-python scripts/fetch_advaita_sharada.py --out-dir android/app/src/main/assets/advaita_granthaah
+mkdir -p android/app/src/main/assets/advaita_granthaah
+cp corpus_json/*.json android/app/src/main/assets/advaita_granthaah/
 cd android && gradle assembleDebug
 ```
 
@@ -97,7 +97,7 @@ cd android && gradle assembleDebug
 
 ## ग्रन्थसङ्ग्रह-प्रणाली एकीकृत-संस्करणानि च
 
-- `scripts/fetch_advaita_sharada.py` — ४० ग्रन्थान् सटीकान् आनयति (`scripts/curated/` सहितम्; `--out-dir` संगणकाय `corpus_json/`, CI मध्ये Android कृते `android/app/src/main/assets/advaita_granthaah`)।
+- `scripts/fetch_advaita_sharada.py` — ४० ग्रन्थान् सटीकान् `corpus_json/` मध्ये आनयति (`scripts/curated/` सहितम्)। `corpus_json/` नवीकरणीयम् चेत् एव हस्तेन चालनीया; संगणक-तथा-Android-CI-निर्माणाः प्रतिसंस्करणं जालात् अनानीय `corpus_json/*.json` तः एव साक्षात् सङ्गृह्णन्ति।
 - `scripts/build_corpus_db.py` — `resources/corpus.sqlite` मध्ये देवनागरी-`tokenchars` सहितं SQLite FTS5 कोषं निर्माति।
 - `VERSION` — macOS, Windows, Android इत्येतेषां सर्वेषां कृते एकं संस्करण-सङ्ख्या-मूलम्।
 - `.github/workflows/release.yml` — `v<VERSION>` इत्यस्य टङ्कने (अथवा `workflow_dispatch` द्वारा) macOS `.dmg`, Windows `setup.exe`, Android `.apk` च युगपत् निर्माय एकस्मिन् GitHub Release मध्ये प्रकाशयति।
