@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.*
@@ -52,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.advaitagranthaah.reader.data.DEFAULT_SEPIA_WARMTH
 import com.advaitagranthaah.reader.data.OrientationLock
 import com.advaitagranthaah.reader.model.BookmarkItem
 import com.advaitagranthaah.reader.model.ReadingTheme
@@ -59,6 +61,8 @@ import com.advaitagranthaah.reader.model.ScriptureBook
 import com.advaitagranthaah.reader.model.TeekaOption
 import com.advaitagranthaah.reader.model.VerseEntry
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 private data class BookSearchHit(
@@ -85,6 +89,7 @@ fun ReaderScreen(
     bookmarks: List<BookmarkItem>,
     onBack: () -> Unit,
     onChapterChanged: (Int) -> Unit,
+    onPositionChanged: (chapter: Int, entryId: String) -> Unit,
     onFontSizeChanged: (Float) -> Unit,
     onSepiaWarmthChanged: (Float) -> Unit,
     onLineSpacingChanged: (Float) -> Unit,
@@ -238,6 +243,20 @@ fun ReaderScreen(
             listState.scrollToItem(targetIndex)
             pendingScrollEntryId = null
         }
+    }
+
+    // Persist the verse that is actually being read (debounced so scrolling does
+    // not write on every frame).
+    val latestOnPositionChanged by rememberUpdatedState(onPositionChanged)
+    LaunchedEffect(currentChapterNum, entries) {
+        snapshotFlow { listState.firstVisibleItemIndex }
+            .distinctUntilChanged()
+            .collectLatest { index ->
+                delay(400)
+                entries.getOrNull(index)?.let { entry ->
+                    latestOnPositionChanged(currentChapterNum, entry.id)
+                }
+            }
     }
 
     val activeSubIdx = subSections.indexOfFirst { it.first == activeSubSection }
@@ -496,11 +515,23 @@ fun ReaderScreen(
                             BadgedBox(
                                 badge = {
                                     if (bookBookmarks.isNotEmpty()) {
-                                        Badge(
-                                            containerColor = MaterialTheme.colorScheme.primary,
-                                            contentColor = MaterialTheme.colorScheme.onPrimary
+                                        Box(
+                                            modifier = Modifier
+                                                .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.primary)
+                                                .padding(horizontal = 4.dp),
+                                            contentAlignment = Alignment.Center
                                         ) {
-                                            Text(bookBookmarks.size.toString())
+                                            Text(
+                                                text = bookBookmarks.size.toString(),
+                                                color = MaterialTheme.colorScheme.onPrimary,
+                                                fontSize = 10.sp,
+                                                lineHeight = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
                                         }
                                     }
                                 }
@@ -1669,15 +1700,37 @@ fun ReadingSettingsSheet(
                 }
             }
             if (readingTheme == ReadingTheme.SEPIA) {
-                Text(
-                    t(
-                        lang,
-                        "पत्र-च्छाया : ${(sepiaWarmth * 100).toInt()}%",
-                        "Sepia warmth: ${(sepiaWarmth * 100).toInt()}%"
-                    ),
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(top = 6.dp)
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        t(
+                            lang,
+                            "पत्र-च्छाया : ${(sepiaWarmth * 100).toInt()}%",
+                            "Sepia warmth: ${(sepiaWarmth * 100).toInt()}%"
+                        ),
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(
+                        onClick = { onSepiaWarmthChanged(DEFAULT_SEPIA_WARMTH) },
+                        enabled = sepiaWarmth != DEFAULT_SEPIA_WARMTH,
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = t(
+                                lang,
+                                "पत्र-च्छायां १५% इति पुनःस्थापय",
+                                "Reset sepia warmth to 15%"
+                            ),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
                 Slider(
                     value = sepiaWarmth,
                     onValueChange = onSepiaWarmthChanged,

@@ -3,6 +3,7 @@ package com.advaitagranthaah.reader.ui
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -13,12 +14,12 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkRemove
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MenuBook
@@ -48,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.advaitagranthaah.reader.R
+import com.advaitagranthaah.reader.data.LastReadPosition
 import com.advaitagranthaah.reader.data.OrientationLock
 import com.advaitagranthaah.reader.model.BookmarkItem
 import com.advaitagranthaah.reader.model.CatalogItem
@@ -79,7 +81,7 @@ private const val GITHUB_URL = "https://github.com/GranthaSangraha/Advaita-Grant
 fun HomeScreen(
     catalog: List<CatalogItem>,
     bookmarks: List<BookmarkItem>,
-    lastRead: Pair<String, Int>?,
+    lastRead: LastReadPosition?,
     readingTheme: ReadingTheme,
     sepiaWarmth: Float,
     fontSize: Float,
@@ -183,7 +185,7 @@ fun HomeScreen(
     }
 
     val lastReadItem = remember(catalog, lastRead) {
-        lastRead?.let { (id, _) -> catalog.find { it.id == id } }
+        lastRead?.let { position -> catalog.find { it.id == position.bookId } }
     }
 
     val isTablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
@@ -372,7 +374,7 @@ fun HomeScreen(
                     modifier = Modifier.weight(1f),
                     icon = {
                         Icon(
-                            Icons.Default.Code,
+                            painterResource(R.drawable.ic_github),
                             contentDescription = null,
                             modifier = Modifier.size(22.dp)
                         )
@@ -419,12 +421,50 @@ fun HomeScreen(
                         val continueTarget = lastRead
                         val continueItem = lastReadItem
                         if (continueTarget != null && continueItem != null) {
-                            IconButton(onClick = {
-                                onOpenBook(continueItem, continueTarget.second, null, null)
-                            }) {
-                                Icon(
-                                    Icons.Default.PlayArrow,
-                                    contentDescription = t(lang, "अनुवर्त्यताम्", "Continue")
+                            Column(
+                                modifier = Modifier
+                                    .clickable {
+                                        onOpenBook(
+                                            continueItem,
+                                            continueTarget.chapterNumber,
+                                            continueTarget.entryId,
+                                            null
+                                        )
+                                    }
+                                    .padding(start = 4.dp, end = 14.dp, top = 2.dp, bottom = 2.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Default.PlayArrow,
+                                        contentDescription = t(lang, "अनुवर्त्यताम्", "Continue"),
+                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Text(
+                                    text = t(lang, "अनुवर्त्यताम्", "Continue"),
+                                    fontSize = 9.sp,
+                                    lineHeight = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                                Text(
+                                    text = continueItem.titleSa,
+                                    fontSize = 8.sp,
+                                    lineHeight = 9.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.widthIn(max = 78.dp)
                                 )
                             }
                         }
@@ -591,46 +631,6 @@ fun HomeScreen(
                         }
                     }
                 } else {
-                    if (lastRead != null && searchQuery.isBlank()) {
-                        val lastItem = catalog.find { it.id == lastRead.first }
-                        if (lastItem != null) {
-                            ElevatedCard(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 4.dp)
-                                    .clickable { onOpenBook(lastItem, lastRead.second, null, null) },
-                                colors = CardDefaults.elevatedCardColors(
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer
-                                )
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        Icons.Default.MenuBook,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
-                                    Spacer(Modifier.width(12.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            t(lang, "अनुवर्त्यताम्", "Continue"),
-                                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp),
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                                        )
-                                        Text(
-                                            "${lastItem.titleSa} • ${if (lang == UiLanguage.EN) lastItem.divisionSingularEn() else lastItem.divisionSingular()} ${lastRead.second}",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
                     if (searchQuery.isBlank() && activeSubFilters.isNotEmpty()) {
                         Row(
                             modifier = Modifier
