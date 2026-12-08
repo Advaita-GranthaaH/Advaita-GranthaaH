@@ -113,7 +113,7 @@ private val tourSteps = listOf(
     )
 )
 
-private fun toDevanagariDigits(number: Int): String {
+fun toDevanagariDigits(number: Int): String {
     val digits = charArrayOf('०', '१', '२', '३', '४', '५', '६', '७', '८', '९')
     return number.toString().map { ch ->
         if (ch in '0'..'9') digits[ch - '0'] else ch

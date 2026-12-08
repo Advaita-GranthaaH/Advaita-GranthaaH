@@ -28,6 +28,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
@@ -41,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.advaitagranthaah.reader.R
+import com.advaitagranthaah.reader.data.OrientationLock
 import com.advaitagranthaah.reader.model.BookmarkItem
 import com.advaitagranthaah.reader.model.CatalogItem
 import com.advaitagranthaah.reader.model.GlobalSearchHit
@@ -72,6 +75,8 @@ fun HomeScreen(
     lastRead: Pair<String, Int>?,
     readingTheme: ReadingTheme,
     sepiaWarmth: Float,
+    fontSize: Float,
+    lineSpacing: Float,
     uiLanguage: UiLanguage,
     onUiLanguageChanged: (UiLanguage) -> Unit,
     initialShowOnboarding: Boolean = false,
@@ -80,7 +85,23 @@ fun HomeScreen(
     onSepiaWarmthChanged: (Float) -> Unit,
     onRemoveBookmark: (BookmarkItem) -> Unit,
     onSearchAll: suspend (String) -> List<GlobalSearchHit>,
-    onOpenBook: (CatalogItem, Int, String?, String?) -> Unit
+    onOpenBook: (CatalogItem, Int, String?, String?) -> Unit,
+    onFontSizeChanged: (Float) -> Unit = {},
+    onLineSpacingChanged: (Float) -> Unit = {},
+    tapZonesEnabled: Boolean = true,
+    onTapZonesEnabledChanged: (Boolean) -> Unit = {},
+    volumeKeysEnabled: Boolean = false,
+    onVolumeKeysEnabledChanged: (Boolean) -> Unit = {},
+    keepScreenOn: Boolean = false,
+    onKeepScreenOnChanged: (Boolean) -> Unit = {},
+    hideTopBar: Boolean = false,
+    onHideTopBarChanged: (Boolean) -> Unit = {},
+    autoHideSeconds: Int = 0,
+    onAutoHideSecondsChanged: (Int) -> Unit = {},
+    orientationLock: OrientationLock = OrientationLock.AUTO,
+    onOrientationLockChanged: (OrientationLock) -> Unit = {},
+    brightness: Float = -1f,
+    onBrightnessChanged: (Float) -> Unit = {}
 ) {
     val lang = uiLanguage
     val collections = remember {
@@ -112,13 +133,21 @@ fun HomeScreen(
     var selectedSubFilter by remember { mutableStateOf("all") }
     var searchQuery by remember { mutableStateOf("") }
     var showBookmarksView by remember { mutableStateOf(false) }
-    var showThemeDialog by remember { mutableStateOf(false) }
+    var showSettingsSheet by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
     var showOnboarding by rememberSaveable { mutableStateOf(initialShowOnboarding) }
     var rootOffset by remember { mutableStateOf(Offset.Zero) }
     val tourTargets = remember { mutableStateMapOf<TourTargetId, Rect>() }
     var globalHits by remember { mutableStateOf<List<GlobalSearchHit>>(emptyList()) }
     var isSearching by remember { mutableStateOf(false) }
+    val searchFocusRequester = remember { FocusRequester() }
+    var searchFocusTick by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(searchFocusTick) {
+        if (searchFocusTick > 0) {
+            runCatching { searchFocusRequester.requestFocus() }
+        }
+    }
 
     BackHandler(enabled = showOnboarding) {
         showOnboarding = false
@@ -284,7 +313,7 @@ fun HomeScreen(
                             Icon(Icons.Default.Info, contentDescription = t(lang, "अद्यतनानि", "Updates"))
                         }
                         IconButton(
-                            onClick = { showThemeDialog = true },
+                            onClick = { showSettingsSheet = true },
                             modifier = Modifier.tourTarget(TourTargetId.THEME)
                         ) {
                             Icon(Icons.Default.Palette, contentDescription = t(lang, "वर्णः", "Theme"))
@@ -310,6 +339,51 @@ fun HomeScreen(
                         }
                     }
                 )
+            },
+            bottomBar = {
+                if (!isTablet) {
+                    NavigationBar {
+                        NavigationBarItem(
+                            selected = !showBookmarksView && searchQuery.isBlank(),
+                            onClick = {
+                                showBookmarksView = false
+                                searchQuery = ""
+                            },
+                            icon = { Icon(Icons.Default.MenuBook, contentDescription = null) },
+                            label = { Text(t(lang, "ग्रन्थालयः", "Library")) }
+                        )
+                        NavigationBarItem(
+                            selected = showBookmarksView && searchQuery.isBlank(),
+                            onClick = {
+                                showBookmarksView = true
+                                searchQuery = ""
+                            },
+                            icon = { Icon(Icons.Default.Bookmark, contentDescription = null) },
+                            label = { Text(t(lang, "चिह्नितानि", "Bookmarks")) }
+                        )
+                        NavigationBarItem(
+                            selected = searchQuery.isNotBlank(),
+                            onClick = {
+                                showBookmarksView = false
+                                searchFocusTick++
+                            },
+                            icon = { Icon(Icons.Default.Search, contentDescription = null) },
+                            label = { Text(t(lang, "अन्वेषणम्", "Search")) }
+                        )
+                        NavigationBarItem(
+                            selected = false,
+                            onClick = { showSettingsSheet = true },
+                            icon = { Icon(Icons.Default.Palette, contentDescription = null) },
+                            label = { Text(t(lang, "प्रदर्शनम्", "Display")) }
+                        )
+                        NavigationBarItem(
+                            selected = false,
+                            onClick = { scope.launch { drawerState.open() } },
+                            icon = { Icon(Icons.Default.Menu, contentDescription = null) },
+                            label = { Text(t(lang, "अधिकम्", "More")) }
+                        )
+                    }
+                }
             }
         ) { padding ->
             Column(
@@ -323,6 +397,7 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .focusRequester(searchFocusRequester)
                         .tourTarget(TourTargetId.SEARCH),
                     placeholder = { Text(t(lang, "ग्रन्थान्वेषणम्", "Search the library")) },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
@@ -651,68 +726,34 @@ fun HomeScreen(
         }
     }
 
-    if (showThemeDialog) {
-        AlertDialog(
-            onDismissRequest = { showThemeDialog = false },
-            title = {
-                Text(
-                    t(lang, "वर्ण-विन्यासः", "Appearance"),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        t(lang, "भाषा", "Language"),
-                        style = MaterialTheme.typography.labelLarge
-                    )
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        UiLanguage.entries.forEach { choice ->
-                            FilterChip(
-                                selected = uiLanguage == choice,
-                                onClick = { onUiLanguageChanged(choice) },
-                                label = { Text(choice.label) }
-                            )
-                        }
-                    }
-                    Text(
-                        t(lang, "वर्णः", "Theme"),
-                        style = MaterialTheme.typography.labelLarge
-                    )
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        ReadingTheme.entries.forEach { theme ->
-                            FilterChip(
-                                selected = readingTheme == theme,
-                                onClick = { onThemeChanged(theme) },
-                                label = { Text(themeLabel(lang, theme)) }
-                            )
-                        }
-                    }
-                    if (readingTheme == ReadingTheme.SEPIA) {
-                        Text(
-                            t(lang, "पत्र-च्छाया : ${(sepiaWarmth * 100).toInt()}%", "Sepia warmth: ${(sepiaWarmth * 100).toInt()}%"),
-                            style = MaterialTheme.typography.labelLarge
-                        )
-                        Slider(
-                            value = sepiaWarmth,
-                            onValueChange = onSepiaWarmthChanged,
-                            valueRange = 0f..1f
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showThemeDialog = false }) {
-                    Text(t(lang, "अस्तु", "Done"))
-                }
-            }
+    if (showSettingsSheet) {
+        ReadingSettingsSheet(
+            lang = lang,
+            uiLanguage = uiLanguage,
+            onUiLanguageChanged = onUiLanguageChanged,
+            readingTheme = readingTheme,
+            onThemeChanged = onThemeChanged,
+            sepiaWarmth = sepiaWarmth,
+            onSepiaWarmthChanged = onSepiaWarmthChanged,
+            fontSize = fontSize,
+            onFontSizeChanged = onFontSizeChanged,
+            lineSpacing = lineSpacing,
+            onLineSpacingChanged = onLineSpacingChanged,
+            tapZonesEnabled = tapZonesEnabled,
+            onTapZonesEnabledChanged = onTapZonesEnabledChanged,
+            volumeKeysEnabled = volumeKeysEnabled,
+            onVolumeKeysEnabledChanged = onVolumeKeysEnabledChanged,
+            keepScreenOn = keepScreenOn,
+            onKeepScreenOnChanged = onKeepScreenOnChanged,
+            hideTopBar = hideTopBar,
+            onHideTopBarChanged = onHideTopBarChanged,
+            autoHideSeconds = autoHideSeconds,
+            onAutoHideSecondsChanged = onAutoHideSecondsChanged,
+            orientationLock = orientationLock,
+            onOrientationLockChanged = onOrientationLockChanged,
+            brightness = brightness,
+            onBrightnessChanged = onBrightnessChanged,
+            onDismiss = { showSettingsSheet = false }
         )
     }
 
