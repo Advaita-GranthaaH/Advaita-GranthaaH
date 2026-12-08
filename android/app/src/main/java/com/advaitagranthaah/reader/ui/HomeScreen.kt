@@ -18,16 +18,20 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkRemove
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -67,6 +71,8 @@ private data class SubFilterDef(
 // No INTERNET permission: updates are a plain browser link.
 private const val RELEASES_URL =
     "https://github.com/GranthaSangraha/Advaita-GranthaaH/releases"
+private const val WEBSITE_URL = "https://advaita-granthaah.github.io/"
+private const val GITHUB_URL = "https://github.com/GranthaSangraha/Advaita-GranthaaH"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -166,6 +172,19 @@ fun HomeScreen(
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+
+    fun openUrl(url: String) {
+        runCatching {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+    }
+
+    val lastReadItem = remember(catalog, lastRead) {
+        lastRead?.let { (id, _) -> catalog.find { it.id == id } }
+    }
 
     val isTablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
     val activeCollection = collections.find { it.id == selectedCollection } ?: collections.first()
@@ -224,6 +243,13 @@ fun HomeScreen(
             HorizontalDivider()
             Spacer(Modifier.height(10.dp))
 
+            val drawerItemColors = NavigationDrawerItemDefaults.colors(
+                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+                selectedTextColor = MaterialTheme.colorScheme.onPrimary,
+                selectedBadgeColor = MaterialTheme.colorScheme.onPrimary
+            )
+
             collections.forEach { col ->
                 val count = catalog.count { it.collection == col.id }
                 NavigationDrawerItem(
@@ -242,6 +268,7 @@ fun HomeScreen(
                         )
                     },
                     badge = { Text(count.toString()) },
+                    colors = drawerItemColors,
                     modifier = Modifier.padding(vertical = 2.dp)
                 )
             }
@@ -250,45 +277,112 @@ fun HomeScreen(
             HorizontalDivider()
             Spacer(Modifier.height(10.dp))
 
-            NavigationDrawerItem(
-                selected = showBookmarksView,
-                onClick = {
-                    showBookmarksView = true
-                    searchQuery = ""
-                    onItemSelected()
-                },
-                icon = { Icon(Icons.Default.Bookmark, contentDescription = null) },
-                label = { Text(t(lang, "चिह्नितानि", "Bookmarks")) },
-                badge = {
-                    if (bookmarks.isNotEmpty()) Text(bookmarks.size.toString())
-                }
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                DrawerActionItem(
+                    label = t(lang, "चिह्नितानि", "Bookmarks"),
+                    modifier = Modifier.weight(1f),
+                    icon = {
+                        Icon(
+                            Icons.Default.Bookmark,
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    },
+                    onClick = {
+                        showBookmarksView = true
+                        searchQuery = ""
+                        onItemSelected()
+                    }
+                )
+                DrawerActionItem(
+                    label = t(lang, "प्रदर्शनम्", "Display"),
+                    modifier = Modifier.weight(1f),
+                    icon = {
+                        Icon(
+                            Icons.Default.Palette,
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    },
+                    onClick = {
+                        onItemSelected()
+                        showSettingsSheet = true
+                    }
+                )
+                DrawerActionItem(
+                    label = t(lang, "स्वागत-परिचयः", "Welcome"),
+                    modifier = Modifier.weight(1f),
+                    icon = {
+                        Icon(
+                            painterResource(R.drawable.ic_namaste),
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    },
+                    onClick = {
+                        showBookmarksView = false
+                        searchQuery = ""
+                        onItemSelected()
+                        showOnboarding = true
+                    }
+                )
+            }
 
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
 
-            NavigationDrawerItem(
-                selected = false,
-                onClick = {
-                    onItemSelected()
-                    showSettingsSheet = true
-                },
-                icon = { Icon(Icons.Default.Palette, contentDescription = null) },
-                label = { Text(t(lang, "प्रदर्शनम्", "Display")) }
-            )
-
-            Spacer(Modifier.height(6.dp))
-
-            NavigationDrawerItem(
-                selected = false,
-                onClick = {
-                    showBookmarksView = false
-                    searchQuery = ""
-                    onItemSelected()
-                    showOnboarding = true
-                },
-                icon = { Icon(painterResource(R.drawable.ic_namaste), contentDescription = null) },
-                label = { Text(t(lang, "स्वागत-परिचयः", "Welcome tour")) }
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                DrawerActionItem(
+                    label = t(lang, "अद्यतनानि", "Updates"),
+                    modifier = Modifier.weight(1f),
+                    icon = {
+                        Icon(
+                            Icons.Default.Info,
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    },
+                    onClick = {
+                        onItemSelected()
+                        showAboutDialog = true
+                    }
+                )
+                DrawerActionItem(
+                    label = t(lang, "जालस्थानम्", "Website"),
+                    modifier = Modifier.weight(1f),
+                    icon = {
+                        Icon(
+                            Icons.Default.Public,
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    },
+                    onClick = {
+                        openUrl(WEBSITE_URL)
+                        onItemSelected()
+                    }
+                )
+                DrawerActionItem(
+                    label = t(lang, "GitHub", "GitHub"),
+                    modifier = Modifier.weight(1f),
+                    icon = {
+                        Icon(
+                            Icons.Default.Code,
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    },
+                    onClick = {
+                        openUrl(GITHUB_URL)
+                        onItemSelected()
+                    }
+                )
+            }
         }
     }
 
@@ -322,8 +416,17 @@ fun HomeScreen(
                         }
                     },
                     actions = {
-                        IconButton(onClick = { showAboutDialog = true }) {
-                            Icon(Icons.Default.Info, contentDescription = t(lang, "अद्यतनानि", "Updates"))
+                        val continueTarget = lastRead
+                        val continueItem = lastReadItem
+                        if (continueTarget != null && continueItem != null) {
+                            IconButton(onClick = {
+                                onOpenBook(continueItem, continueTarget.second, null, null)
+                            }) {
+                                Icon(
+                                    Icons.Default.PlayArrow,
+                                    contentDescription = t(lang, "अनुवर्त्यताम्", "Continue")
+                                )
+                            }
                         }
                     }
                 )
@@ -758,7 +861,6 @@ fun HomeScreen(
     }
 
     if (showAboutDialog) {
-        val context = LocalContext.current
         val versionName = remember {
             runCatching {
                 context.packageManager.getPackageInfo(context.packageName, 0).versionName
@@ -790,27 +892,13 @@ fun HomeScreen(
                             text = t(lang, "जालस्थानम्", "Website"),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.clickable {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, Uri.parse("https://advaita-granthaah.github.io/"))
-                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    )
-                                }
-                            }
+                            modifier = Modifier.clickable { openUrl(WEBSITE_URL) }
                         )
                         Text(
                             text = "GitHub",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.clickable {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/GranthaSangraha/Advaita-GranthaaH"))
-                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    )
-                                }
-                            }
+                            modifier = Modifier.clickable { openUrl(GITHUB_URL) }
                         )
                     }
                 }
@@ -821,14 +909,7 @@ fun HomeScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = {
-                    runCatching {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse(RELEASES_URL))
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        )
-                    }
-                }) {
+                TextButton(onClick = { openUrl(RELEASES_URL) }) {
                     Text(t(lang, "अद्यतनं पश्य", "Releases"))
                 }
             }
@@ -1007,4 +1088,36 @@ private fun BottomBarLabel(text: String) {
         textAlign = TextAlign.Center,
         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 0.sp)
     )
+}
+
+@Composable
+private fun DrawerActionItem(
+    label: String,
+    icon: @Composable () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        CompositionLocalProvider(
+            LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant
+        ) {
+            icon()
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
 }
