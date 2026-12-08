@@ -1,7 +1,10 @@
 package com.advaitagranthaah.reader.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -11,6 +14,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -23,7 +27,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TextFields
@@ -34,18 +37,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.advaitagranthaah.reader.data.OrientationLock
 import com.advaitagranthaah.reader.model.BookmarkItem
 import com.advaitagranthaah.reader.model.ReadingTheme
 import com.advaitagranthaah.reader.model.ScriptureBook
 import com.advaitagranthaah.reader.model.TeekaOption
 import com.advaitagranthaah.reader.model.VerseEntry
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private data class BookSearchHit(
@@ -74,7 +82,22 @@ fun ReaderScreen(
     onSepiaWarmthChanged: (Float) -> Unit,
     onLineSpacingChanged: (Float) -> Unit,
     onThemeChanged: (ReadingTheme) -> Unit,
-    onToggleBookmark: (BookmarkItem) -> Unit
+    onToggleBookmark: (BookmarkItem) -> Unit,
+    tapZonesEnabled: Boolean = true,
+    onTapZonesEnabledChanged: (Boolean) -> Unit = {},
+    volumeKeysEnabled: Boolean = false,
+    onVolumeKeysEnabledChanged: (Boolean) -> Unit = {},
+    keepScreenOn: Boolean = false,
+    onKeepScreenOnChanged: (Boolean) -> Unit = {},
+    hideTopBar: Boolean = false,
+    onHideTopBarChanged: (Boolean) -> Unit = {},
+    autoHideSeconds: Int = 0,
+    onAutoHideSecondsChanged: (Int) -> Unit = {},
+    orientationLock: OrientationLock = OrientationLock.AUTO,
+    onOrientationLockChanged: (OrientationLock) -> Unit = {},
+    brightness: Float = -1f,
+    onBrightnessChanged: (Float) -> Unit = {},
+    onPageTurnHandlerChanged: (((Boolean) -> Unit)?) -> Unit = {}
 ) {
     val lang = uiLanguage
     var currentChapterNum by remember(book.id, initialChapter) {
@@ -103,6 +126,11 @@ fun ReaderScreen(
     var pendingScrollEntryId by remember(book.id, initialEntryId) { mutableStateOf(initialEntryId) }
     var collapsedEntries by remember(book.id, currentChapterNum) { mutableStateOf(emptySet<String>()) }
 
+    // Reader chrome visibility. When the stored preference says to hide the top
+    // bar we start immersed; a centre tap always brings the bars back.
+    var barsVisible by remember(hideTopBar) { mutableStateOf(!hideTopBar) }
+    var chromeRevealTick by remember { mutableIntStateOf(0) }
+
     val config = LocalConfiguration.current
     val isTablet = config.smallestScreenWidthDp >= 600
     val useTwoPane = isTablet && config.screenWidthDp >= 720
@@ -113,6 +141,7 @@ fun ReaderScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
+    val haptic = LocalHapticFeedback.current
 
     val chapter = book.chapters.find { it.number == currentChapterNum } ?: book.chapters.firstOrNull()
 
@@ -252,6 +281,41 @@ fun ReaderScreen(
         }
     }
 
+    LaunchedEffect(barsVisible, autoHideSeconds, chromeRevealTick, showSearch, searchQuery, showSettingsSheet) {
+        if (barsVisible && autoHideSeconds > 0 && !showSearch && searchQuery.isBlank() && !showSettingsSheet) {
+            delay(autoHideSeconds * 1000L)
+            barsVisible = false
+        }
+    }
+
+    // MainActivity forwards volume-key presses here while a book is open and the
+    // preference is enabled. Refreshed every recomposition so it never goes stale.
+    SideEffect {
+        onPageTurnHandlerChanged { forward ->
+            if (forward) navigateNext() else navigatePrev()
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose { onPageTurnHandlerChanged(null) }
+    }
+
+    val scrollProgress by remember(entries) {
+        derivedStateOf {
+            if (entries.isEmpty()) {
+                0f
+            } else {
+                val visible = listState.layoutInfo.visibleItemsInfo
+                val itemFraction = if (visible.isNotEmpty()) {
+                    val itemSize = visible.first().size.coerceAtLeast(1)
+                    listState.firstVisibleItemScrollOffset.toFloat() / itemSize
+                } else {
+                    0f
+                }
+                ((listState.firstVisibleItemIndex + itemFraction) / entries.size).coerceIn(0f, 1f)
+            }
+        }
+    }
+
     fun jumpToPrevAdhikaranam(fromIndex: Int) {
         val prevInChap = (fromIndex - 1 downTo 0).firstOrNull { entries[it].adhikarana.isNotBlank() }
         if (prevInChap != null) {
@@ -297,112 +361,146 @@ fun ReaderScreen(
 
     @Composable
     fun ReaderScaffoldContent(modifier: Modifier = Modifier) {
+        val openNavigator: () -> Unit = {
+            if (useTwoPane) {
+                showTabletToc = !showTabletToc
+            } else {
+                scope.launch { drawerState.open() }
+            }
+        }
+        val subtitle = listOfNotNull(
+            chapter?.titleSa?.takeIf { it.isNotBlank() },
+            activeSubSection.takeIf { it.isNotBlank() }
+        ).joinToString(" · ").ifBlank { book.titleSa }
+        val sectionCounter = if (subSections.size > 1 && activeSubIdx >= 0) {
+            "${localizedDigits(lang, activeSubIdx + 1)}/${localizedDigits(lang, subSections.size)}"
+        } else {
+            "${localizedDigits(lang, currentChapterNum)}/${localizedDigits(lang, book.chapters.size)}"
+        }
+        val progressLabel = if (activeSubSection.isNotBlank()) {
+            activeSubSection
+        } else {
+            chapter?.titleSa ?: book.titleSa
+        }
+
         Scaffold(
             modifier = modifier,
             containerColor = bgColor,
             snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = cardColor,
-                    titleContentColor = textColor
-                ),
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = textColor)
-                    }
-                },
-                title = {
-                    Column(
-                        modifier = Modifier.clickable {
-                            if (useTwoPane) showTabletToc = !showTabletToc
-                            else scope.launch { drawerState.open() }
+            topBar = {
+                AnimatedVisibility(visible = barsVisible) {
+                    TopAppBar(
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = cardColor,
+                            titleContentColor = textColor
+                        ),
+                        navigationIcon = {
+                            IconButton(onClick = onBack) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = textColor
+                                )
+                            }
+                        },
+                        title = {
+                            Column(modifier = Modifier.clickable { openNavigator() }) {
+                                Text(
+                                    book.titleSa,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    subtitle,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                                    color = accentColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        },
+                        actions = {
+                            IconButton(onClick = { openNavigator() }) {
+                                Icon(
+                                    Icons.Default.Menu,
+                                    contentDescription = "Section & Verse Navigator",
+                                    tint = textColor
+                                )
+                            }
+                            IconButton(onClick = {
+                                showSearch = !showSearch
+                                if (!showSearch) searchQuery = ""
+                            }) {
+                                Icon(Icons.Default.Search, contentDescription = "Search in book", tint = textColor)
+                            }
+                            IconButton(onClick = { showSettingsSheet = true }) {
+                                Icon(Icons.Default.TextFields, contentDescription = "Display settings", tint = textColor)
+                            }
                         }
-                    ) {
-                        Text(
-                            book.titleSa,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            chapter?.titleSa ?: "",
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                            color = accentColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(
-                        onClick = {
-                            if (useTwoPane) showTabletToc = !showTabletToc
-                            else scope.launch { drawerState.open() }
-                        }
-                    ) {
-                        Icon(Icons.Default.Menu, contentDescription = "Section & Verse Navigator", tint = textColor)
-                    }
-                    IconButton(onClick = {
-                        showSearch = !showSearch
-                        if (!showSearch) searchQuery = ""
-                    }) {
-                        Icon(Icons.Default.Search, contentDescription = "Search in book", tint = textColor)
-                    }
-                    IconButton(onClick = { showSettingsSheet = true }) {
-                        Icon(Icons.Default.TextFields, contentDescription = "Display settings", tint = textColor)
-                    }
+                    )
                 }
-            )
-        },
-        bottomBar = {
-            if (searchQuery.isBlank() && (book.chapters.size > 1 || subSections.size > 1)) {
-                Surface(color = cardColor, tonalElevation = 4.dp) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TextButton(
-                            onClick = { navigatePrev() },
-                            enabled = hasPrevTarget
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null)
-                            Text(t(lang, "पूर्वः", "Previous"))
-                        }
-                        val centerLabel = if (subSections.size > 1 && activeSubSection.isNotBlank()) {
-                            "${if (lang == UiLanguage.EN) book.divisionSingularEn() else book.divisionSingular()} $currentChapterNum • $activeSubSection"
-                        } else {
-                            "${if (lang == UiLanguage.EN) book.divisionSingularEn() else book.divisionSingular()} $currentChapterNum / ${book.chapters.size}"
-                        }
-                        Text(
-                            centerLabel,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = textColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .weight(1f, fill = false)
-                                .clickable {
-                                    if (useTwoPane) showTabletToc = !showTabletToc
-                                    else scope.launch { drawerState.open() }
+            },
+            bottomBar = {
+                AnimatedVisibility(
+                    visible = barsVisible && searchQuery.isBlank() && entries.isNotEmpty()
+                ) {
+                    Surface(color = cardColor, tonalElevation = 4.dp) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            LinearProgressIndicator(
+                                progress = { scrollProgress },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(2.dp),
+                                color = accentColor,
+                                trackColor = accentColor.copy(alpha = 0.15f)
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { openNavigator() }
+                                    .padding(horizontal = 12.dp, vertical = 3.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    progressLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = textColor.copy(alpha = 0.75f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    sectionCounter,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = accentColor,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                TextButton(onClick = { navigatePrev() }, enabled = hasPrevTarget) {
+                                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null)
+                                    Text(t(lang, "पूर्वः", "Previous"))
                                 }
-                        )
-                        TextButton(
-                            onClick = { navigateNext() },
-                            enabled = hasNextTarget
-                        ) {
-                            Text(t(lang, "अग्रिमः", "Next"))
-                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                                TextButton(onClick = { navigateNext() }, enabled = hasNextTarget) {
+                                    Text(t(lang, "अग्रिमः", "Next"))
+                                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                                }
+                            }
                         }
                     }
                 }
             }
-        }
-    ) { padding ->
+        ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -449,163 +547,13 @@ fun ReaderScreen(
                 }
             }
 
-            // Layer toggles: Moola / Shankara Bhashya / Teekas
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = showMoola,
-                    onClick = { showMoola = !showMoola },
-                    label = { Text(t(lang, "मूलम्", "Moola")) }
-                )
-                FilterChip(
-                    selected = showBhashya,
-                    onClick = { showBhashya = !showBhashya },
-                    label = { Text(book.proseLabelSa.ifBlank { "श्रीशाङ्करभाष्यम्" }) }
-                )
-                teekaOptions.forEach { opt ->
-                    val isSelected = opt.id in enabledTeekas
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = {
-                            enabledTeekas = if (isSelected) {
-                                enabledTeekas - opt.id
-                            } else {
-                                enabledTeekas + opt.id
-                            }
-                        },
-                        label = { Text(opt.nameSa) }
-                    )
-                }
-                if (useTwoPane && teekaOptions.isNotEmpty()) {
-                    FilterChip(
-                        selected = sideBySide,
-                        onClick = { sideBySide = !sideBySide },
-                        label = { Text(t(lang, "पार्श्वे", "Side by side")) }
-                    )
-                }
-            }
-
-            // Single Compact Breadcrumb Bar + Next Section (↓)
-            if (searchQuery.isBlank() && (book.chapters.size > 1 || subSections.isNotEmpty())) {
-                Surface(
-                    color = cardColor.copy(alpha = 0.85f),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 2.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        val breadcrumbText = buildString {
-                            if (book.chapters.size > 1) {
-                                append("$currentChapterNum. ${chapter?.titleSa ?: ""}")
-                            }
-                            if (activeSubSection.isNotBlank()) {
-                                if (isNotEmpty()) append(" › ")
-                                append(activeSubSection)
-                            } else if (isEmpty()) {
-                                append(chapter?.titleSa ?: book.titleSa)
-                            }
-                        }
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable {
-                                    if (useTwoPane) showTabletToc = !showTabletToc
-                                    else scope.launch { drawerState.open() }
-                                },
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = breadcrumbText,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = accentColor,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Icon(
-                                Icons.Default.KeyboardArrowDown,
-                                contentDescription = "Open Navigator",
-                                tint = accentColor,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-
-                        if (hasPrevTarget && subSections.size > 1) {
-                            Spacer(Modifier.width(6.dp))
-                            Surface(
-                                color = accentColor.copy(alpha = 0.14f),
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.clickable { navigatePrev() }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        Icons.Default.ArrowUpward,
-                                        contentDescription = "Previous Section",
-                                        tint = accentColor,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Spacer(Modifier.width(2.dp))
-                                    Text(
-                                        text = if (book.id == "brahmasutra") "पूर्वः पादः" else "पूर्वः विभागः",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
-                                        color = accentColor,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        }
-
-                        if (hasNextTarget && subSections.size > 1) {
-                            Spacer(Modifier.width(6.dp))
-                            Surface(
-                                color = accentColor.copy(alpha = 0.14f),
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.clickable { navigateNext() }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = if (book.id == "brahmasutra") "अग्रिमः पादः" else "अग्रिमः विभागः",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
-                                        color = accentColor,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Spacer(Modifier.width(2.dp))
-                                    Icon(
-                                        Icons.Default.ArrowDownward,
-                                        contentDescription = "Next Section",
-                                        tint = accentColor,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
             if (searchQuery.isNotBlank()) {
                 Text(
-                    text = "${wholeBookHits.size} फलानि • ${book.titleSa}",
+                    text = t(
+                        lang,
+                        "${wholeBookHits.size} फलानि • ${book.titleSa}",
+                        "${wholeBookHits.size} results • ${book.titleSa}"
+                    ),
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
                     color = accentColor,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
@@ -633,7 +581,7 @@ fun ReaderScreen(
                         ) {
                             Column(modifier = Modifier.padding(12.dp)) {
                                 Text(
-                                    text = "${book.divisionSingular()} ${hit.chapterNumber} (${hit.chapterTitleSa}) • ${hit.entry.heading}",
+                                    text = "${if (lang == UiLanguage.EN) book.divisionSingularEn() else book.divisionSingular()} ${hit.chapterNumber} (${hit.chapterTitleSa}) • ${hit.entry.heading}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = accentColor,
                                     fontWeight = FontWeight.Bold
@@ -665,8 +613,49 @@ fun ReaderScreen(
                     isTablet -> 780.dp
                     else -> 2000.dp
                 }
+                // Tap zones. Kept in a rememberUpdatedState so the pointer loop
+                // always sees the latest navigation/chrome state.
+                val onTapZone by rememberUpdatedState<(Float, Float) -> Unit> { x, width ->
+                    when {
+                        tapZonesEnabled && x < width * 0.25f -> {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            navigatePrev()
+                        }
+                        tapZonesEnabled && x > width * 0.75f -> {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            navigateNext()
+                        }
+                        x >= width * 0.25f && x <= width * 0.75f -> {
+                            barsVisible = !barsVisible
+                            chromeRevealTick++
+                        }
+                        else -> Unit
+                    }
+                }
                 Box(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(Unit) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = true)
+                                var change = down
+                                var consumed = down.isConsumed
+                                var moved = 0f
+                                while (!consumed) {
+                                    val event = awaitPointerEvent()
+                                    val next = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    change = next
+                                    moved += next.positionChange().getDistance()
+                                    if (next.isConsumed || moved > viewConfiguration.touchSlop) {
+                                        consumed = true
+                                    }
+                                    if (!next.pressed) break
+                                }
+                                if (!consumed && !change.pressed) {
+                                    onTapZone(change.position.x, size.width.toFloat())
+                                }
+                            }
+                        },
                     contentAlignment = Alignment.TopCenter
                 ) {
                     LazyColumn(
@@ -747,7 +736,9 @@ fun ReaderScreen(
                                     }.trim()
                                     clipboard.setText(AnnotatedString(copied))
                                     scope.launch {
-                                        snackbarHostState.showSnackbar("सन्दर्भसहितं प्रतिलिपितम्")
+                                        snackbarHostState.showSnackbar(
+                                            t(lang, "सन्दर्भसहितं प्रतिलिपितम्", "Copied with citation")
+                                        )
                                     }
                                 },
                                 onToggleBookmark = {
@@ -816,74 +807,49 @@ fun ReaderScreen(
     }
 
     if (showSettingsSheet) {
-        ModalBottomSheet(onDismissRequest = { showSettingsSheet = false }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp)
-            ) {
-                Text(t(lang, "पठन-विन्यासः", "Reading settings"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(14.dp))
-
-                Text(t(lang, "भाषा", "Language"), style = MaterialTheme.typography.labelLarge)
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    UiLanguage.entries.forEach { choice ->
-                        FilterChip(
-                            selected = uiLanguage == choice,
-                            onClick = { onUiLanguageChanged(choice) },
-                            label = { Text(choice.label) }
-                        )
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-
-                Text(t(lang, "अक्षर-परिमाणम् : ${fontSize.toInt()}", "Text size: ${fontSize.toInt()}"), style = MaterialTheme.typography.labelLarge)
-                Slider(
-                    value = fontSize,
-                    onValueChange = onFontSizeChanged,
-                    valueRange = 14f..28f
-                )
-
-                Spacer(Modifier.height(8.dp))
-                Text(t(lang, "पङ्क्ति-अन्तरालः : ${"%.2f".format(lineSpacing)}", "Line spacing: ${"%.2f".format(lineSpacing)}"), style = MaterialTheme.typography.labelLarge)
-                Slider(
-                    value = lineSpacing,
-                    onValueChange = onLineSpacingChanged,
-                    valueRange = 1.3f..2.0f
-                )
-
-                if (readingTheme == ReadingTheme.SEPIA) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(t(lang, "पत्र-च्छाया : ${(sepiaWarmth * 100).toInt()}%", "Sepia warmth: ${(sepiaWarmth * 100).toInt()}%"), style = MaterialTheme.typography.labelLarge)
-                    Slider(
-                        value = sepiaWarmth,
-                        onValueChange = onSepiaWarmthChanged,
-                        valueRange = 0f..1f
-                    )
-                }
-
-                Spacer(Modifier.height(12.dp))
-                Text(t(lang, "वर्ण-विन्यासः", "Theme"), style = MaterialTheme.typography.labelLarge)
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    ReadingTheme.entries.forEach { theme ->
-                        FilterChip(
-                            selected = readingTheme == theme,
-                            onClick = { onThemeChanged(theme) },
-                            label = { Text(themeLabel(lang, theme)) }
-                        )
-                    }
-                }
-                Spacer(Modifier.height(24.dp))
-            }
-        }
+        ReadingSettingsSheet(
+            lang = lang,
+            uiLanguage = uiLanguage,
+            onUiLanguageChanged = onUiLanguageChanged,
+            readingTheme = readingTheme,
+            onThemeChanged = onThemeChanged,
+            sepiaWarmth = sepiaWarmth,
+            onSepiaWarmthChanged = onSepiaWarmthChanged,
+            fontSize = fontSize,
+            onFontSizeChanged = onFontSizeChanged,
+            lineSpacing = lineSpacing,
+            onLineSpacingChanged = onLineSpacingChanged,
+            tapZonesEnabled = tapZonesEnabled,
+            onTapZonesEnabledChanged = onTapZonesEnabledChanged,
+            volumeKeysEnabled = volumeKeysEnabled,
+            onVolumeKeysEnabledChanged = onVolumeKeysEnabledChanged,
+            keepScreenOn = keepScreenOn,
+            onKeepScreenOnChanged = onKeepScreenOnChanged,
+            hideTopBar = hideTopBar,
+            onHideTopBarChanged = onHideTopBarChanged,
+            autoHideSeconds = autoHideSeconds,
+            onAutoHideSecondsChanged = onAutoHideSecondsChanged,
+            orientationLock = orientationLock,
+            onOrientationLockChanged = onOrientationLockChanged,
+            brightness = brightness,
+            onBrightnessChanged = onBrightnessChanged,
+            layers = ReaderLayersState(
+                showMoola = showMoola,
+                showBhashya = showBhashya,
+                enabledTeekas = enabledTeekas,
+                teekaOptions = teekaOptions,
+                sideBySide = sideBySide,
+                useTwoPane = useTwoPane,
+                proseLabelSa = book.proseLabelSa.ifBlank { "श्रीशाङ्करभाष्यम्" }
+            ),
+            onLayersChanged = { updated ->
+                showMoola = updated.showMoola
+                showBhashya = updated.showBhashya
+                enabledTeekas = updated.enabledTeekas
+                sideBySide = updated.sideBySide
+            },
+            onDismiss = { showSettingsSheet = false }
+        )
     }
 }
 
@@ -1306,5 +1272,303 @@ private fun VerseCard(
                 }
             }
         }
+    }
+}
+
+/** Layer selection shared between the reader and its settings sheet. */
+data class ReaderLayersState(
+    val showMoola: Boolean,
+    val showBhashya: Boolean,
+    val enabledTeekas: Set<String>,
+    val teekaOptions: List<TeekaOption>,
+    val sideBySide: Boolean,
+    val useTwoPane: Boolean,
+    val proseLabelSa: String = "श्रीशाङ्करभाष्यम्"
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ReadingSettingsSheet(
+    lang: UiLanguage,
+    uiLanguage: UiLanguage,
+    onUiLanguageChanged: (UiLanguage) -> Unit,
+    readingTheme: ReadingTheme,
+    onThemeChanged: (ReadingTheme) -> Unit,
+    sepiaWarmth: Float,
+    onSepiaWarmthChanged: (Float) -> Unit,
+    fontSize: Float,
+    onFontSizeChanged: (Float) -> Unit,
+    lineSpacing: Float,
+    onLineSpacingChanged: (Float) -> Unit,
+    tapZonesEnabled: Boolean,
+    onTapZonesEnabledChanged: (Boolean) -> Unit,
+    volumeKeysEnabled: Boolean,
+    onVolumeKeysEnabledChanged: (Boolean) -> Unit,
+    keepScreenOn: Boolean,
+    onKeepScreenOnChanged: (Boolean) -> Unit,
+    hideTopBar: Boolean,
+    onHideTopBarChanged: (Boolean) -> Unit,
+    autoHideSeconds: Int,
+    onAutoHideSecondsChanged: (Int) -> Unit,
+    orientationLock: OrientationLock,
+    onOrientationLockChanged: (OrientationLock) -> Unit,
+    brightness: Float,
+    onBrightnessChanged: (Float) -> Unit,
+    onDismiss: () -> Unit,
+    layers: ReaderLayersState? = null,
+    onLayersChanged: ((ReaderLayersState) -> Unit)? = null
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 4.dp)
+        ) {
+            Text(
+                t(lang, "पठन-विन्यासः", "Reading settings"),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+
+            if (layers != null && onLayersChanged != null) {
+                val layerState = layers
+                val layerChanged = onLayersChanged
+                SettingsSectionTitle(t(lang, "दृश्यम्", "Layers"))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = layerState.showMoola,
+                        onClick = { layerChanged(layerState.copy(showMoola = !layerState.showMoola)) },
+                        label = { Text(t(lang, "मूलम्", "Moola")) }
+                    )
+                    FilterChip(
+                        selected = layerState.showBhashya,
+                        onClick = { layerChanged(layerState.copy(showBhashya = !layerState.showBhashya)) },
+                        label = { Text(t(lang, layerState.proseLabelSa, "Shankara Bhashya")) }
+                    )
+                    layerState.teekaOptions.forEach { opt ->
+                        val isSelected = opt.id in layerState.enabledTeekas
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                val updated = if (isSelected) {
+                                    layerState.enabledTeekas - opt.id
+                                } else {
+                                    layerState.enabledTeekas + opt.id
+                                }
+                                layerChanged(layerState.copy(enabledTeekas = updated))
+                            },
+                            label = { Text(opt.nameSa) }
+                        )
+                    }
+                    if (layerState.useTwoPane && layerState.teekaOptions.isNotEmpty()) {
+                        FilterChip(
+                            selected = layerState.sideBySide,
+                            onClick = { layerChanged(layerState.copy(sideBySide = !layerState.sideBySide)) },
+                            label = { Text(t(lang, "पार्श्वे", "Side by side")) }
+                        )
+                    }
+                }
+            }
+
+            SettingsSectionTitle(t(lang, "पठनम्", "Reading"))
+            SettingsSwitchRow(
+                label = t(lang, "स्पर्श-क्षेत्राणि", "Tap zones"),
+                checked = tapZonesEnabled,
+                onCheckedChange = onTapZonesEnabledChanged
+            )
+            SettingsSwitchRow(
+                label = t(lang, "शब्द-कुञ्जिकाः", "Volume keys"),
+                checked = volumeKeysEnabled,
+                onCheckedChange = onVolumeKeysEnabledChanged
+            )
+            SettingsSwitchRow(
+                label = t(lang, "नेत्रं जागरयतु", "Keep screen on"),
+                checked = keepScreenOn,
+                onCheckedChange = onKeepScreenOnChanged
+            )
+            Text(
+                t(lang, "स्वतः-लोपः", "Auto-hide bars"),
+                style = MaterialTheme.typography.labelLarge
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(0, 3, 5).forEach { seconds ->
+                    FilterChip(
+                        selected = autoHideSeconds == seconds,
+                        onClick = { onAutoHideSecondsChanged(seconds) },
+                        label = { Text(autoHideLabel(lang, seconds)) }
+                    )
+                }
+            }
+            Text(
+                t(lang, "दिशा", "Orientation"),
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OrientationLock.entries.forEach { mode ->
+                    FilterChip(
+                        selected = orientationLock == mode,
+                        onClick = { onOrientationLockChanged(mode) },
+                        label = { Text(orientationLabel(lang, mode)) }
+                    )
+                }
+            }
+
+            SettingsSectionTitle(t(lang, "निमज्जनम्", "Immersive"))
+            SettingsSwitchRow(
+                label = t(lang, "शीर्ष-पट्टिकां लोपय", "Hide top bar"),
+                checked = hideTopBar,
+                onCheckedChange = onHideTopBarChanged
+            )
+            Text(
+                t(
+                    lang,
+                    "मध्ये स्पृश्य पट्टिकाः पुनः दर्शयतु।",
+                    "Tap the centre of the page to show the bars again."
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            SettingsSectionTitle(t(lang, "वर्ण-विन्यासः", "Display"))
+            Text(t(lang, "वर्णः", "Theme"), style = MaterialTheme.typography.labelLarge)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ReadingTheme.entries.forEach { theme ->
+                    FilterChip(
+                        selected = readingTheme == theme,
+                        onClick = { onThemeChanged(theme) },
+                        label = { Text(themeLabel(lang, theme)) }
+                    )
+                }
+            }
+            if (readingTheme == ReadingTheme.SEPIA) {
+                Text(
+                    t(
+                        lang,
+                        "पत्र-च्छाया : ${(sepiaWarmth * 100).toInt()}%",
+                        "Sepia warmth: ${(sepiaWarmth * 100).toInt()}%"
+                    ),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+                Slider(
+                    value = sepiaWarmth,
+                    onValueChange = onSepiaWarmthChanged,
+                    valueRange = 0f..1f
+                )
+            }
+            Text(
+                t(lang, "अक्षर-परिमाणम् : ${fontSize.toInt()}", "Text size: ${fontSize.toInt()}"),
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+            Slider(
+                value = fontSize,
+                onValueChange = onFontSizeChanged,
+                valueRange = 14f..28f
+            )
+            Text(
+                t(
+                    lang,
+                    "पङ्क्ति-अन्तरालः : ${"%.2f".format(lineSpacing)}",
+                    "Line spacing: ${"%.2f".format(lineSpacing)}"
+                ),
+                style = MaterialTheme.typography.labelLarge
+            )
+            Slider(
+                value = lineSpacing,
+                onValueChange = onLineSpacingChanged,
+                valueRange = 1.3f..2.0f
+            )
+            SettingsSwitchRow(
+                label = t(lang, "व्यवस्था-दीप्तिः", "System brightness"),
+                checked = brightness < 0f,
+                onCheckedChange = { useSystem ->
+                    onBrightnessChanged(if (useSystem) -1f else 0.75f)
+                }
+            )
+            if (brightness >= 0f) {
+                Text(
+                    t(
+                        lang,
+                        "दीप्तिः : ${(brightness * 100).toInt()}%",
+                        "Brightness: ${(brightness * 100).toInt()}%"
+                    ),
+                    style = MaterialTheme.typography.labelLarge
+                )
+                Slider(
+                    value = brightness.coerceIn(0.05f, 1f),
+                    onValueChange = onBrightnessChanged,
+                    valueRange = 0.05f..1f
+                )
+            }
+            Text(
+                t(lang, "भाषा", "Language"),
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                UiLanguage.entries.forEach { choice ->
+                    FilterChip(
+                        selected = uiLanguage == choice,
+                        onClick = { onUiLanguageChanged(choice) },
+                        label = { Text(choice.label) }
+                    )
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+        }
+    }
+}
+
+@Composable
+private fun SettingsSectionTitle(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(top = 16.dp, bottom = 4.dp)
+    )
+}
+
+@Composable
+private fun SettingsSwitchRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f)
+        )
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

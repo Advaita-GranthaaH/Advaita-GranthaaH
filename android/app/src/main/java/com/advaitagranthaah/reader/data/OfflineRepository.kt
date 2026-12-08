@@ -13,6 +13,18 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 
+/** Screen orientation lock used while a book is open. */
+enum class OrientationLock(val code: String) {
+    AUTO("auto"),
+    PORTRAIT("portrait"),
+    LANDSCAPE("landscape");
+
+    companion object {
+        fun fromCode(code: String?): OrientationLock =
+            entries.firstOrNull { it.code == code } ?: AUTO
+    }
+}
+
 class OfflineRepository(private val context: Context) {
 
     private val prefs = context.getSharedPreferences("prasthana_prefs", Context.MODE_PRIVATE)
@@ -173,6 +185,42 @@ class OfflineRepository(private val context: Context) {
 
     fun saveUiLanguage(code: String) =
         prefs.edit().putString("ui_language", if (code == "en") "en" else "sa").apply()
+
+    // Reader immersion / navigation preferences. Every key has a safe default so
+    // upgrading users keep the previous (non-immersive) behaviour.
+    fun getHideTopBar(): Boolean = prefs.getBoolean("reader_hide_top_bar", false)
+    fun saveHideTopBar(hide: Boolean) = prefs.edit().putBoolean("reader_hide_top_bar", hide).apply()
+
+    fun getAutoHideSeconds(): Int {
+        val value = prefs.getInt("reader_auto_hide_seconds", 0)
+        return if (value == 3 || value == 5) value else 0
+    }
+
+    fun saveAutoHideSeconds(seconds: Int) =
+        prefs.edit().putInt("reader_auto_hide_seconds", if (seconds == 3 || seconds == 5) seconds else 0).apply()
+
+    fun getTapZonesEnabled(): Boolean = prefs.getBoolean("reader_tap_zones", true)
+    fun saveTapZonesEnabled(enabled: Boolean) =
+        prefs.edit().putBoolean("reader_tap_zones", enabled).apply()
+
+    fun getVolumeKeysEnabled(): Boolean = prefs.getBoolean("reader_volume_keys", false)
+    fun saveVolumeKeysEnabled(enabled: Boolean) =
+        prefs.edit().putBoolean("reader_volume_keys", enabled).apply()
+
+    fun getKeepScreenOn(): Boolean = prefs.getBoolean("reader_keep_screen_on", false)
+    fun saveKeepScreenOn(enabled: Boolean) =
+        prefs.edit().putBoolean("reader_keep_screen_on", enabled).apply()
+
+    fun getOrientationLock(): OrientationLock =
+        OrientationLock.fromCode(prefs.getString("reader_orientation", OrientationLock.AUTO.code))
+
+    fun saveOrientationLock(mode: OrientationLock) =
+        prefs.edit().putString("reader_orientation", mode.code).apply()
+
+    /** Window brightness in 0f..1f, or -1f to follow the system setting. */
+    fun getBrightness(): Float = prefs.getFloat("reader_brightness", -1f).coerceIn(-1f, 1f)
+    fun saveBrightness(brightness: Float) =
+        prefs.edit().putFloat("reader_brightness", brightness.coerceIn(-1f, 1f)).apply()
 
     fun hasCompletedOnboarding(): Boolean = prefs.getBoolean("onboarding_completed", false)
     fun markOnboardingCompleted() = prefs.edit().putBoolean("onboarding_completed", true).apply()
