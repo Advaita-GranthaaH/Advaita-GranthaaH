@@ -17,7 +17,7 @@ jobs:
   build-beta-apk:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Verify bundled corpus
         run: |
@@ -36,7 +36,7 @@ jobs:
           print(f"Verified corpus: {len(catalog)} texts, {total} entries")
           PY
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: 'temurin'
           java-version: '21'
@@ -51,10 +51,9 @@ jobs:
             -keypass betabuild123 \
             -dname "CN=Advaita GranthaaH beta build, O=Beta, C=IN"
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '9.9.3'
-          cache-disabled: true
 
       - name: Build signed beta APK
         working-directory: android
@@ -87,7 +86,7 @@ jobs:
           sha256sum "$APK_NAME" > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: beta-android
           path: |
