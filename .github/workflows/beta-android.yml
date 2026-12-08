@@ -1,0 +1,89 @@
+name: Beta Android APK
+
+# Builds the public beta APK only. No GitHub Release, no tag, no other platform.
+# Pushing to `beta` (or manual dispatch) produces a downloadable artifact signed
+# with an ephemeral key. The beta build type has applicationIdSuffix ".beta", so
+# it installs alongside the stable app.
+
+on:
+  push:
+    branches: [ beta ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-beta-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify bundled corpus
+        run: |
+          python3 - <<'PY'
+          import json, os
+          d = "android/app/src/main/assets/advaita_granthaah"
+          catalog = json.load(open(os.path.join(d, "catalog.json"), encoding="utf-8"))
+          assert len(catalog) >= 40, f"Expected >=40 texts, got {len(catalog)}"
+          total = 0
+          for item in catalog:
+              path = os.path.join(d, item["file"])
+              assert os.path.exists(path), f"Missing corpus file: {path}"
+              chapters = json.load(open(path, encoding="utf-8"))["chapters"]
+              total += sum(len(ch["entries"]) for ch in chapters)
+          assert total > 0
+          print(f"Verified corpus: {len(catalog)} texts, {total} entries")
+          PY
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Generate ephemeral beta signing keystore
+        run: |
+          keytool -genkeypair -v \
+            -keystore "$RUNNER_TEMP/beta-release.jks" \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -alias advaita-beta \
+            -storepass betabuild123 \
+            -keypass betabuild123 \
+            -dname "CN=Advaita GranthaaH beta build, O=Beta, C=IN"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.9.3'
+          cache-disabled: true
+
+      - name: Build signed beta APK
+        working-directory: android
+        env:
+          RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/beta-release.jks
+          RELEASE_STORE_PASSWORD: betabuild123
+          RELEASE_KEY_ALIAS: advaita-beta
+          RELEASE_KEY_PASSWORD: betabuild123
+        run: |
+          VERSION=$(tr -d '[:space:]' < ../VERSION)
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
+          export APP_VERSION_NAME="$VERSION"
+          export APP_VERSION_CODE=$(( MAJOR * 10000 + MINOR * 100 + PATCH ))
+
+          gradle assembleBeta --no-daemon
+          cp app/build/outputs/apk/beta/*.apk \
+             "app/build/outputs/apk/beta/AdvaitaGranthaaH-Offline-v${VERSION}-beta.apk"
+          echo "APK_NAME=AdvaitaGranthaaH-Offline-v${VERSION}-beta.apk" >> "$GITHUB_ENV"
+
+      - name: Generate SHA256SUMS.txt
+        working-directory: android/app/build/outputs/apk/beta
+        run: |
+          sha256sum "$APK_NAME" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: beta-android
+          path: |
+            android/app/build/outputs/apk/beta/${{ env.APK_NAME }}
+            android/app/build/outputs/apk/beta/SHA256SUMS.txt
+          retention-days: 90
