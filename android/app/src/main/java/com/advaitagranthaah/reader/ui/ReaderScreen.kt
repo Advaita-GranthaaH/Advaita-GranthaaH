@@ -1,8 +1,11 @@
 package com.advaitagranthaah.reader.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
@@ -13,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -29,6 +33,7 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -61,6 +66,8 @@ private data class BookSearchHit(
     val chapterTitleSa: String,
     val entry: VerseEntry
 )
+
+private enum class CopyMode { VISIBLE, MANTRA, MANTRA_WITH_TEEKA, BRAHMANA }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -117,6 +124,7 @@ fun ReaderScreen(
     }
 
     var showSettingsSheet by remember { mutableStateOf(false) }
+    var showBookmarksSheet by remember { mutableStateOf(false) }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     var showSearch by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
@@ -126,10 +134,12 @@ fun ReaderScreen(
     var pendingScrollEntryId by remember(book.id, initialEntryId) { mutableStateOf(initialEntryId) }
     var collapsedEntries by remember(book.id, currentChapterNum) { mutableStateOf(emptySet<String>()) }
 
-    // Reader chrome visibility. When the stored preference says to hide the top
-    // bar we start immersed; a centre tap always brings the bars back.
+    // Reader chrome visibility. `barsVisible` drives the bottom bar (and the
+    // top bar only when Hide top bar is enabled); with the setting off the top
+    // bar is always on screen.
     var barsVisible by remember(hideTopBar) { mutableStateOf(!hideTopBar) }
     var chromeRevealTick by remember { mutableIntStateOf(0) }
+    val topBarVisible = !hideTopBar || barsVisible
 
     val config = LocalConfiguration.current
     val isTablet = config.smallestScreenWidthDp >= 600
@@ -176,6 +186,7 @@ fun ReaderScreen(
     }
 
     val entries = chapter?.entries ?: emptyList()
+    val bookBookmarks = remember(bookmarks, book.id) { bookmarks.filter { it.bookId == book.id } }
 
     // Whole-book search across all chapters when searchQuery is non-blank
     val wholeBookHits = remember(book, searchQuery) {
@@ -230,8 +241,79 @@ fun ReaderScreen(
     }
 
     val activeSubIdx = subSections.indexOfFirst { it.first == activeSubSection }
-    val hasPrevTarget = currentChapterNum > 1 || (subSections.size > 1 && activeSubIdx > 0)
-    val hasNextTarget = currentChapterNum < book.chapters.size || (subSections.size > 1 && activeSubIdx in 0 until subSections.lastIndex)
+
+    fun pageStepPx(): Float {
+        val info = listState.layoutInfo
+        val viewport = (info.viewportEndOffset - info.viewportStartOffset).toFloat()
+        return if (viewport > 0f) viewport * 0.9f else 0f
+    }
+
+    fun scrollPageBy(forward: Boolean) {
+        val delta = pageStepPx()
+        if (delta <= 0f) return
+        scope.launch { listState.animateScrollBy(if (forward) delta else -delta) }
+    }
+
+    val canPageBackward by remember { derivedStateOf { listState.canScrollBackward } }
+    val canPageForward by remember { derivedStateOf { listState.canScrollForward } }
+
+    fun teekaContentFor(source: VerseEntry, opt: TeekaOption): String =
+        source.teekas[opt.id]
+            ?: if (opt.id == teekaOptions.firstOrNull()?.id) source.teeka else ""
+
+    fun buildEntryBlock(
+        source: VerseEntry,
+        includeMoola: Boolean,
+        includeBhashya: Boolean,
+        includeTeekas: Boolean
+    ): String = buildString {
+        if (includeMoola && source.moola.isNotBlank()) appendLine(source.moola)
+        if (includeBhashya && source.bhashya.isNotBlank()) {
+            if (isNotEmpty()) appendLine()
+            appendLine("॥ ${book.proseLabelSa.ifBlank { "श्रीशाङ्करभाष्यम्" }} ॥")
+            appendLine(source.bhashya)
+        }
+        if (includeTeekas) {
+            teekaOptions.forEach { opt ->
+                if (opt.id in enabledTeekas) {
+                    val content = teekaContentFor(source, opt)
+                    if (content.isNotBlank()) {
+                        if (isNotEmpty()) appendLine()
+                        appendLine("॥ ${opt.nameSa} ॥")
+                        appendLine(content)
+                    }
+                }
+            }
+        }
+    }.trim()
+
+    fun buildCopyText(
+        mode: CopyMode,
+        source: VerseEntry,
+        sectionEntries: List<VerseEntry>,
+        collapsed: Boolean
+    ): String {
+        val body = when (mode) {
+            CopyMode.VISIBLE ->
+                if (collapsed) {
+                    buildEntryBlock(source, showMoola, false, false)
+                } else {
+                    buildEntryBlock(source, showMoola, showBhashya, true)
+                }
+            CopyMode.MANTRA -> buildEntryBlock(source, true, true, false)
+            CopyMode.MANTRA_WITH_TEEKA -> buildEntryBlock(source, true, true, true)
+            CopyMode.BRAHMANA -> sectionEntries.joinToString("\n\n") { sectionEntry ->
+                val header = listOfNotNull(
+                    sectionEntry.adhikarana.takeIf { it.isNotBlank() },
+                    sectionEntry.heading.takeIf { it.isNotBlank() }
+                ).joinToString(" • ")
+                val block = buildEntryBlock(sectionEntry, true, true, true)
+                if (header.isNotBlank()) "$header\n$block" else block
+            }
+        }
+        if (body.isBlank()) return ""
+        return "$body\n\n— ${book.titleSa} (${source.heading})"
+    }
 
     fun jumpToEntryInChapter(chapNum: Int, entryId: String, highlightQuery: String? = null) {
         if (!highlightQuery.isNullOrBlank()) {
@@ -251,35 +333,6 @@ fun ReaderScreen(
         }
     }
 
-    fun jumpToSubSection(firstEntryId: String) {
-        val idx = entries.indexOfFirst { it.id == firstEntryId }
-        if (idx >= 0) {
-            scope.launch { listState.scrollToItem(idx) }
-        }
-    }
-
-    fun navigatePrev() {
-        if (subSections.size > 1 && activeSubIdx > 0) {
-            jumpToSubSection(subSections[activeSubIdx - 1].second)
-        } else if (currentChapterNum > 1) {
-            val prevChap = book.chapters.find { it.number == currentChapterNum - 1 }
-            val lastSub = prevChap?.entries?.lastOrNull { it.subSection.isNotBlank() }?.subSection
-            val lastSubFirstId = if (lastSub != null) {
-                prevChap.entries.firstOrNull { it.subSection == lastSub }?.id
-            } else null
-            pendingScrollEntryId = lastSubFirstId ?: prevChap?.entries?.firstOrNull()?.id
-            currentChapterNum--
-        }
-    }
-
-    fun navigateNext() {
-        if (subSections.size > 1 && activeSubIdx in 0 until subSections.lastIndex) {
-            jumpToSubSection(subSections[activeSubIdx + 1].second)
-        } else if (currentChapterNum < book.chapters.size) {
-            currentChapterNum++
-            scope.launch { listState.scrollToItem(0) }
-        }
-    }
 
     LaunchedEffect(barsVisible, autoHideSeconds, chromeRevealTick, showSearch, searchQuery, showSettingsSheet) {
         if (barsVisible && autoHideSeconds > 0 && !showSearch && searchQuery.isBlank() && !showSettingsSheet) {
@@ -292,7 +345,7 @@ fun ReaderScreen(
     // preference is enabled. Refreshed every recomposition so it never goes stale.
     SideEffect {
         onPageTurnHandlerChanged { forward ->
-            if (forward) navigateNext() else navigatePrev()
+            scrollPageBy(forward)
         }
     }
     DisposableEffect(Unit) {
@@ -388,7 +441,7 @@ fun ReaderScreen(
             containerColor = bgColor,
             snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
-                AnimatedVisibility(visible = barsVisible) {
+                AnimatedVisibility(visible = topBarVisible) {
                     TopAppBar(
                         colors = TopAppBarDefaults.topAppBarColors(
                             containerColor = cardColor,
@@ -434,6 +487,26 @@ fun ReaderScreen(
                                 if (!showSearch) searchQuery = ""
                             }) {
                                 Icon(Icons.Default.Search, contentDescription = "Search in book", tint = textColor)
+                            }
+                            BadgedBox(
+                                badge = {
+                                    if (bookBookmarks.isNotEmpty()) {
+                                        Badge(
+                                            containerColor = MaterialTheme.colorScheme.primary,
+                                            contentColor = MaterialTheme.colorScheme.onPrimary
+                                        ) {
+                                            Text(bookBookmarks.size.toString())
+                                        }
+                                    }
+                                }
+                            ) {
+                                IconButton(onClick = { showBookmarksSheet = true }) {
+                                    Icon(
+                                        Icons.Default.Star,
+                                        contentDescription = t(lang, "चिह्नितानि", "Bookmarks"),
+                                        tint = textColor
+                                    )
+                                }
                             }
                             IconButton(onClick = { showSettingsSheet = true }) {
                                 Icon(Icons.Default.TextFields, contentDescription = "Display settings", tint = textColor)
@@ -487,11 +560,11 @@ fun ReaderScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                TextButton(onClick = { navigatePrev() }, enabled = hasPrevTarget) {
+                                TextButton(onClick = { scrollPageBy(false) }, enabled = canPageBackward) {
                                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null)
                                     Text(t(lang, "पूर्वः", "Previous"))
                                 }
-                                TextButton(onClick = { navigateNext() }, enabled = hasNextTarget) {
+                                TextButton(onClick = { scrollPageBy(true) }, enabled = canPageForward) {
                                     Text(t(lang, "अग्रिमः", "Next"))
                                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
                                 }
@@ -619,11 +692,11 @@ fun ReaderScreen(
                     when {
                         tapZonesEnabled && x < width * 0.25f -> {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            navigatePrev()
+                            scrollPageBy(false)
                         }
                         tapZonesEnabled && x > width * 0.75f -> {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            navigateNext()
+                            scrollPageBy(true)
                         }
                         x >= width * 0.25f && x <= width * 0.75f -> {
                             barsVisible = !barsVisible
@@ -713,32 +786,20 @@ fun ReaderScreen(
                                         collapsedEntries + entry.id
                                     }
                                 },
-                                onCopy = {
-                                    val copied = buildString {
-                                        if (entry.moola.isNotBlank()) appendLine(entry.moola)
-                                        if (showBhashya && entry.bhashya.isNotBlank()) {
-                                            appendLine()
-                                            appendLine("॥ ${book.proseLabelSa.ifBlank { "श्रीशाङ्करभाष्यम्" }} ॥")
-                                            appendLine(entry.bhashya)
+                                onCopy = { mode ->
+                                    val sectionEntries = if (entry.subSection.isNotBlank()) {
+                                        entries.filter { it.subSection == entry.subSection }
+                                    } else {
+                                        entries
+                                    }
+                                    val copied = buildCopyText(mode, entry, sectionEntries, isCollapsed)
+                                    if (copied.isNotBlank()) {
+                                        clipboard.setText(AnnotatedString(copied))
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                t(lang, "प्रतिलिपितम्", "Copied")
+                                            )
                                         }
-                                        teekaOptions.forEach { opt ->
-                                            if (opt.id in enabledTeekas) {
-                                                val t = entry.teekas[opt.id]
-                                                    ?: if (opt.id == teekaOptions.first().id) entry.teeka else ""
-                                                if (t.isNotBlank()) {
-                                                    appendLine()
-                                                    appendLine("॥ ${opt.nameSa} ॥")
-                                                    appendLine(t)
-                                                }
-                                            }
-                                        }
-                                        append("\n— ${book.titleSa} (${entry.heading})")
-                                    }.trim()
-                                    clipboard.setText(AnnotatedString(copied))
-                                    scope.launch {
-                                        snackbarHostState.showSnackbar(
-                                            t(lang, "सन्दर्भसहितं प्रतिलिपितम्", "Copied with citation")
-                                        )
                                     }
                                 },
                                 onToggleBookmark = {
@@ -851,6 +912,105 @@ fun ReaderScreen(
             onDismiss = { showSettingsSheet = false }
         )
     }
+
+    if (showBookmarksSheet) {
+        ReaderBookmarksSheet(
+            lang = lang,
+            bookmarks = bookBookmarks,
+            cardColor = cardColor,
+            textColor = textColor,
+            accentColor = accentColor,
+            onSelect = { bm ->
+                showBookmarksSheet = false
+                jumpToEntryInChapter(bm.chapterNumber, bm.entryId)
+            },
+            onDismiss = { showBookmarksSheet = false }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReaderBookmarksSheet(
+    lang: UiLanguage,
+    bookmarks: List<BookmarkItem>,
+    cardColor: Color,
+    textColor: Color,
+    accentColor: Color,
+    onSelect: (BookmarkItem) -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = cardColor,
+        contentColor = textColor
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 4.dp)
+        ) {
+            Text(
+                text = t(lang, "चिह्नितानि", "Bookmarks"),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(10.dp))
+            if (bookmarks.isEmpty()) {
+                Text(
+                    text = t(
+                        lang,
+                        "अस्मिन् ग्रन्थे अद्यापि किमपि चिह्नितं नास्ति।",
+                        "No bookmarks in this text yet."
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = textColor.copy(alpha = 0.75f)
+                )
+                Spacer(Modifier.height(24.dp))
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 460.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(bookmarks, key = { "${it.chapterNumber}_${it.entryId}" }) { bm ->
+                        OutlinedCard(
+                            colors = CardDefaults.outlinedCardColors(
+                                containerColor = Color.Transparent,
+                                contentColor = textColor
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSelect(bm) }
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text(
+                                    text = listOf(bm.bookTitleSa, bm.heading)
+                                        .filter { it.isNotBlank() }
+                                        .joinToString(" • "),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = accentColor,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (bm.preview.isNotBlank()) {
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = bm.preview,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = textColor.copy(alpha = 0.85f),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(20.dp))
+            }
+        }
+    }
 }
 
 @Composable
@@ -915,7 +1075,7 @@ private fun NavigatorContent(
                     )
                 }
                 if (hasAdhikaranas) {
-                    FilterChip(
+                    AppFilterChip(
                         selected = filterAdhikaranaOnly,
                         onClick = { filterAdhikaranaOnly = !filterAdhikaranaOnly },
                         label = { Text(t(lang, "अधिकरणानि", "Adhikaranas")) }
@@ -932,7 +1092,7 @@ private fun NavigatorContent(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     book.chapters.forEach { ch ->
-                        FilterChip(
+                        AppFilterChip(
                             selected = ch.number == navChapterNum,
                             onClick = { navChapterNum = ch.number },
                             label = { Text("${ch.number}. ${ch.titleSa}", maxLines = 1) }
@@ -1005,6 +1165,7 @@ private fun NavigatorContent(
         }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun VerseCard(
     entry: VerseEntry,
@@ -1031,9 +1192,11 @@ private fun VerseCard(
     onJumpPrevVerse: () -> Unit,
     onJumpNextVerse: () -> Unit,
     onToggleCollapse: () -> Unit,
-    onCopy: () -> Unit,
+    onCopy: (CopyMode) -> Unit,
     onToggleBookmark: () -> Unit
 ) {
+    val lang = LocalUiLanguage.current
+    var showCopyMenu by remember { mutableStateOf(false) }
     ElevatedCard(
         colors = CardDefaults.elevatedCardColors(containerColor = cardColor),
         modifier = Modifier.fillMaxWidth()
@@ -1129,13 +1292,58 @@ private fun VerseCard(
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onCopy, modifier = Modifier.size(28.dp)) {
-                        Icon(
-                            imageVector = Icons.Default.ContentCopy,
-                            contentDescription = "Copy with citation",
-                            tint = textColor.copy(alpha = 0.65f),
-                            modifier = Modifier.size(16.dp)
-                        )
+                    Box {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .combinedClickable(
+                                    onClick = { onCopy(CopyMode.VISIBLE) },
+                                    onLongClick = { showCopyMenu = true }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ContentCopy,
+                                contentDescription = t(lang, "प्रतिलिपिः", "Copy"),
+                                tint = textColor.copy(alpha = 0.65f),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showCopyMenu,
+                            onDismissRequest = { showCopyMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(t(lang, "पूर्णः मन्त्रः", "Whole mantra")) },
+                                onClick = {
+                                    showCopyMenu = false
+                                    onCopy(CopyMode.MANTRA)
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        t(
+                                            lang,
+                                            "मन्त्रः + टीका",
+                                            "Mantra + selected commentary"
+                                        )
+                                    )
+                                },
+                                onClick = {
+                                    showCopyMenu = false
+                                    onCopy(CopyMode.MANTRA_WITH_TEEKA)
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(t(lang, "पूर्णं ब्राह्मणम्", "Whole brahmana")) },
+                                onClick = {
+                                    showCopyMenu = false
+                                    onCopy(CopyMode.BRAHMANA)
+                                }
+                            )
+                        }
                     }
                     IconButton(onClick = onToggleCollapse, modifier = Modifier.size(28.dp)) {
                         Icon(
@@ -1341,19 +1549,19 @@ fun ReadingSettingsSheet(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    FilterChip(
+                    AppFilterChip(
                         selected = layerState.showMoola,
                         onClick = { layerChanged(layerState.copy(showMoola = !layerState.showMoola)) },
                         label = { Text(t(lang, "मूलम्", "Moola")) }
                     )
-                    FilterChip(
+                    AppFilterChip(
                         selected = layerState.showBhashya,
                         onClick = { layerChanged(layerState.copy(showBhashya = !layerState.showBhashya)) },
                         label = { Text(t(lang, layerState.proseLabelSa, "Shankara Bhashya")) }
                     )
                     layerState.teekaOptions.forEach { opt ->
                         val isSelected = opt.id in layerState.enabledTeekas
-                        FilterChip(
+                        AppFilterChip(
                             selected = isSelected,
                             onClick = {
                                 val updated = if (isSelected) {
@@ -1367,7 +1575,7 @@ fun ReadingSettingsSheet(
                         )
                     }
                     if (layerState.useTwoPane && layerState.teekaOptions.isNotEmpty()) {
-                        FilterChip(
+                        AppFilterChip(
                             selected = layerState.sideBySide,
                             onClick = { layerChanged(layerState.copy(sideBySide = !layerState.sideBySide)) },
                             label = { Text(t(lang, "पार्श्वे", "Side by side")) }
@@ -1398,7 +1606,7 @@ fun ReadingSettingsSheet(
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(0, 3, 5).forEach { seconds ->
-                    FilterChip(
+                    AppFilterChip(
                         selected = autoHideSeconds == seconds,
                         onClick = { onAutoHideSecondsChanged(seconds) },
                         label = { Text(autoHideLabel(lang, seconds)) }
@@ -1415,7 +1623,7 @@ fun ReadingSettingsSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OrientationLock.entries.forEach { mode ->
-                    FilterChip(
+                    AppFilterChip(
                         selected = orientationLock == mode,
                         onClick = { onOrientationLockChanged(mode) },
                         label = { Text(orientationLabel(lang, mode)) }
@@ -1448,7 +1656,7 @@ fun ReadingSettingsSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 ReadingTheme.entries.forEach { theme ->
-                    FilterChip(
+                    AppFilterChip(
                         selected = readingTheme == theme,
                         onClick = { onThemeChanged(theme) },
                         label = { Text(themeLabel(lang, theme)) }
@@ -1498,7 +1706,7 @@ fun ReadingSettingsSheet(
                 label = t(lang, "व्यवस्था-दीप्तिः", "System brightness"),
                 checked = brightness < 0f,
                 onCheckedChange = { useSystem ->
-                    onBrightnessChanged(if (useSystem) -1f else 0.75f)
+                    onBrightnessChanged(if (useSystem) -1f else 0.30f)
                 }
             )
             if (brightness >= 0f) {
@@ -1528,7 +1736,7 @@ fun ReadingSettingsSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 UiLanguage.entries.forEach { choice ->
-                    FilterChip(
+                    AppFilterChip(
                         selected = uiLanguage == choice,
                         onClick = { onUiLanguageChanged(choice) },
                         label = { Text(choice.label) }
@@ -1571,4 +1779,30 @@ private fun SettingsSwitchRow(
         )
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
+}
+
+/** Chip with a high-contrast filled selected state; unselected styling is untouched. */
+@Composable
+fun AppFilterChip(
+    selected: Boolean,
+    onClick: () -> Unit,
+    label: @Composable () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = label,
+        modifier = if (selected) {
+            modifier.border(1.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.small)
+        } else {
+            modifier
+        },
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = MaterialTheme.colorScheme.primary,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+            selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
+            selectedTrailingIconColor = MaterialTheme.colorScheme.onPrimary
+        )
+    )
 }
