@@ -27,7 +27,7 @@ jobs:
       tag: ${{ steps.meta.outputs.tag }}
       version_code: ${{ steps.meta.outputs.version_code }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: meta
         run: |
           VERSION=$(tr -d '[:space:]' < VERSION)
@@ -50,14 +50,14 @@ jobs:
     needs: prepare
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Export & Verify Advaita GranthaaH corpus from repo SQLite
         run: |
           python3 scripts/export_corpus_json.py --db resources/corpus.sqlite --out-dir android/app/src/main/assets/advaita_granthaah
           python3 -c "import json, os; d='android/app/src/main/assets/advaita_granthaah'; c=json.load(open(os.path.join(d,'catalog.json'))); assert len(c)>=40, f'Expected >=40 texts, got {len(c)}'; counts=[sum(len(ch['entries']) for ch in json.load(open(os.path.join(d,x['file'])))['chapters']) for x in c]; assert all(n>0 for n in counts), f'Empty text found: {counts}'; bs=json.load(open(os.path.join(d,'brahmasutra.json'))); assert len(bs['chapters'])==4, f'Expected 4 BS chapters, got {len(bs[\"chapters\"])}'; vs=json.load(open(os.path.join(d,'vishnu_sahasranama.json'))); assert len(vs['chapters'])==3, f'Expected 3 VS chapters, got {len(vs[\"chapters\"])}'; print('Verified corpus:', len(c), 'texts,', sum(counts), 'total entries')"
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: 'temurin'
           java-version: '21'
@@ -81,10 +81,9 @@ jobs:
           fi
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '9.9.3'
-          cache-disabled: true
 
       - name: Build Signed Offline Release APK
         working-directory: android
@@ -99,7 +98,7 @@ jobs:
           gradle assembleRelease --no-daemon
           cp app/build/outputs/apk/release/*-release.apk "app/build/outputs/apk/release/AdvaitaGranthaaH-Offline-v${APP_VERSION_NAME}.apk"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-android
           path: android/app/build/outputs/apk/release/AdvaitaGranthaaH-Offline-v${{ needs.prepare.outputs.version }}.apk
@@ -109,7 +108,7 @@ jobs:
     needs: prepare
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Build Swift package
         run: swift build --package-path macos-swift
@@ -117,7 +116,7 @@ jobs:
       - name: Build & Package Universal DMG
         run: bash scripts/package_macos.sh --universal --dmg
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-macos
           path: dist/Advaita.GranthaaH_${{ needs.prepare.outputs.version }}_universal.dmg
@@ -127,9 +126,9 @@ jobs:
     needs: prepare
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '8.0.x'
 
@@ -160,7 +159,7 @@ jobs:
           }
           & $Iscc "/DAppVersion=${{ needs.prepare.outputs.version }}" "/DPublishDir=..\dist\win-x64" "/DOutputDir=..\dist" "windows-native\installer.iss"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-windows
           path: dist/Advaita.GranthaaH_${{ needs.prepare.outputs.version }}_win-x64-setup.exe
@@ -173,9 +172,9 @@ jobs:
     outputs:
       dmg_sha256: ${{ steps.checksum.outputs.dmg_sha256 }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: release-assets
           merge-multiple: true
