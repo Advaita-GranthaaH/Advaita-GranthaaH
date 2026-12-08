@@ -1,5 +1,7 @@
 package com.advaitagranthaah.reader.ui
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -16,6 +18,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkRemove
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Palette
@@ -31,6 +34,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,8 +56,13 @@ private data class CollectionDef(
 
 private data class SubFilterDef(
     val id: String,
-    val labelSa: String
+    val labelSa: String,
+    val labelEn: String
 )
+
+// No INTERNET permission: updates are a plain browser link.
+private const val RELEASES_URL =
+    "https://github.com/GranthaSangraha/Advaita-GranthaaH/releases"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -63,6 +72,8 @@ fun HomeScreen(
     lastRead: Pair<String, Int>?,
     readingTheme: ReadingTheme,
     sepiaWarmth: Float,
+    uiLanguage: UiLanguage,
+    onUiLanguageChanged: (UiLanguage) -> Unit,
     initialShowOnboarding: Boolean = false,
     onOnboardingCompleted: () -> Unit = {},
     onThemeChanged: (ReadingTheme) -> Unit,
@@ -71,9 +82,10 @@ fun HomeScreen(
     onSearchAll: suspend (String) -> List<GlobalSearchHit>,
     onOpenBook: (CatalogItem, Int, String?, String?) -> Unit
 ) {
+    val lang = uiLanguage
     val collections = remember {
         listOf(
-            CollectionDef("prasthana", "प्रस्थानत्रयी", "Prasthana Trayi"),
+            CollectionDef("prasthana", "प्रस्थानत्रयी", "Prasthanatrayi"),
             CollectionDef("prakarana", "प्रकरणग्रन्थाः", "Prakarana Granthas"),
             CollectionDef("stotra", "स्तोत्राणि", "Stotras"),
             CollectionDef("shishya", "शिष्यग्रन्थाः", "Disciple Works")
@@ -83,15 +95,15 @@ fun HomeScreen(
     val subFiltersMap = remember {
         mapOf(
             "prasthana" to listOf(
-                SubFilterDef("all", "सर्वम्"),
-                SubFilterDef("upanishad", "उपनिषदः"),
-                SubFilterDef("brahmasutra", "ब्रह्मसूत्राणि"),
-                SubFilterDef("gita", "भगवद्गीता")
+                SubFilterDef("all", "सर्वम्", "All"),
+                SubFilterDef("upanishad", "उपनिषदः", "Upanishads"),
+                SubFilterDef("brahmasutra", "ब्रह्मसूत्राणि", "Brahma Sutras"),
+                SubFilterDef("gita", "भगवद्गीता", "Bhagavad Gita")
             ),
             "prakarana" to listOf(
-                SubFilterDef("all", "सर्वम्"),
-                SubFilterDef("shankara", "आचार्यशङ्करः"),
-                SubFilterDef("post", "इतरे आचार्याः")
+                SubFilterDef("all", "सर्वम्", "All"),
+                SubFilterDef("shankara", "आचार्यशङ्करः", "Adi Shankara"),
+                SubFilterDef("post", "इतरे आचार्याः", "Other authors")
             )
         )
     }
@@ -101,6 +113,7 @@ fun HomeScreen(
     var searchQuery by remember { mutableStateOf("") }
     var showBookmarksView by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
+    var showAboutDialog by remember { mutableStateOf(false) }
     var showOnboarding by rememberSaveable { mutableStateOf(initialShowOnboarding) }
     var rootOffset by remember { mutableStateOf(Offset.Zero) }
     val tourTargets = remember { mutableStateMapOf<TourTargetId, Rect>() }
@@ -165,14 +178,14 @@ fun HomeScreen(
                 .padding(horizontal = 14.dp, vertical = 18.dp)
         ) {
             Text(
-                text = "अद्वैतग्रन्थाः",
+                text = t(lang, "अद्वैतग्रन्थाः", "Advaita GranthaaH"),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(horizontal = 10.dp)
             )
             Text(
-                text = "${catalog.size} ग्रन्थाः",
+                text = t(lang, "${catalog.size} ग्रन्थाः", "${catalog.size} texts"),
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)
@@ -193,7 +206,10 @@ fun HomeScreen(
                         onItemSelected()
                     },
                     label = {
-                        Text(col.titleSa, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (lang == UiLanguage.EN) col.titleEn else col.titleSa,
+                            fontWeight = FontWeight.Bold
+                        )
                     },
                     badge = { Text(count.toString()) },
                     modifier = Modifier.padding(vertical = 2.dp)
@@ -212,7 +228,7 @@ fun HomeScreen(
                     onItemSelected()
                 },
                 icon = { Icon(Icons.Default.Bookmark, contentDescription = null) },
-                label = { Text("चिह्नितानि") },
+                label = { Text(t(lang, "चिह्नितानि", "Bookmarks")) },
                 badge = {
                     if (bookmarks.isNotEmpty()) Text(bookmarks.size.toString())
                 }
@@ -229,7 +245,7 @@ fun HomeScreen(
                     showOnboarding = true
                 },
                 icon = { Icon(painterResource(R.drawable.ic_namaste), contentDescription = null) },
-                label = { Text("स्वागत-परिचयः") }
+                label = { Text(t(lang, "स्वागत-परिचयः", "Welcome tour")) }
             )
         }
     }
@@ -245,30 +261,33 @@ fun HomeScreen(
                                 onClick = { scope.launch { drawerState.open() } },
                                 modifier = Modifier.tourTarget(TourTargetId.MENU)
                             ) {
-                                Icon(Icons.Default.Menu, contentDescription = "Open Library Menu")
+                                Icon(Icons.Default.Menu, contentDescription = t(lang, "ग्रन्थालयसूची", "Open library menu"))
                             }
                         }
                     },
                     title = {
                         Column {
                             Text(
-                                text = if (showBookmarksView && searchQuery.isBlank()) "चिह्नितानि" else activeCollection.titleSa,
+                                text = if (showBookmarksView && searchQuery.isBlank()) t(lang, "चिह्नितानि", "Bookmarks") else if (lang == UiLanguage.EN) activeCollection.titleEn else activeCollection.titleSa,
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = if (showBookmarksView && searchQuery.isBlank()) "${bookmarks.size} चिह्नितानि • अद्वैतग्रन्थाः" else "अद्वैतग्रन्थाः",
+                                text = if (showBookmarksView && searchQuery.isBlank()) t(lang, "${bookmarks.size} चिह्नितानि • अद्वैतग्रन्थाः", "${bookmarks.size} bookmarks • Advaita GranthaaH") else t(lang, "अद्वैतग्रन्थाः", "Advaita GranthaaH"),
                                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     },
                     actions = {
+                        IconButton(onClick = { showAboutDialog = true }) {
+                            Icon(Icons.Default.Info, contentDescription = t(lang, "अद्यतनानि", "Updates"))
+                        }
                         IconButton(
                             onClick = { showThemeDialog = true },
                             modifier = Modifier.tourTarget(TourTargetId.THEME)
                         ) {
-                            Icon(Icons.Default.Palette, contentDescription = "Theme")
+                            Icon(Icons.Default.Palette, contentDescription = t(lang, "वर्णः", "Theme"))
                         }
                         BadgedBox(
                             modifier = Modifier.tourTarget(TourTargetId.BOOKMARK),
@@ -284,7 +303,7 @@ fun HomeScreen(
                             }) {
                                 Icon(
                                     Icons.Default.Bookmark,
-                                    contentDescription = "Bookmarks",
+                                    contentDescription = t(lang, "चिह्नितानि", "Bookmarks"),
                                     tint = if (showBookmarksView) MaterialTheme.colorScheme.primary else LocalContentColor.current
                                 )
                             }
@@ -305,12 +324,12 @@ fun HomeScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                         .tourTarget(TourTargetId.SEARCH),
-                    placeholder = { Text("ग्रन्थान्वेषणम्") },
+                    placeholder = { Text(t(lang, "ग्रन्थान्वेषणम्", "Search the library")) },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                     trailingIcon = {
                         if (searchQuery.isNotEmpty()) {
                             IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Default.Close, contentDescription = "Clear search")
+                                Icon(Icons.Default.Close, contentDescription = t(lang, "अन्वेषणं मार्जयतु", "Clear search"))
                             }
                         }
                     },
@@ -328,10 +347,10 @@ fun HomeScreen(
                         TextButton(onClick = { showBookmarksView = false }) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
                             Spacer(Modifier.width(4.dp))
-                            Text("ग्रन्थावलिः")
+                            Text(t(lang, "ग्रन्थावलिः", "Library"))
                         }
                         Text(
-                            text = "${bookmarks.size} चिह्नितानि",
+                            text = t(lang, "${bookmarks.size} चिह्नितानि", "${bookmarks.size} bookmarks"),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(end = 8.dp)
@@ -345,7 +364,7 @@ fun HomeScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                "अद्यापि किमपि न चिह्नितम्। पठनसमये चिह्नं स्पृशतु।",
+                                t(lang, "अद्यापि किमपि न चिह्नितम्। पठनसमये चिह्नं स्पृशतु।", "No bookmarks yet. Tap the bookmark icon while reading."),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -361,6 +380,7 @@ fun HomeScreen(
                             items(bookmarks, key = { "bm_${it.bookId}_${it.chapterNumber}_${it.entryId}" }) { bm ->
                                 HomeBookmarkCard(
                                     bm = bm,
+                                    lang = lang,
                                     onClick = {
                                         val book = catalog.find { it.id == bm.bookId }
                                         if (book != null) {
@@ -380,6 +400,7 @@ fun HomeScreen(
                             items(bookmarks, key = { "bm_${it.bookId}_${it.chapterNumber}_${it.entryId}" }) { bm ->
                                 HomeBookmarkCard(
                                     bm = bm,
+                                    lang = lang,
                                     onClick = {
                                         val book = catalog.find { it.id == bm.bookId }
                                         if (book != null) {
@@ -416,12 +437,12 @@ fun HomeScreen(
                                     Spacer(Modifier.width(12.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            "अनुवर्त्यताम्",
+                                            t(lang, "अनुवर्त्यताम्", "Continue"),
                                             style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp),
                                             color = MaterialTheme.colorScheme.onPrimaryContainer
                                         )
                                         Text(
-                                            "${lastItem.titleSa} • ${lastItem.divisionSingular()} ${lastRead.second}",
+                                            "${lastItem.titleSa} • ${if (lang == UiLanguage.EN) lastItem.divisionSingularEn() else lastItem.divisionSingular()} ${lastRead.second}",
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -445,7 +466,7 @@ fun HomeScreen(
                                 FilterChip(
                                     selected = selectedSubFilter == sf.id,
                                     onClick = { selectedSubFilter = sf.id },
-                                    label = { Text(sf.labelSa) }
+                                    label = { Text(if (lang == UiLanguage.EN) sf.labelEn else sf.labelSa) }
                                 )
                             }
                         }
@@ -469,7 +490,7 @@ fun HomeScreen(
                                 if (searchQuery.isNotBlank()) {
                                     item(span = { GridItemSpan(maxLineSpan) }) {
                                         Text(
-                                            "ग्रन्थाः (${filteredCatalog.size})",
+                                            t(lang, "ग्रन्थाः (${filteredCatalog.size})", "Texts (${filteredCatalog.size})"),
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.primary,
                                             fontWeight = FontWeight.Bold
@@ -481,6 +502,7 @@ fun HomeScreen(
                                     HomeBookCard(
                                         item = item,
                                         searchQuery = searchQuery,
+                                        lang = lang,
                                         modifier = if (idx == 0) Modifier.tourTarget(TourTargetId.FIRST_BOOK) else Modifier,
                                         onClick = { onOpenBook(item, 1, null, null) }
                                     )
@@ -490,8 +512,8 @@ fun HomeScreen(
                             if (searchQuery.trim().length >= 2) {
                                 item(span = { GridItemSpan(maxLineSpan) }) {
                                     Text(
-                                        text = if (isSearching) "अन्वेषणं प्रचलति..."
-                                        else "मन्त्र-भाष्य-फलानि (${globalHits.size})",
+                                        text = if (isSearching) t(lang, "अन्वेषणं प्रचलति...", "Searching…")
+                                        else t(lang, "मन्त्र-भाष्य-फलानि (${globalHits.size})", "Verses and commentary (${globalHits.size})"),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.primary,
                                         fontWeight = FontWeight.Bold,
@@ -505,6 +527,7 @@ fun HomeScreen(
                                     HomeSearchHitCard(
                                         hit = hit,
                                         searchQuery = searchQuery,
+                                        lang = lang,
                                         onClick = {
                                             onOpenBook(
                                                 hit.catalogItem,
@@ -527,7 +550,7 @@ fun HomeScreen(
                                 if (searchQuery.isNotBlank()) {
                                     item {
                                         Text(
-                                            "ग्रन्थाः (${filteredCatalog.size})",
+                                            t(lang, "ग्रन्थाः (${filteredCatalog.size})", "Texts (${filteredCatalog.size})"),
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.primary,
                                             fontWeight = FontWeight.Bold
@@ -539,6 +562,7 @@ fun HomeScreen(
                                     HomeBookCard(
                                         item = item,
                                         searchQuery = searchQuery,
+                                        lang = lang,
                                         modifier = if (idx == 0) Modifier.tourTarget(TourTargetId.FIRST_BOOK) else Modifier,
                                         onClick = { onOpenBook(item, 1, null, null) }
                                     )
@@ -548,8 +572,8 @@ fun HomeScreen(
                             if (searchQuery.trim().length >= 2) {
                                 item {
                                     Text(
-                                        text = if (isSearching) "अन्वेषणं प्रचलति..."
-                                        else "मन्त्र-भाष्य-फलानि (${globalHits.size})",
+                                        text = if (isSearching) t(lang, "अन्वेषणं प्रचलति...", "Searching…")
+                                        else t(lang, "मन्त्र-भाष्य-फलानि (${globalHits.size})", "Verses and commentary (${globalHits.size})"),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.primary,
                                         fontWeight = FontWeight.Bold,
@@ -563,6 +587,7 @@ fun HomeScreen(
                                     HomeSearchHitCard(
                                         hit = hit,
                                         searchQuery = searchQuery,
+                                        lang = lang,
                                         onClick = {
                                             onOpenBook(
                                                 hit.catalogItem,
@@ -631,13 +656,33 @@ fun HomeScreen(
             onDismissRequest = { showThemeDialog = false },
             title = {
                 Text(
-                    "वर्ण-विन्यासः",
+                    t(lang, "वर्ण-विन्यासः", "Appearance"),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        t(lang, "भाषा", "Language"),
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        UiLanguage.entries.forEach { choice ->
+                            FilterChip(
+                                selected = uiLanguage == choice,
+                                onClick = { onUiLanguageChanged(choice) },
+                                label = { Text(choice.label) }
+                            )
+                        }
+                    }
+                    Text(
+                        t(lang, "वर्णः", "Theme"),
+                        style = MaterialTheme.typography.labelLarge
+                    )
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -646,13 +691,13 @@ fun HomeScreen(
                             FilterChip(
                                 selected = readingTheme == theme,
                                 onClick = { onThemeChanged(theme) },
-                                label = { Text(theme.label) }
+                                label = { Text(themeLabel(lang, theme)) }
                             )
                         }
                     }
                     if (readingTheme == ReadingTheme.SEPIA) {
                         Text(
-                            "पत्र-च्छाया : ${(sepiaWarmth * 100).toInt()}%",
+                            t(lang, "पत्र-च्छाया : ${(sepiaWarmth * 100).toInt()}%", "Sepia warmth: ${(sepiaWarmth * 100).toInt()}%"),
                             style = MaterialTheme.typography.labelLarge
                         )
                         Slider(
@@ -665,7 +710,85 @@ fun HomeScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showThemeDialog = false }) {
-                    Text("अस्तु")
+                    Text(t(lang, "अस्तु", "Done"))
+                }
+            }
+        )
+    }
+
+    if (showAboutDialog) {
+        val context = LocalContext.current
+        val versionName = remember {
+            runCatching {
+                context.packageManager.getPackageInfo(context.packageName, 0).versionName
+            }.getOrNull() ?: "—"
+        }
+        AlertDialog(
+            onDismissRequest = { showAboutDialog = false },
+            icon = { Icon(Icons.Default.MenuBook, contentDescription = null) },
+            title = {
+                Text(
+                    "अद्वैतग्रन्थाः",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        t(lang, "संस्करणम् : $versionName", "Version: $versionName"),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        t(lang, "अद्यतनानि जालचालकेन उद्घाट्यन्ते। स्थापनाय अनुमतयः न आवश्यक्यः।",
+                            "Updates open in your browser — this app requests no network permission."),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                        Text(
+                            text = t(lang, "जालस्थानम्", "Website"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.clickable {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_VIEW, Uri.parse("https://advaita-granthaah.github.io/"))
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }
+                            }
+                        )
+                        Text(
+                            text = "GitHub",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.clickable {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/GranthaSangraha/Advaita-GranthaaH"))
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }
+                            }
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAboutDialog = false }) {
+                    Text(t(lang, "पिधानम्", "Close"))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse(RELEASES_URL))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
+                }) {
+                    Text(t(lang, "अद्यतनं पश्य", "Releases"))
                 }
             }
         )
@@ -675,6 +798,7 @@ fun HomeScreen(
 @Composable
 private fun HomeBookmarkCard(
     bm: BookmarkItem,
+    lang: UiLanguage,
     onClick: () -> Unit,
     onRemove: () -> Unit
 ) {
@@ -705,7 +829,7 @@ private fun HomeBookmarkCard(
             IconButton(onClick = onRemove) {
                 Icon(
                     Icons.Default.BookmarkRemove,
-                    contentDescription = "Remove bookmark",
+                    contentDescription = t(lang, "चिह्नं निष्कासयतु", "Remove bookmark"),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -717,6 +841,7 @@ private fun HomeBookmarkCard(
 private fun HomeBookCard(
     item: CatalogItem,
     searchQuery: String,
+    lang: UiLanguage,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
@@ -744,13 +869,23 @@ private fun HomeBookCard(
                         shape = MaterialTheme.shapes.small
                     ) {
                         Text(
-                            text = "+${item.teekaNames.size} व्याख्या",
+                            text = t(lang, "+${item.teekaNames.size} व्याख्या", "+${item.teekaNames.size} commentaries"),
                             style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp),
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                         )
                     }
                 }
+            }
+            if (lang == UiLanguage.EN) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = item.titleEn,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
             if (item.authorSa.isNotBlank()) {
                 Spacer(Modifier.height(4.dp))
@@ -766,7 +901,11 @@ private fun HomeBookCard(
                     append(item.teekaNameSa)
                     append(" • ")
                 }
-                append("${item.chapterCount} ${item.divisionForCount()}")
+                if (lang == UiLanguage.EN) {
+                    append("${item.chapterCount} ${item.divisionForCountEn()}")
+                } else {
+                    append("${item.chapterCount} ${item.divisionForCount()}")
+                }
             }
             Text(
                 text = meta,
@@ -781,6 +920,7 @@ private fun HomeBookCard(
 private fun HomeSearchHitCard(
     hit: GlobalSearchHit,
     searchQuery: String,
+    lang: UiLanguage,
     onClick: () -> Unit
 ) {
     val snippet = remember(hit.entry.id, searchQuery) {
@@ -793,7 +933,7 @@ private fun HomeSearchHitCard(
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Text(
-                text = "${hit.catalogItem.titleSa} • ${hit.catalogItem.divisionSingular()} ${hit.chapterNumber} • ${hit.entry.heading}",
+                text = "${hit.catalogItem.titleSa} • ${if (lang == UiLanguage.EN) hit.catalogItem.divisionSingularEn() else hit.catalogItem.divisionSingular()} ${hit.chapterNumber} • ${hit.entry.heading}",
                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp),
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold

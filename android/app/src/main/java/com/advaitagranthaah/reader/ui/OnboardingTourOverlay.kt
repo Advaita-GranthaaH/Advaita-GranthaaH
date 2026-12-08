@@ -50,6 +50,8 @@ private data class TourStepSpec(
     val targetId: TourTargetId,
     val titleSa: String,
     val descSa: String,
+    val titleEn: String,
+    val descEn: String,
     val cornerRadiusDp: Float,
     val paddingDp: Float
 )
@@ -59,6 +61,8 @@ private val tourSteps = listOf(
         targetId = TourTargetId.MENU,
         titleSa = "ग्रन्थ-विभागाः",
         descSa = "अत्र स्पृष्ट्वा प्रस्थानत्रयी, प्रकरणग्रन्थाः, स्तोत्राणि, शिष्यग्रन्थाः च इति चतुरः विभागान् पश्यतु।",
+        titleEn = "Collections",
+        descEn = "Tap here to browse Prasthanatrayi, Prakarana Granthas, Stotras and Disciple Works.",
         cornerRadiusDp = 22f,
         paddingDp = 4f
     ),
@@ -66,6 +70,8 @@ private val tourSteps = listOf(
         targetId = TourTargetId.THEME,
         titleSa = "वर्ण-विन्यासः",
         descSa = "स्वतः, पत्रम्, शुक्लम्, रात्रिः च इति पठन-वर्णम् अत्र परिवर्तयतु।",
+        titleEn = "Appearance",
+        descEn = "Switch between System, Sepia, Light and Dark reading themes here.",
         cornerRadiusDp = 22f,
         paddingDp = 4f
     ),
@@ -73,6 +79,8 @@ private val tourSteps = listOf(
         targetId = TourTargetId.BOOKMARK,
         titleSa = "चिह्नितानि",
         descSa = "रक्षितानि पठनानि श्लोकाः च अत्र एकस्मिन् स्थाने शीघ्रं द्रष्टुं शक्यन्ते।",
+        titleEn = "Bookmarks",
+        descEn = "Everything you bookmark while reading is collected here.",
         cornerRadiusDp = 22f,
         paddingDp = 4f
     ),
@@ -80,6 +88,8 @@ private val tourSteps = listOf(
         targetId = TourTargetId.SEARCH,
         titleSa = "सर्वग्रन्थान्वेषणम्",
         descSa = "ग्रन्थनाम्ना, श्लोकपदेन, भाष्यशब्देन वा सर्वेषु ग्रन्थेषु शीघ्रम् अन्वेषणं करोतु।",
+        titleEn = "Search every text",
+        descEn = "Search all texts by book name, verse words or commentary words.",
         cornerRadiusDp = 14f,
         paddingDp = 4f
     ),
@@ -87,6 +97,8 @@ private val tourSteps = listOf(
         targetId = TourTargetId.FILTERS,
         titleSa = "उपविभागाः",
         descSa = "एतैः विकल्पैः वर्तमान-विभागस्य ग्रन्थान् शीघ्रं वर्गीकरोतु।",
+        titleEn = "Sub-sections",
+        descEn = "These chips narrow the current collection quickly.",
         cornerRadiusDp = 12f,
         paddingDp = 5f
     ),
@@ -94,6 +106,8 @@ private val tourSteps = listOf(
         targetId = TourTargetId.FIRST_BOOK,
         titleSa = "ग्रन्थ-चयनम्",
         descSa = "पठितुं कमपि ग्रन्थं स्पृशतु। अन्तः मूलम्, शङ्करभाष्यम्, आनन्दगिरिटीकादयश्च मिलन्ति।",
+        titleEn = "Choose a text",
+        descEn = "Tap a text to read. Inside you’ll find the moola, Shankara’s bhashya and the teekas.",
         cornerRadiusDp = 16f,
         paddingDp = 5f
     )
@@ -115,6 +129,7 @@ fun OnboardingTourOverlay(
         tourSteps.filter { targets.containsKey(it.targetId) }
     }
     if (activeSteps.isEmpty()) return
+    val lang = LocalUiLanguage.current
 
     var stepIndex by remember { mutableIntStateOf(0) }
     val safeIndex = stepIndex.coerceIn(0, activeSteps.lastIndex)
@@ -310,7 +325,8 @@ fun OnboardingTourOverlay(
                             shape = RoundedCornerShape(50)
                         ) {
                             Text(
-                                text = "${toDevanagariDigits(safeIndex + 1)} / ${toDevanagariDigits(activeSteps.size)}",
+                                text = if (lang == UiLanguage.EN) "${safeIndex + 1} / ${activeSteps.size}"
+                                else "${toDevanagariDigits(safeIndex + 1)} / ${toDevanagariDigits(activeSteps.size)}",
                                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
                                 fontWeight = FontWeight.Bold,
                                 color = onPrimaryContainerColor,
@@ -321,7 +337,7 @@ fun OnboardingTourOverlay(
                         Spacer(Modifier.height(8.dp))
 
                         Text(
-                            text = currentStep.titleSa,
+                            text = if (lang == UiLanguage.EN) currentStep.titleEn else currentStep.titleSa,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = primaryColor
@@ -330,7 +346,7 @@ fun OnboardingTourOverlay(
                         Spacer(Modifier.height(6.dp))
 
                         Text(
-                            text = currentStep.descSa,
+                            text = if (lang == UiLanguage.EN) currentStep.descEn else currentStep.descSa,
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 fontSize = 14.5.sp,
                                 lineHeight = 21.sp
@@ -341,7 +357,7 @@ fun OnboardingTourOverlay(
                         Spacer(Modifier.height(10.dp))
 
                         Text(
-                            text = "प्रकाशितं स्थानं वा 'अग्रिमम्' स्पृशतु",
+                            text = t(lang, "प्रकाशितं स्थानं वा 'अग्रिमम्' स्पृशतु", "Tap the highlighted spot or Next"),
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
                             color = onSurfaceVariantColor
                         )
@@ -357,7 +373,7 @@ fun OnboardingTourOverlay(
                                 onClick = onFinish,
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
                             ) {
-                                Text("त्यजतु", color = onSurfaceVariantColor)
+                                Text(t(lang, "त्यजतु", "Skip"), color = onSurfaceVariantColor)
                             }
 
                             Row(
@@ -370,7 +386,7 @@ fun OnboardingTourOverlay(
                                         shape = RoundedCornerShape(10.dp),
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                                     ) {
-                                        Text("← पूर्वम्", fontWeight = FontWeight.Bold)
+                                        Text(t(lang, "← पूर्वम्", "← Back"), fontWeight = FontWeight.Bold)
                                     }
                                 }
 
@@ -380,7 +396,7 @@ fun OnboardingTourOverlay(
                                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
                                 ) {
                                     Text(
-                                        text = if (safeIndex == activeSteps.lastIndex) "समाप्तम् ✓" else "अग्रिमम् →",
+                                        text = if (safeIndex == activeSteps.lastIndex) t(lang, "समाप्तम् ✓", "Done ✓") else t(lang, "अग्रिमम् →", "Next →"),
                                         fontWeight = FontWeight.Bold
                                     )
                                 }

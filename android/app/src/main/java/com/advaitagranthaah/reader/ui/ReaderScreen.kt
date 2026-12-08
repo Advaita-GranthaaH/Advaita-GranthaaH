@@ -65,6 +65,8 @@ fun ReaderScreen(
     sepiaWarmth: Float,
     lineSpacing: Float,
     readingTheme: ReadingTheme,
+    uiLanguage: UiLanguage,
+    onUiLanguageChanged: (UiLanguage) -> Unit,
     bookmarks: List<BookmarkItem>,
     onBack: () -> Unit,
     onChapterChanged: (Int) -> Unit,
@@ -74,6 +76,7 @@ fun ReaderScreen(
     onThemeChanged: (ReadingTheme) -> Unit,
     onToggleBookmark: (BookmarkItem) -> Unit
 ) {
+    val lang = uiLanguage
     var currentChapterNum by remember(book.id, initialChapter) {
         mutableIntStateOf(initialChapter.coerceIn(1, maxOf(1, book.chapters.size)))
     }
@@ -368,12 +371,12 @@ fun ReaderScreen(
                             enabled = hasPrevTarget
                         ) {
                             Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null)
-                            Text("पूर्वः")
+                            Text(t(lang, "पूर्वः", "Previous"))
                         }
                         val centerLabel = if (subSections.size > 1 && activeSubSection.isNotBlank()) {
-                            "${book.divisionSingular()} $currentChapterNum • $activeSubSection"
+                            "${if (lang == UiLanguage.EN) book.divisionSingularEn() else book.divisionSingular()} $currentChapterNum • $activeSubSection"
                         } else {
-                            "${book.divisionSingular()} $currentChapterNum / ${book.chapters.size}"
+                            "${if (lang == UiLanguage.EN) book.divisionSingularEn() else book.divisionSingular()} $currentChapterNum / ${book.chapters.size}"
                         }
                         Text(
                             centerLabel,
@@ -392,7 +395,7 @@ fun ReaderScreen(
                             onClick = { navigateNext() },
                             enabled = hasNextTarget
                         ) {
-                            Text("अग्रिमः")
+                            Text(t(lang, "अग्रिमः", "Next"))
                             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
                         }
                     }
@@ -412,7 +415,7 @@ fun ReaderScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 6.dp),
-                    placeholder = { Text("ग्रन्थे अन्वेषणम्...") },
+                    placeholder = { Text(t(lang, "ग्रन्थे अन्वेषणम्...", "Search in this text…")) },
                     trailingIcon = {
                         if (searchQuery.isNotEmpty()) {
                             IconButton(onClick = { searchQuery = "" }) {
@@ -434,7 +437,7 @@ fun ReaderScreen(
                     InputChip(
                         selected = true,
                         onClick = { activeHighlightQuery = "" },
-                        label = { Text("दीपनम् : $activeHighlightQuery", maxLines = 1) },
+                        label = { Text(t(lang, "दीपनम् : $activeHighlightQuery", "Highlight: $activeHighlightQuery"), maxLines = 1) },
                         trailingIcon = {
                             Icon(
                                 Icons.Default.Close,
@@ -457,7 +460,7 @@ fun ReaderScreen(
                 FilterChip(
                     selected = showMoola,
                     onClick = { showMoola = !showMoola },
-                    label = { Text("मूलम्") }
+                    label = { Text(t(lang, "मूलम्", "Moola")) }
                 )
                 FilterChip(
                     selected = showBhashya,
@@ -482,7 +485,7 @@ fun ReaderScreen(
                     FilterChip(
                         selected = sideBySide,
                         onClick = { sideBySide = !sideBySide },
-                        label = { Text("पार्श्वे") }
+                        label = { Text(t(lang, "पार्श्वे", "Side by side")) }
                     )
                 }
             }
@@ -819,10 +822,26 @@ fun ReaderScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 12.dp)
             ) {
-                Text("पठन-विन्यासः", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(t(lang, "पठन-विन्यासः", "Reading settings"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(14.dp))
 
-                Text("अक्षर-परिमाणम् : ${fontSize.toInt()}", style = MaterialTheme.typography.labelLarge)
+                Text(t(lang, "भाषा", "Language"), style = MaterialTheme.typography.labelLarge)
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    UiLanguage.entries.forEach { choice ->
+                        FilterChip(
+                            selected = uiLanguage == choice,
+                            onClick = { onUiLanguageChanged(choice) },
+                            label = { Text(choice.label) }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+
+                Text(t(lang, "अक्षर-परिमाणम् : ${fontSize.toInt()}", "Text size: ${fontSize.toInt()}"), style = MaterialTheme.typography.labelLarge)
                 Slider(
                     value = fontSize,
                     onValueChange = onFontSizeChanged,
@@ -830,7 +849,7 @@ fun ReaderScreen(
                 )
 
                 Spacer(Modifier.height(8.dp))
-                Text("पङ्क्ति-अन्तरालः : ${"%.2f".format(lineSpacing)}", style = MaterialTheme.typography.labelLarge)
+                Text(t(lang, "पङ्क्ति-अन्तरालः : ${"%.2f".format(lineSpacing)}", "Line spacing: ${"%.2f".format(lineSpacing)}"), style = MaterialTheme.typography.labelLarge)
                 Slider(
                     value = lineSpacing,
                     onValueChange = onLineSpacingChanged,
@@ -839,7 +858,7 @@ fun ReaderScreen(
 
                 if (readingTheme == ReadingTheme.SEPIA) {
                     Spacer(Modifier.height(8.dp))
-                    Text("पत्र-च्छाया : ${(sepiaWarmth * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
+                    Text(t(lang, "पत्र-च्छाया : ${(sepiaWarmth * 100).toInt()}%", "Sepia warmth: ${(sepiaWarmth * 100).toInt()}%"), style = MaterialTheme.typography.labelLarge)
                     Slider(
                         value = sepiaWarmth,
                         onValueChange = onSepiaWarmthChanged,
@@ -848,7 +867,7 @@ fun ReaderScreen(
                 }
 
                 Spacer(Modifier.height(12.dp))
-                Text("वर्ण-विन्यासः", style = MaterialTheme.typography.labelLarge)
+                Text(t(lang, "वर्ण-विन्यासः", "Theme"), style = MaterialTheme.typography.labelLarge)
                 Spacer(Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -858,7 +877,7 @@ fun ReaderScreen(
                         FilterChip(
                             selected = readingTheme == theme,
                             onClick = { onThemeChanged(theme) },
-                            label = { Text(theme.label) }
+                            label = { Text(themeLabel(lang, theme)) }
                         )
                     }
                 }
@@ -898,6 +917,7 @@ private fun NavigatorContent(
     accentColor: Color,
     onSelectEntry: (chapterNum: Int, entryId: String) -> Unit
 ) {
+    val lang = LocalUiLanguage.current
     var navChapterNum by remember(currentChapterNum) { mutableIntStateOf(currentChapterNum) }
     var filterAdhikaranaOnly by remember { mutableStateOf(false) }
 
@@ -918,7 +938,7 @@ private fun NavigatorContent(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        "विषयसूची",
+                        t(lang, "विषयसूची", "Contents"),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -932,7 +952,7 @@ private fun NavigatorContent(
                     FilterChip(
                         selected = filterAdhikaranaOnly,
                         onClick = { filterAdhikaranaOnly = !filterAdhikaranaOnly },
-                        label = { Text("अधिकरणानि") }
+                        label = { Text(t(lang, "अधिकरणानि", "Adhikaranas")) }
                     )
                 }
             }

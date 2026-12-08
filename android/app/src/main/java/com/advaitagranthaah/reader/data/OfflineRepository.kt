@@ -169,6 +169,11 @@ class OfflineRepository(private val context: Context) {
 
     fun saveTheme(theme: ReadingTheme) = prefs.edit().putString("theme", theme.name).apply()
 
+    fun getUiLanguage(): String = prefs.getString("ui_language", "sa") ?: "sa"
+
+    fun saveUiLanguage(code: String) =
+        prefs.edit().putString("ui_language", if (code == "en") "en" else "sa").apply()
+
     fun hasCompletedOnboarding(): Boolean = prefs.getBoolean("onboarding_completed", false)
     fun markOnboardingCompleted() = prefs.edit().putBoolean("onboarding_completed", true).apply()
 

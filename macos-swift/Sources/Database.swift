@@ -12,6 +12,7 @@ struct BookSummary: Identifiable, Hashable {
     let id: String
     let collection: String
     let titleSa: String
+    let titleEn: String
     let authorSa: String
     let proseLabelSa: String
     let teekaOptions: [TeekaOption]
@@ -83,6 +84,9 @@ struct UserPrefs: Equatable {
     var fontSize: Double
     var lineSpacing: Double
     var tourCompleted: Bool
+    var uiLanguage: String = "sa" // "sa" | "en"
+
+    var lang: UILanguage { uiLanguage == "en" ? .en : .sa }
 }
 
 enum SanskritFormat {
@@ -131,14 +135,40 @@ enum SanskritFormat {
         }
     }
 
-    static func formatDivisionCount(bookId: String, collection: String, count: Int) -> String {
+    static func formatDivisionCount(bookId: String, collection: String, count: Int, english: Bool = false) -> String {
+        if english {
+            let (sg, pl) = englishDivisionTerms(bookId: bookId, collection: collection)
+            return "\(count) \(count == 1 ? sg : pl)"
+        }
         let (sg, pl) = divisionTerms(bookId: bookId, collection: collection)
         return "\(toDevaNum(count)) \(count == 1 ? sg : pl)"
     }
 
-    static func formatDivisionItem(bookId: String, collection: String, number: Int) -> String {
+    static func formatDivisionItem(bookId: String, collection: String, number: Int, english: Bool = false) -> String {
+        if english {
+            let (sg, _) = englishDivisionTerms(bookId: bookId, collection: collection)
+            return "\(sg.capitalized) \(number)"
+        }
         let (sg, _) = divisionTerms(bookId: bookId, collection: collection)
         return "\(sg) \(toDevaNum(number))"
+    }
+
+    /// English names for the divisions that the Sanskrit labels distinguish.
+    static func englishDivisionTerms(bookId: String, collection: String) -> (String, String) {
+        let (sg, _) = divisionTerms(bookId: bookId, collection: collection)
+        switch sg {
+        case "अध्यायः": return ("chapter", "chapters")
+        case "विभागः": return ("part", "parts")
+        case "खण्डः": return ("section", "sections")
+        case "प्रश्नः": return ("question", "questions")
+        case "मुण्डकम्": return ("mundaka", "mundakas")
+        case "प्रकरणम्": return ("section", "sections")
+        case "वल्ली": return ("valli", "vallis")
+        case "परिच्छेदः": return ("chapter", "chapters")
+        case "सूत्रम्": return ("sutra", "sutras")
+        case "स्तोत्रम्": return ("hymn", "hymns")
+        default: return ("section", "sections")
+        }
     }
 }
 
@@ -211,6 +241,7 @@ final class AppDatabase {
     private func migrateUserDb() {
         ensureColumn(table: "prefs", column: "line_spacing", definition: "REAL NOT NULL DEFAULT 6.0")
         ensureColumn(table: "prefs", column: "tour_completed", definition: "INTEGER NOT NULL DEFAULT 0")
+        ensureColumn(table: "prefs", column: "ui_language", definition: "TEXT NOT NULL DEFAULT 'sa'")
         ensureColumn(table: "bookmarks", column: "collection", definition: "TEXT NOT NULL DEFAULT ''")
     }
 
@@ -240,13 +271,15 @@ final class AppDatabase {
     func getPrefs() -> UserPrefs {
         var stmt: OpaquePointer?
         var prefs = UserPrefs(themeMode: "system", sepiaWarmth: 0.5, fontSize: 19.0, lineSpacing: 6.0, tourCompleted: false)
-        if sqlite3_prepare_v2(userDb, "SELECT theme_mode, sepia_warmth, font_size, line_spacing, tour_completed FROM prefs WHERE id = 1", -1, &stmt, nil) == SQLITE_OK {
+        if sqlite3_prepare_v2(userDb, "SELECT theme_mode, sepia_warmth, font_size, line_spacing, tour_completed, ui_language FROM prefs WHERE id = 1", -1, &stmt, nil) == SQLITE_OK {
             if sqlite3_step(stmt) == SQLITE_ROW {
                 prefs.themeMode = colText(stmt, 0)
                 prefs.sepiaWarmth = sqlite3_column_double(stmt, 1)
                 prefs.fontSize = sqlite3_column_double(stmt, 2)
                 prefs.lineSpacing = sqlite3_column_double(stmt, 3)
                 prefs.tourCompleted = sqlite3_column_int(stmt, 4) != 0
+                let lang = colText(stmt, 5)
+                prefs.uiLanguage = lang == "en" ? "en" : "sa"
             }
         }
         sqlite3_finalize(stmt)
@@ -256,14 +289,15 @@ final class AppDatabase {
     func savePrefs(_ p: UserPrefs) {
         var stmt: OpaquePointer?
         let sql = """
-        INSERT INTO prefs (id, theme_mode, sepia_warmth, font_size, line_spacing, tour_completed)
-        VALUES (1, ?, ?, ?, ?, ?)
+        INSERT INTO prefs (id, theme_mode, sepia_warmth, font_size, line_spacing, tour_completed, ui_language)
+        VALUES (1, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
             theme_mode = excluded.theme_mode,
             sepia_warmth = excluded.sepia_warmth,
             font_size = excluded.font_size,
             line_spacing = excluded.line_spacing,
-            tour_completed = excluded.tour_completed
+            tour_completed = excluded.tour_completed,
+            ui_language = excluded.ui_language
         """
         if sqlite3_prepare_v2(userDb, sql, -1, &stmt, nil) == SQLITE_OK {
             sqlite3_bind_text(stmt, 1, p.themeMode, -1, SQLITE_TRANSIENT)
@@ -271,6 +305,7 @@ final class AppDatabase {
             sqlite3_bind_double(stmt, 3, p.fontSize)
             sqlite3_bind_double(stmt, 4, p.lineSpacing)
             sqlite3_bind_int(stmt, 5, p.tourCompleted ? 1 : 0)
+            sqlite3_bind_text(stmt, 6, p.uiLanguage, -1, SQLITE_TRANSIENT)
             sqlite3_step(stmt)
         }
         sqlite3_finalize(stmt)
@@ -279,10 +314,10 @@ final class AppDatabase {
     func getCatalog() -> [BookSummary] {
         var books: [BookSummary] = []
         var stmt: OpaquePointer?
-        let sql = "SELECT id, collection, title_sa, author_sa, prose_label_sa, teeka_options_json, chapter_count FROM books ORDER BY sort_order ASC, title_en ASC"
+        let sql = "SELECT id, collection, title_sa, title_en, author_sa, prose_label_sa, teeka_options_json, chapter_count FROM books ORDER BY sort_order ASC, title_en ASC"
         if sqlite3_prepare_v2(corpusDb, sql, -1, &stmt, nil) == SQLITE_OK {
             while sqlite3_step(stmt) == SQLITE_ROW {
-                let teekaJson = colText(stmt, 5)
+                let teekaJson = colText(stmt, 6)
                 var opts: [TeekaOption] = []
                 if let data = teekaJson.data(using: .utf8),
                    let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] {
@@ -295,10 +330,11 @@ final class AppDatabase {
                     id: colText(stmt, 0),
                     collection: colText(stmt, 1),
                     titleSa: colText(stmt, 2),
-                    authorSa: colText(stmt, 3),
-                    proseLabelSa: colText(stmt, 4),
+                    titleEn: colText(stmt, 3),
+                    authorSa: colText(stmt, 4),
+                    proseLabelSa: colText(stmt, 5),
                     teekaOptions: opts,
-                    chapterCount: Int(sqlite3_column_int(stmt, 6))
+                    chapterCount: Int(sqlite3_column_int(stmt, 7))
                 ))
             }
         }

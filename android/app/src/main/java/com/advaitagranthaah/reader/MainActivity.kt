@@ -30,7 +30,9 @@ import com.advaitagranthaah.reader.data.OfflineRepository
 import com.advaitagranthaah.reader.model.ReadingTheme
 import com.advaitagranthaah.reader.model.ScriptureBook
 import com.advaitagranthaah.reader.ui.HomeScreen
+import com.advaitagranthaah.reader.ui.LocalUiLanguage
 import com.advaitagranthaah.reader.ui.ReaderScreen
+import com.advaitagranthaah.reader.ui.UiLanguage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -49,6 +51,9 @@ class MainActivity : ComponentActivity() {
             var sepiaWarmth by remember { mutableFloatStateOf(repo.getSepiaWarmth()) }
             var lineSpacing by remember { mutableFloatStateOf(repo.getLineSpacing()) }
             var readingTheme by remember { mutableStateOf(repo.getTheme()) }
+            var uiLanguage by remember {
+                mutableStateOf(if (repo.getUiLanguage() == "en") UiLanguage.EN else UiLanguage.SA)
+            }
             val isSystemDark = isSystemInDarkTheme()
             val effectiveTheme = when (readingTheme) {
                 ReadingTheme.SYSTEM -> if (isSystemDark) ReadingTheme.DARK else ReadingTheme.LIGHT
@@ -136,10 +141,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            MaterialTheme(
-                colorScheme = colorScheme,
-                typography = DevanagariTypography
-            ) {
+            CompositionLocalProvider(LocalUiLanguage provides uiLanguage) {
+                MaterialTheme(
+                    colorScheme = colorScheme,
+                    typography = DevanagariTypography
+                ) {
                 var activeBook by remember { mutableStateOf<ScriptureBook?>(null) }
                 var initialChapter by remember { mutableIntStateOf(1) }
                 var initialEntryId by remember { mutableStateOf<String?>(null) }
@@ -159,6 +165,11 @@ class MainActivity : ComponentActivity() {
                             lastRead = lastRead,
                             readingTheme = readingTheme,
                             sepiaWarmth = sepiaWarmth,
+                            uiLanguage = uiLanguage,
+                            onUiLanguageChanged = { lang ->
+                                uiLanguage = lang
+                                repo.saveUiLanguage(lang.code)
+                            },
                             initialShowOnboarding = !repo.hasCompletedOnboarding(),
                             onOnboardingCompleted = { repo.markOnboardingCompleted() },
                             onThemeChanged = { theme ->
@@ -205,6 +216,11 @@ class MainActivity : ComponentActivity() {
                             sepiaWarmth = sepiaWarmth,
                             lineSpacing = lineSpacing,
                             readingTheme = readingTheme,
+                            uiLanguage = uiLanguage,
+                            onUiLanguageChanged = { lang ->
+                                uiLanguage = lang
+                                repo.saveUiLanguage(lang.code)
+                            },
                             bookmarks = bookmarks,
                             onBack = { activeBook = null },
                             onChapterChanged = { ch ->
@@ -248,6 +264,7 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+}
 }
 
 private val DevanagariPlatformStyle = PlatformTextStyle(includeFontPadding = true)
