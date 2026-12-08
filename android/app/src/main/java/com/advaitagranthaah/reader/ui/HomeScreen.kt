@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -268,6 +269,18 @@ fun HomeScreen(
             NavigationDrawerItem(
                 selected = false,
                 onClick = {
+                    onItemSelected()
+                    showSettingsSheet = true
+                },
+                icon = { Icon(Icons.Default.Palette, contentDescription = null) },
+                label = { Text(t(lang, "प्रदर्शनम्", "Display")) }
+            )
+
+            Spacer(Modifier.height(6.dp))
+
+            NavigationDrawerItem(
+                selected = false,
+                onClick = {
                     showBookmarksView = false
                     searchQuery = ""
                     onItemSelected()
@@ -312,36 +325,16 @@ fun HomeScreen(
                         IconButton(onClick = { showAboutDialog = true }) {
                             Icon(Icons.Default.Info, contentDescription = t(lang, "अद्यतनानि", "Updates"))
                         }
-                        IconButton(
-                            onClick = { showSettingsSheet = true },
-                            modifier = Modifier.tourTarget(TourTargetId.THEME)
-                        ) {
-                            Icon(Icons.Default.Palette, contentDescription = t(lang, "वर्णः", "Theme"))
-                        }
-                        BadgedBox(
-                            modifier = Modifier.tourTarget(TourTargetId.BOOKMARK),
-                            badge = {
-                                if (bookmarks.isNotEmpty()) {
-                                    Badge { Text(bookmarks.size.toString()) }
-                                }
-                            }
-                        ) {
-                            IconButton(onClick = {
-                                showBookmarksView = !showBookmarksView
-                                if (showBookmarksView) searchQuery = ""
-                            }) {
-                                Icon(
-                                    Icons.Default.Bookmark,
-                                    contentDescription = t(lang, "चिह्नितानि", "Bookmarks"),
-                                    tint = if (showBookmarksView) MaterialTheme.colorScheme.primary else LocalContentColor.current
-                                )
-                            }
-                        }
                     }
                 )
             },
             bottomBar = {
                 if (!isTablet) {
+                    val navItemColors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.primary
+                    )
                     NavigationBar {
                         NavigationBarItem(
                             selected = !showBookmarksView && searchQuery.isBlank(),
@@ -349,8 +342,9 @@ fun HomeScreen(
                                 showBookmarksView = false
                                 searchQuery = ""
                             },
+                            colors = navItemColors,
                             icon = { Icon(Icons.Default.MenuBook, contentDescription = null) },
-                            label = { Text(t(lang, "ग्रन्थालयः", "Library")) }
+                            label = { BottomBarLabel(t(lang, "ग्रन्थालयः", "Library")) }
                         )
                         NavigationBarItem(
                             selected = showBookmarksView && searchQuery.isBlank(),
@@ -358,8 +352,10 @@ fun HomeScreen(
                                 showBookmarksView = true
                                 searchQuery = ""
                             },
+                            colors = navItemColors,
+                            modifier = Modifier.tourTarget(TourTargetId.BOOKMARK),
                             icon = { Icon(Icons.Default.Bookmark, contentDescription = null) },
-                            label = { Text(t(lang, "चिह्नितानि", "Bookmarks")) }
+                            label = { BottomBarLabel(t(lang, "चिह्नितानि", "Bookmarks")) }
                         )
                         NavigationBarItem(
                             selected = searchQuery.isNotBlank(),
@@ -367,20 +363,24 @@ fun HomeScreen(
                                 showBookmarksView = false
                                 searchFocusTick++
                             },
+                            colors = navItemColors,
                             icon = { Icon(Icons.Default.Search, contentDescription = null) },
-                            label = { Text(t(lang, "अन्वेषणम्", "Search")) }
+                            label = { BottomBarLabel(t(lang, "अन्वेषणम्", "Search")) }
                         )
                         NavigationBarItem(
                             selected = false,
                             onClick = { showSettingsSheet = true },
+                            colors = navItemColors,
+                            modifier = Modifier.tourTarget(TourTargetId.THEME),
                             icon = { Icon(Icons.Default.Palette, contentDescription = null) },
-                            label = { Text(t(lang, "प्रदर्शनम्", "Display")) }
+                            label = { BottomBarLabel(t(lang, "प्रदर्शनम्", "Display")) }
                         )
                         NavigationBarItem(
                             selected = false,
                             onClick = { scope.launch { drawerState.open() } },
+                            colors = navItemColors,
                             icon = { Icon(Icons.Default.Menu, contentDescription = null) },
-                            label = { Text(t(lang, "अधिकम्", "More")) }
+                            label = { BottomBarLabel(t(lang, "अधिकम्", "More")) }
                         )
                     }
                 }
@@ -538,7 +538,7 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             activeSubFilters.forEach { sf ->
-                                FilterChip(
+                                AppFilterChip(
                                     selected = selectedSubFilter == sf.id,
                                     onClick = { selectedSubFilter = sf.id },
                                     label = { Text(if (lang == UiLanguage.EN) sf.labelEn else sf.labelSa) }
@@ -995,4 +995,16 @@ private fun HomeSearchHitCard(
             )
         }
     }
+}
+
+@Composable
+private fun BottomBarLabel(text: String) {
+    Text(
+        text = text,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        textAlign = TextAlign.Center,
+        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 0.sp)
+    )
 }
