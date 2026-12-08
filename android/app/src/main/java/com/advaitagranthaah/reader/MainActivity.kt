@@ -1,6 +1,8 @@
 package com.advaitagranthaah.reader
 
 import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.os.Bundle
 import android.view.KeyEvent
@@ -32,6 +34,7 @@ import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.advaitagranthaah.reader.data.LastReadPosition
 import com.advaitagranthaah.reader.data.OfflineRepository
 import com.advaitagranthaah.reader.data.OrientationLock
 import com.advaitagranthaah.reader.model.ReadingTheme
@@ -164,7 +167,7 @@ class MainActivity : ComponentActivity() {
             val view = LocalView.current
             if (!view.isInEditMode) {
                 SideEffect {
-                    val window = (view.context as? Activity)?.window ?: return@SideEffect
+                    val window = view.context.findActivity()?.window ?: return@SideEffect
                     @Suppress("DEPRECATION")
                     window.statusBarColor = colorScheme.surface.toArgb()
                     @Suppress("DEPRECATION")
@@ -208,27 +211,27 @@ class MainActivity : ComponentActivity() {
                 Box(modifier = Modifier.fillMaxSize()) {
                     val currentBook = activeBook
 
-                    // Reading-mode window state: keep-screen-on, brightness,
-                    // orientation lock and hidden system bars. Restored on exit.
+                    // Window state: brightness applies everywhere (so the home
+                    // Display sheet works); the rest is reader-only.
                     SideEffect {
                         isReading = currentBook != null
                         readerPageTurnEnabled = volumeKeysEnabled
-                        val window = (view.context as? Activity)?.window ?: return@SideEffect
+                        val window = view.context.findActivity()?.window ?: return@SideEffect
                         val attrs = window.attributes
+                        val targetBrightness = if (brightness in 0f..1f) {
+                            brightness
+                        } else {
+                            WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                        }
+                        if (attrs.screenBrightness != targetBrightness) {
+                            attrs.screenBrightness = targetBrightness
+                            window.attributes = attrs
+                        }
                         if (currentBook != null) {
                             if (keepScreenOn) {
                                 window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                             } else {
                                 window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                            }
-                            val targetBrightness = if (brightness in 0f..1f) {
-                                brightness
-                            } else {
-                                WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-                            }
-                            if (attrs.screenBrightness != targetBrightness) {
-                                attrs.screenBrightness = targetBrightness
-                                window.attributes = attrs
                             }
                             requestedOrientation = when (orientationLock) {
                                 OrientationLock.AUTO -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -241,10 +244,6 @@ class MainActivity : ComponentActivity() {
                             controller.hide(WindowInsetsCompat.Type.systemBars())
                         } else {
                             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                            if (attrs.screenBrightness != WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE) {
-                                attrs.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-                                window.attributes = attrs
-                            }
                             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                             WindowCompat.getInsetsController(window, view)
                                 .show(WindowInsetsCompat.Type.systemBars())
@@ -367,8 +366,10 @@ class MainActivity : ComponentActivity() {
                             },
                             onChapterChanged = { ch ->
                                 initialChapter = ch
-                                repo.saveLastRead(currentBook.id, ch)
-                                lastRead = currentBook.id to ch
+                            },
+                            onPositionChanged = { ch, entryId ->
+                                repo.saveLastRead(currentBook.id, ch, entryId)
+                                lastRead = LastReadPosition(currentBook.id, ch, entryId)
                             },
                             onFontSizeChanged = { size ->
                                 fontSize = size
@@ -446,6 +447,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+}
+
+private fun Context.findActivity(): Activity? {
+    var context: Context = this
+    while (context is ContextWrapper) {
+        if (context is Activity) return context
+        context = context.baseContext
+    }
+    return null
 }
 
 private val DevanagariPlatformStyle = PlatformTextStyle(includeFontPadding = true)

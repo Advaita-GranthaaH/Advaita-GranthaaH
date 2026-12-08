@@ -25,6 +25,14 @@ enum class OrientationLock(val code: String) {
     }
 }
 
+const val DEFAULT_SEPIA_WARMTH = 0.15f
+
+data class LastReadPosition(
+    val bookId: String,
+    val chapterNumber: Int,
+    val entryId: String?
+)
+
 class OfflineRepository(private val context: Context) {
 
     private val prefs = context.getSharedPreferences("prasthana_prefs", Context.MODE_PRIVATE)
@@ -168,7 +176,7 @@ class OfflineRepository(private val context: Context) {
     fun getFontSize(): Float = prefs.getFloat("font_size", 18f)
     fun saveFontSize(size: Float) = prefs.edit().putFloat("font_size", size).apply()
 
-    fun getSepiaWarmth(): Float = prefs.getFloat("sepia_warmth", 0.15f).coerceIn(0f, 1f)
+    fun getSepiaWarmth(): Float = prefs.getFloat("sepia_warmth", DEFAULT_SEPIA_WARMTH).coerceIn(0f, 1f)
     fun saveSepiaWarmth(warmth: Float) = prefs.edit().putFloat("sepia_warmth", warmth.coerceIn(0f, 1f)).apply()
 
     fun getLineSpacing(): Float = prefs.getFloat("line_spacing", 1.55f).coerceIn(1.3f, 2.0f)
@@ -225,17 +233,23 @@ class OfflineRepository(private val context: Context) {
     fun hasCompletedOnboarding(): Boolean = prefs.getBoolean("onboarding_completed", false)
     fun markOnboardingCompleted() = prefs.edit().putBoolean("onboarding_completed", true).apply()
 
-    fun saveLastRead(bookId: String, chapterNumber: Int) {
-        prefs.edit()
+    fun saveLastRead(bookId: String, chapterNumber: Int, entryId: String? = null) {
+        val editor = prefs.edit()
             .putString("last_book", bookId)
             .putInt("last_chapter", chapterNumber)
-            .apply()
+        if (entryId.isNullOrBlank()) {
+            editor.remove("last_entry")
+        } else {
+            editor.putString("last_entry", entryId)
+        }
+        editor.apply()
     }
 
-    fun getLastRead(): Pair<String, Int>? {
+    fun getLastRead(): LastReadPosition? {
         val id = prefs.getString("last_book", null) ?: return null
         val ch = prefs.getInt("last_chapter", 1)
-        return id to ch
+        val entry = prefs.getString("last_entry", null)
+        return LastReadPosition(id, ch, entry)
     }
 
     fun getBookmarks(): List<BookmarkItem> {
