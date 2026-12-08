@@ -10,6 +10,11 @@ on:
         description: 'Release tag (leave empty to use v<VERSION>)'
         required: false
         default: ''
+      dry_run:
+        description: 'Build artifacts only (skip GitHub Release & Homebrew tap)'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
@@ -163,6 +168,7 @@ jobs:
 
   publish-release:
     needs: [prepare, build-android, build-macos, build-windows]
+    if: ${{ inputs.dry_run != true }}
     runs-on: ubuntu-latest
     outputs:
       dmg_sha256: ${{ steps.checksum.outputs.dmg_sha256 }}
@@ -224,6 +230,7 @@ jobs:
 
   update-homebrew-tap:
     needs: [prepare, publish-release]
+    if: ${{ inputs.dry_run != true }}
     runs-on: ubuntu-latest
     env:
       TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
