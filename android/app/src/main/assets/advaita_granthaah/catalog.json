@@ -1,11 +1,518 @@
 [
   {
     "id": "isha",
+    "collection": "prasthana",
     "category": "upanishad",
     "titleSa": "ईशावास्योपनिषत्",
     "titleEn": "Isha Upanishad",
+    "authorSa": "श्रीशङ्करभगवत्पूज्यपादाः",
     "teekaNameSa": "आनन्दगिरिटीका",
+    "teekaNames": [
+      "आनन्दगिरिटीका"
+    ],
     "chapterCount": 1,
     "file": "isha.json"
+  },
+  {
+    "id": "kena_pada",
+    "collection": "prasthana",
+    "category": "upanishad",
+    "titleSa": "केनोपनिषत् (पदभाष्यम्)",
+    "titleEn": "Kena Upanishad (Pada Bhashya)",
+    "authorSa": "श्रीशङ्करभगवत्पूज्यपादाः",
+    "teekaNameSa": "आनन्दगिरिटीका",
+    "teekaNames": [
+      "आनन्दगिरिटीका"
+    ],
+    "chapterCount": 4,
+    "file": "kena_pada.json"
+  },
+  {
+    "id": "kena_vakya",
+    "collection": "prasthana",
+    "category": "upanishad",
+    "titleSa": "केनोपनिषत् (वाक्यभाष्यम्)",
+    "titleEn": "Kena Upanishad (Vakya Bhashya)",
+    "authorSa": "श्रीशङ्करभगवत्पूज्यपादाः",
+    "teekaNameSa": "आनन्दगिरिटीका",
+    "teekaNames": [
+      "आनन्दगिरिटीका"
+    ],
+    "chapterCount": 4,
+    "file": "kena_vakya.json"
+  },
+  {
+    "id": "katha",
+    "collection": "prasthana",
+    "category": "upanishad",
+    "titleSa": "कठोपनिषत्",
+    "titleEn": "Katha Upanishad",
+    "authorSa": "श्रीशङ्करभगवत्पूज्यपादाः",
+    "teekaNameSa": "आनन्दगिरिटीका",
+    "teekaNames": [
+      "आनन्दगिरिटीका"
+    ],
+    "chapterCount": 2,
+    "file": "katha.json"
+  },
+  {
+    "id": "prashna",
+    "collection": "prasthana",
+    "category": "upanishad",
+    "titleSa": "प्रश्नोपनिषत्",
+    "titleEn": "Prashna Upanishad",
+    "authorSa": "श्रीशङ्करभगवत्पूज्यपादाः",
+    "teekaNameSa": "आनन्दगिरिटीका",
+    "teekaNames": [
+      "आनन्दगिरिटीका"
+    ],
+    "chapterCount": 6,
+    "file": "prashna.json"
+  },
+  {
+    "id": "mundaka",
+    "collection": "prasthana",
+    "category": "upanishad",
+    "titleSa": "मुण्डकोपनिषत्",
+    "titleEn": "Mundaka Upanishad",
+    "authorSa": "श्रीशङ्करभगवत्पूज्यपादाः",
+    "teekaNameSa": "आनन्दगिरिटीका",
+    "teekaNames": [
+      "आनन्दगिरिटीका"
+    ],
+    "chapterCount": 3,
+    "file": "mundaka.json"
+  },
+  {
+    "id": "mandukya",
+    "collection": "prasthana",
+    "category": "upanishad",
+    "titleSa": "माण्डूक्योपनिषत्",
+    "titleEn": "Mandukya Upanishad & Karika",
+    "authorSa": "श्रीशङ्करभगवत्पूज्यपादाः",
+    "teekaNameSa": "आनन्दगिरिटीका",
+    "teekaNames": [
+      "आनन्दगिरिटीका"
+    ],
+    "chapterCount": 4,
+    "file": "mandukya.json"
+  },
+  {
+    "id": "taittiriya",
+    "collection": "prasthana",
+    "category": "upanishad",
+    "titleSa": "तैत्तिरीयोपनिषत्",
+    "titleEn": "Taittiriya Upanishad",
+    "authorSa": "श्रीशङ्करभगवत्पूज्यपादाः",
+    "teekaNameSa": "आनन्दगिरिः • वनमाला • वार्तिकम्",
+    "teekaNames": [
+      "आनन्दगिरिटीका",
+      "वनमालाव्याख्या",
+      "तैत्तिरीयवार्तिकम्"
+    ],
+    "chapterCount": 3,
+    "file": "taittiriya.json"
+  },
+  {
+    "id": "aitareya",
+    "collection": "prasthana",
+    "category": "upanishad",
+    "titleSa": "ऐतरेयोपनिषत्",
+    "titleEn": "Aitareya Upanishad",
+    "authorSa": "श्रीशङ्करभगवत्पूज्यपादाः",
+    "teekaNameSa": "आनन्दगिरिटीका",
+    "teekaNames": [
+      "आनन्दगिरिटीका"
+    ],
+    "chapterCount": 3,
+    "file": "aitareya.json"
+  },
+  {
+    "id": "chandogya",
+    "collection": "prasthana",
+    "category": "upanishad",
+    "titleSa": "छान्दोग्योपनिषत्",
+    "titleEn": "Chandogya Upanishad",
+    "authorSa": "श्रीशङ्करभगवत्पूज्यपादाः",
+    "teekaNameSa": "आनन्दगिरिटीका",
+    "teekaNames": [
+      "आनन्दगिरिटीका"
+    ],
+    "chapterCount": 8,
+    "file": "chandogya.json"
+  },
+  {
+    "id": "brihadaranyaka",
+    "collection": "prasthana",
+    "category": "upanishad",
+    "titleSa": "बृहदारण्यकोपनिषत्",
+    "titleEn": "Brihadaranyaka Upanishad",
+    "authorSa": "श्रीशङ्करभगवत्पूज्यपादाः",
+    "teekaNameSa": "आनन्दगिरिः • वार्तिकम्",
+    "teekaNames": [
+      "आनन्दगिरिटीका",
+      "बृहदारण्यकवार्तिकम्"
+    ],
+    "chapterCount": 6,
+    "file": "brihadaranyaka.json"
+  },
+  {
+    "id": "brahmasutra",
+    "collection": "prasthana",
+    "category": "brahmasutra",
+    "titleSa": "ब्रह्मसूत्राणि",
+    "titleEn": "Brahma Sutras",
+    "authorSa": "श्रीशङ्करभगवत्पूज्यपादाः",
+    "teekaNameSa": "रत्नप्रभा • न्यायनिर्णयः • भामती • पञ्चपादिका",
+    "teekaNames": [
+      "रत्नप्रभा",
+      "न्यायनिर्णयः (आनन्दगिरिः)",
+      "भामतीव्याख्या",
+      "पञ्चपादिका"
+    ],
+    "chapterCount": 4,
+    "file": "brahmasutra.json"
+  },
+  {
+    "id": "gita",
+    "collection": "prasthana",
+    "category": "gita",
+    "titleSa": "श्रीमद्भगवद्गीता",
+    "titleEn": "Srimad Bhagavad Gita",
+    "authorSa": "श्रीशङ्करभगवत्पूज्यपादाः",
+    "teekaNameSa": "आनन्दगिरिटीका",
+    "teekaNames": [
+      "आनन्दगिरिटीका"
+    ],
+    "chapterCount": 18,
+    "file": "gita.json"
+  },
+  {
+    "id": "vivekachudamani",
+    "collection": "prakarana",
+    "category": "shankara",
+    "titleSa": "विवेकचूडामणिः",
+    "titleEn": "Vivekachudamani",
+    "authorSa": "श्रीशङ्करभगवत्पूज्यपादाः (श्रीचन्द्रशेखरभारतीव्याख्या)",
+    "teekaNameSa": "",
+    "teekaNames": [],
+    "chapterCount": 5,
+    "file": "vivekachudamani.json"
+  },
+  {
+    "id": "aparokshanubhuti",
+    "collection": "prakarana",
+    "category": "shankara",
+    "titleSa": "अपरोक्षानुभूतिः",
+    "titleEn": "Aparokshanubhuti",
+    "authorSa": "श्रीशङ्करभगवत्पूज्यपादाः",
+    "teekaNameSa": "",
+    "teekaNames": [],
+    "chapterCount": 1,
+    "file": "aparokshanubhuti.json"
+  },
+  {
+    "id": "shatashloki",
+    "collection": "prakarana",
+    "category": "shankara",
+    "titleSa": "शतश्लोकी",
+    "titleEn": "Shatashloki",
+    "authorSa": "श्रीशङ्करभगवत्पूज्यपादाः",
+    "teekaNameSa": "",
+    "teekaNames": [],
+    "chapterCount": 1,
+    "file": "shatashloki.json"
+  },
+  {
+    "id": "sarvavedanta_siddhanta",
+    "collection": "prakarana",
+    "category": "shankara",
+    "titleSa": "सर्ववेदान्तसिद्धान्तसारसङ्ग्रहः",
+    "titleEn": "Sarva Vedanta Siddhanta Sara Sangraha",
+    "authorSa": "श्रीशङ्करभगवत्पूज्यपादाः",
+    "teekaNameSa": "",
+    "teekaNames": [],
+    "chapterCount": 3,
+    "file": "sarvavedanta_siddhanta.json"
+  },
+  {
+    "id": "hastamalakiya_bhashya",
+    "collection": "prakarana",
+    "category": "shankara",
+    "titleSa": "हस्तामलकीयभाष्यम्",
+    "titleEn": "Hastamalakiya Bhashya",
+    "authorSa": "श्रीशङ्करभगवत्पूज्यपादाः",
+    "teekaNameSa": "",
+    "teekaNames": [],
+    "chapterCount": 1,
+    "file": "hastamalakiya_bhashya.json"
+  },
+  {
+    "id": "vedantasara",
+    "collection": "prakarana",
+    "category": "post",
+    "titleSa": "वेदान्तसारः",
+    "titleEn": "Vedantasara",
+    "authorSa": "श्रीसदानन्दयोगीन्द्रसरस्वती",
+    "teekaNameSa": "",
+    "teekaNames": [],
+    "chapterCount": 1,
+    "file": "vedantasara.json"
+  },
+  {
+    "id": "vedantaparibhasha",
+    "collection": "prakarana",
+    "category": "post",
+    "titleSa": "वेदान्तपरिभाषा",
+    "titleEn": "Vedanta Paribhasha",
+    "authorSa": "श्रीधर्मराजाध्वरीन्द्रः",
+    "teekaNameSa": "",
+    "teekaNames": [],
+    "chapterCount": 8,
+    "file": "vedantaparibhasha.json"
+  },
+  {
+    "id": "advaitasiddhi",
+    "collection": "prakarana",
+    "category": "post",
+    "titleSa": "अद्वैतसिद्धिः",
+    "titleEn": "Advaita Siddhi",
+    "authorSa": "श्रीमत्परमहंसमधुसूदनसरस्वती",
+    "teekaNameSa": "",
+    "teekaNames": [],
+    "chapterCount": 4,
+    "file": "advaitasiddhi.json"
+  },
+  {
+    "id": "siddhantalesha",
+    "collection": "prakarana",
+    "category": "post",
+    "titleSa": "शास्त्रसिद्धान्तलेशसङ्ग्रहः",
+    "titleEn": "Shastra Siddhantalesha Sangraha",
+    "authorSa": "श्रीमदप्पय्यदीक्षितः",
+    "teekaNameSa": "कृष्णालङ्कारः",
+    "teekaNames": [
+      "कृष्णालङ्कारः"
+    ],
+    "chapterCount": 4,
+    "file": "siddhantalesha.json"
+  },
+  {
+    "id": "vivaranaprameya",
+    "collection": "prakarana",
+    "category": "post",
+    "titleSa": "विवरणप्रमेयसङ्ग्रहः",
+    "titleEn": "Vivaranaprameya Sangraha",
+    "authorSa": "श्रीविद्यारण्यमुनिः",
+    "teekaNameSa": "",
+    "teekaNames": [],
+    "chapterCount": 4,
+    "file": "vivaranaprameya.json"
+  },
+  {
+    "id": "nyayarakshamani",
+    "collection": "prakarana",
+    "category": "post",
+    "titleSa": "न्यायरक्षामणिः",
+    "titleEn": "Nyayarakshamani",
+    "authorSa": "श्रीमदप्पय्यदीक्षितः",
+    "teekaNameSa": "",
+    "teekaNames": [],
+    "chapterCount": 3,
+    "file": "nyayarakshamani.json"
+  },
+  {
+    "id": "sridakshinamurti_stotram",
+    "collection": "stotra",
+    "category": "stotra",
+    "titleSa": "श्रीदक्षिणामूर्तिस्तोत्रम्",
+    "titleEn": "Sri Dakshinamurti Stotram",
+    "authorSa": "श्रीशङ्करभगवत्पूज्यपादाः",
+    "teekaNameSa": "",
+    "teekaNames": [],
+    "chapterCount": 1,
+    "file": "sridakshinamurti_stotram.json"
+  },
+  {
+    "id": "hastamalakiyam",
+    "collection": "shishya",
+    "category": "shishya",
+    "titleSa": "हस्तामलकीयम्",
+    "titleEn": "Hastamalakiyam",
+    "authorSa": "श्रीहस्तामलकाचार्यः",
+    "teekaNameSa": "",
+    "teekaNames": [],
+    "chapterCount": 1,
+    "file": "hastamalakiyam.json"
+  },
+  {
+    "id": "shrutisarasamuddharanam",
+    "collection": "shishya",
+    "category": "shishya",
+    "titleSa": "श्रुतिसारसमुद्धरणम्",
+    "titleEn": "Shrutisara Samuddharanam",
+    "authorSa": "श्रीतोटकाचार्यः",
+    "teekaNameSa": "",
+    "teekaNames": [],
+    "chapterCount": 1,
+    "file": "shrutisarasamuddharanam.json"
+  },
+  {
+    "id": "ganesha_pancharatnam",
+    "collection": "stotra",
+    "category": "stotra",
+    "titleSa": "श्रीगणेशपञ्चरत्नम्",
+    "titleEn": "Sri Ganesha Pancharatnam",
+    "authorSa": "श्रीशङ्करभगवत्पूज्यपादाः",
+    "teekaNameSa": "",
+    "teekaNames": [],
+    "chapterCount": 1,
+    "file": "ganesha_pancharatnam.json"
+  },
+  {
+    "id": "shiva_panchakshara",
+    "collection": "stotra",
+    "category": "stotra",
+    "titleSa": "शिवपञ्चाक्षरस्तोत्रम्",
+    "titleEn": "Shiva Panchakshara Stotram",
+    "authorSa": "श्रीशङ्करभगवत्पूज्यपादाः",
+    "teekaNameSa": "",
+    "teekaNames": [],
+    "chapterCount": 1,
+    "file": "shiva_panchakshara.json"
+  },
+  {
+    "id": "lakshmi_nrisimha",
+    "collection": "stotra",
+    "category": "stotra",
+    "titleSa": "श्रीलक्ष्मीनृसिंहपञ्चरत्नम्",
+    "titleEn": "Sri Lakshmi Nrisimha Pancharatnam",
+    "authorSa": "श्रीशङ्करभगवत्पूज्यपादाः",
+    "teekaNameSa": "",
+    "teekaNames": [],
+    "chapterCount": 1,
+    "file": "lakshmi_nrisimha.json"
+  },
+  {
+    "id": "hanumat_pancharatnam",
+    "collection": "stotra",
+    "category": "stotra",
+    "titleSa": "हनुमत्पञ्चरत्नम्",
+    "titleEn": "Hanumat Pancharatnam",
+    "authorSa": "श्रीशङ्करभगवत्पूज्यपादाः",
+    "teekaNameSa": "",
+    "teekaNames": [],
+    "chapterCount": 1,
+    "file": "hanumat_pancharatnam.json"
+  },
+  {
+    "id": "upadesha_panchakam",
+    "collection": "stotra",
+    "category": "stotra",
+    "titleSa": "उपदेशपञ्चकम्",
+    "titleEn": "Upadesha Panchakam",
+    "authorSa": "श्रीशङ्करभगवत्पूज्यपादाः",
+    "teekaNameSa": "",
+    "teekaNames": [],
+    "chapterCount": 1,
+    "file": "upadesha_panchakam.json"
+  },
+  {
+    "id": "advaita_pancharatnam",
+    "collection": "stotra",
+    "category": "stotra",
+    "titleSa": "अद्वैतपञ्चरत्नम्",
+    "titleEn": "Advaita Pancharatnam",
+    "authorSa": "श्रीशङ्करभगवत्पूज्यपादाः",
+    "teekaNameSa": "",
+    "teekaNames": [],
+    "chapterCount": 1,
+    "file": "advaita_pancharatnam.json"
+  },
+  {
+    "id": "yati_panchakam",
+    "collection": "stotra",
+    "category": "stotra",
+    "titleSa": "यतिपञ्चकम्",
+    "titleEn": "Yati Panchakam",
+    "authorSa": "श्रीशङ्करभगवत्पूज्यपादाः",
+    "teekaNameSa": "",
+    "teekaNames": [],
+    "chapterCount": 1,
+    "file": "yati_panchakam.json"
+  },
+  {
+    "id": "maya_panchakam",
+    "collection": "stotra",
+    "category": "stotra",
+    "titleSa": "मायापञ्चकम्",
+    "titleEn": "Maya Panchakam",
+    "authorSa": "श्रीशङ्करभगवत्पूज्यपादाः",
+    "teekaNameSa": "",
+    "teekaNames": [],
+    "chapterCount": 1,
+    "file": "maya_panchakam.json"
+  },
+  {
+    "id": "meenakshi_pancharatnam",
+    "collection": "stotra",
+    "category": "stotra",
+    "titleSa": "मीनाक्षीपञ्चकम्",
+    "titleEn": "Meenakshi Panchakam",
+    "authorSa": "श्रीशङ्करभगवत्पूज्यपादाः",
+    "teekaNameSa": "",
+    "teekaNames": [],
+    "chapterCount": 1,
+    "file": "meenakshi_pancharatnam.json"
+  },
+  {
+    "id": "jagrat_panchakam",
+    "collection": "stotra",
+    "category": "stotra",
+    "titleSa": "जाग्रत्पञ्चकम् - विवेकपञ्चकम्",
+    "titleEn": "Jagrat / Viveka Panchakam",
+    "authorSa": "श्रीशङ्करभगवत्पूज्यपादाः",
+    "teekaNameSa": "",
+    "teekaNames": [],
+    "chapterCount": 1,
+    "file": "jagrat_panchakam.json"
+  },
+  {
+    "id": "manisha_panchakam",
+    "collection": "stotra",
+    "category": "stotra",
+    "titleSa": "मनीषापञ्चकम्",
+    "titleEn": "Manisha Panchakam",
+    "authorSa": "श्रीशङ्करभगवत्पूज्यपादाः",
+    "teekaNameSa": "",
+    "teekaNames": [],
+    "chapterCount": 1,
+    "file": "manisha_panchakam.json"
+  },
+  {
+    "id": "kashi_panchakam",
+    "collection": "stotra",
+    "category": "stotra",
+    "titleSa": "काशीपञ्चकम्",
+    "titleEn": "Kashi Panchakam",
+    "authorSa": "श्रीशङ्करभगवत्पूज्यपादाः",
+    "teekaNameSa": "",
+    "teekaNames": [],
+    "chapterCount": 1,
+    "file": "kashi_panchakam.json"
+  },
+  {
+    "id": "vishnu_sahasranama",
+    "collection": "stotra",
+    "category": "stotra",
+    "titleSa": "श्रीविष्णुसहस्रनामस्तोत्रम्",
+    "titleEn": "Vishnu Sahasranama Stotram",
+    "authorSa": "श्रीशङ्करभगवत्पूज्यपादाः",
+    "teekaNameSa": "",
+    "teekaNames": [],
+    "chapterCount": 3,
+    "chapterUnitSa": "विभागः",
+    "chapterUnitPluralSa": "विभागाः",
+    "file": "vishnu_sahasranama.json"
   }
 ]

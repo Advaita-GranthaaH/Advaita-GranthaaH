@@ -1,0 +1,70 @@
+{
+  "id": "jagrat_panchakam",
+  "collection": "stotra",
+  "category": "stotra",
+  "titleSa": "जाग्रत्पञ्चकम् - विवेकपञ्चकम्",
+  "titleEn": "Jagrat / Viveka Panchakam",
+  "authorSa": "श्रीशङ्करभगवत्पूज्यपादाः",
+  "proseLabelSa": "मूलपाठः",
+  "teekaNameSa": "",
+  "teekaOptions": [],
+  "chapters": [
+    {
+      "number": 1,
+      "titleSa": "जाग्रत्पञ्चकम् - विवेकपञ्चकम्",
+      "titleEn": "Stotram",
+      "entries": [
+        {
+          "id": "1.1",
+          "heading": "श्लोकः १",
+          "subSection": "",
+          "adhikarana": "",
+          "moola": "माता नास्ति पिता नास्ति नास्ति बन्धुः सहोदरः ।\nअर्थो नास्ति गृहं नास्ति तस्मात् जागृत जागृत ॥ १ ॥",
+          "bhashya": "",
+          "teeka": "",
+          "teekas": {}
+        },
+        {
+          "id": "1.2",
+          "heading": "श्लोकः २",
+          "subSection": "",
+          "adhikarana": "",
+          "moola": "जन्म दुःखं जरा दुःखं जाया दुःखं पुनः पुनः ।\nसंसारसागरं दुःखं तस्मात् जागृत जागृत ॥ २ ॥",
+          "bhashya": "",
+          "teeka": "",
+          "teekas": {}
+        },
+        {
+          "id": "1.3",
+          "heading": "श्लोकः ३",
+          "subSection": "",
+          "adhikarana": "",
+          "moola": "कामः क्रोधश्च लोभश्च देहे तिष्ठन्ति तस्कराः ।\nज्ञानरत्नापहाराय तस्मात् जागृत जागृत ॥ ३ ॥",
+          "bhashya": "",
+          "teeka": "",
+          "teekas": {}
+        },
+        {
+          "id": "1.4",
+          "heading": "श्लोकः ४",
+          "subSection": "",
+          "adhikarana": "",
+          "moola": "आशया बध्यते लोको कर्मणा बहुचिन्तया ।\nआयुः क्षीणं न जानंति तस्मात् जागृत जागृत ॥ ४ ॥",
+          "bhashya": "",
+          "teeka": "",
+          "teekas": {}
+        },
+        {
+          "id": "1.5",
+          "heading": "श्लोकः ५",
+          "subSection": "",
+          "adhikarana": "",
+          "moola": "संपदः स्वप्नसंकाशाः यौवनं कुसुमोपमम् ।\nविद्युच्चञ्चलमायुष्यं तस्मात् जागृत जागृत ॥ ५ ॥",
+          "bhashya": "",
+          "teeka": "",
+          "teekas": {}
+        }
+      ]
+    }
+  ]
+}

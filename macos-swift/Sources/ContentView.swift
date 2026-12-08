@@ -1,20 +1,45 @@
 import SwiftUI
+import AppKit
 
-private let collections: [(id: String, label: String)] = [
-    ("prasthana", "प्रस्थानत्रयी"),
-    ("prakarana", "प्रकरणग्रन्थाः"),
-    ("stotra", "स्तोत्राणि"),
-    ("shishya", "शिष्यग्रन्थाः"),
-]
+private let websiteURL = URL(string: "https://advaita-granthaah.github.io/")!
+private let githubURL = URL(string: "https://github.com/GranthaSangraha/Advaita-GranthaaH")!
 
-private let tourSteps: [(title: String, desc: String)] = [
-    ("चत्वारः ग्रन्थवर्गाः", "वामपार्श्वे प्रस्थानत्रयी, प्रकरणग्रन्थाः, स्तोत्राणि, शिष्यग्रन्थाः च इति चत्वारः वर्गाः सन्ति ।"),
-    ("समग्रग्रन्थान्वेषणम्", "उपरि 'अन्वेषणम्' द्वारा ४० ग्रन्थेषु भाष्य-टीकासहितं द्रुतम् अन्वेषणं कर्तुं शक्यते ।"),
-    ("वर्णः अक्षरविन्यासश्च", "‘अआ’ नुत्वा स्वतः, पत्रम्, शुक्लम्, रात्रिः इति वर्णं तथा अक्षरप्रमाणं परिवर्तयतु ।"),
-    ("ग्रन्थचयनम्", "कस्यचित् ग्रन्थस्य उपरि स्पृष्ट्वा पठनं प्रारभताम् । प्रत्येकस्य ग्रन्थस्य स्वकीयः विभागः दृश्यते ।"),
-    ("पार्श्वे अध्ययनम्", "पठन् ‘पार्श्वे’ इति विकल्पात् श्रीशाङ्करभाष्यं टीकां च पार्श्वयोः युगपत् पठितुं शक्यते ।"),
-    ("चिह्नितानि अनुवर्तनं च", "पठिताः श्लोकाः चिह्नयितुं शक्यन्ते, ‘अनुवर्तताम्’ द्वारा पूर्वपठितस्थलं प्रति गन्तुं शक्यते ।"),
-]
+private let collectionIDs: [String] = ["prasthana", "prakarana", "stotra", "shishya"]
+
+private func tourSteps() -> [(title: String, desc: String)] {
+    [
+        (
+            t("चत्वारः ग्रन्थवर्गाः", "Four collections"),
+            t("वामपार्श्वे प्रस्थानत्रयी, प्रकरणग्रन्थाः, स्तोत्राणि, शिष्यग्रन्थाः च इति चत्वारः वर्गाः सन्ति ।",
+              "The left sidebar holds the four collections: Prasthanatrayi, Prakarana Granthas, Stotras and Disciple Works.")
+        ),
+        (
+            t("समग्रग्रन्थान्वेषणम्", "Search every text"),
+            t("उपरि 'अन्वेषणम्' द्वारा ४० ग्रन्थेषु भाष्य-टीकासहितं द्रुतम् अन्वेषणं कर्तुं शक्यते ।",
+              "Use Search at the top to search all 40 texts, including bhashya and teeka, instantly.")
+        ),
+        (
+            t("वर्णः अक्षरविन्यासश्च", "Appearance and text"),
+            t("‘अआ’ नुत्वा स्वतः, पत्रम्, शुक्लम्, रात्रिः इति वर्णं तथा अक्षरप्रमाणं परिवर्तयतु ।",
+              "Open Aa to switch between System, Sepia, Light and Dark, and to change text size and line spacing.")
+        ),
+        (
+            t("ग्रन्थचयनम्", "Choose a text"),
+            t("कस्यचित् ग्रन्थस्य उपरि स्पृष्ट्वा पठनं प्रारभताम् । प्रत्येकस्य ग्रन्थस्य स्वकीयः विभागः दृश्यते ।",
+              "Click any text to start reading. Each text keeps its own sections.")
+        ),
+        (
+            t("पार्श्वे अध्ययनम्", "Read side by side"),
+            t("पठन् ‘पार्श्वे’ इति विकल्पात् श्रीशाङ्करभाष्यं टीकां च पार्श्वयोः युगपत् पठितुं शक्यते ।",
+              "While reading, turn on Side by side to read Shankara’s bhashya and the teeka together.")
+        ),
+        (
+            t("चिह्नितानि अनुवर्तनं च", "Bookmarks and resume"),
+            t("पठिताः श्लोकाः चिह्नयितुं शक्यन्ते, ‘अनुवर्तताम्’ द्वारा पूर्वपठितस्थलं प्रति गन्तुं शक्यते ।",
+              "Bookmark verses as you read, and use Continue to return to where you left off.")
+        ),
+    ]
+}
 
 struct RootView: View {
     @EnvironmentObject var model: AppModel
@@ -25,26 +50,33 @@ struct RootView: View {
     }
 
     var body: some View {
+        let lang = model.prefs.lang
         ZStack(alignment: .topTrailing) {
             pal.bg.ignoresSafeArea()
 
             if model.activeBook != nil {
-                ReaderView(pal: pal)
+                ReaderView(pal: pal, lang: lang)
                     .allowsHitTesting(model.tourStep == nil)
             } else {
-                LibraryView(pal: pal)
+                LibraryView(pal: pal, lang: lang)
                     .allowsHitTesting(model.tourStep == nil)
             }
 
             if model.showAaPanel {
-                AaPopover(pal: pal)
+                Button(action: { model.showAaPanel = false }) {
+                    Color.black.opacity(0.001)
+                        .ignoresSafeArea()
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                AaPopover(pal: pal, lang: lang)
                     .padding(.top, 54)
                     .padding(.trailing, 16)
                     .transition(.opacity)
             }
 
             if let step = model.tourStep {
-                TourOverlay(pal: pal, step: step)
+                TourOverlay(pal: pal, step: step, lang: lang)
             }
 
             if !model.toastMsg.isEmpty {
@@ -66,8 +98,11 @@ struct RootView: View {
         }
         .foregroundColor(pal.text)
         .focusEffectDisabled()
+        .onExitCommand {
+            if model.showAaPanel { model.showAaPanel = false }
+        }
         .sheet(isPresented: $model.showSearchSheet) {
-            SearchSheetView(pal: pal)
+            SearchSheetView(pal: pal, lang: model.prefs.lang)
                 .environmentObject(model)
         }
     }
@@ -77,6 +112,7 @@ struct LibraryView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.openWindow) var openWindow
     let pal: AppPalette
+    let lang: UILanguage
 
     var filteredBooks: [BookSummary] {
         let q = model.libraryFilter.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -88,23 +124,35 @@ struct LibraryView: View {
         }
     }
 
+    var mixedAuthors: Bool {
+        let authors = Set(model.catalog.filter { $0.collection == model.activeCollection }.map(\.authorSa))
+        return authors.count > 1
+    }
+
+    var footerNote: String {
+        let tagline = t("पूर्णतया अन्तर्जालरहितम्", "Fully offline")
+        let version = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? ""
+        return version.isEmpty ? tagline : "\(tagline) · \(version)"
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             // Topbar
             HStack(spacing: 10) {
-                Text("अद्वैतग्रन्थाः")
-                    .font(devaFont(20, weight: .bold))
+                Text(t("अद्वैतग्रन्थाः", "Advaita GranthaaH"))
+                    .font(uiFont(20, weight: .bold))
                     .foregroundColor(pal.accent)
-                Text("पूर्णतया अन्तर्जालरहितम्")
-                    .font(devaFont(13))
-                    .foregroundColor(pal.muted)
                 Spacer()
                 if let rs = model.readingState {
                     Button {
                         model.openBook(rs.bookId, chapter: rs.chapterNumber, entryIndex: rs.entryIndex)
                     } label: {
-                        Text("▶ अनुवर्तताम्")
-                            .font(devaFont(13, weight: .semibold))
+                        HStack(spacing: 6) {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 10, weight: .bold))
+                            Text(t("अनुवर्तताम्", "Continue"))
+                                .font(uiFont(13, weight: .semibold))
+                        }
                     }
                     .buttonStyle(PillButtonStyle(active: model.tourStep == 5, pal: pal))
                 }
@@ -112,25 +160,28 @@ struct LibraryView: View {
                     model.showSearchSheet = true
                     model.showAaPanel = false
                 } label: {
-                    Text("🔍 अन्वेषणम् (⌘F)")
-                        .font(devaFont(13, weight: .semibold))
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 13, weight: .semibold))
                 }
+                .help(t("अन्वेषणम् (⌘F)", "Search (⌘F)"))
                 .buttonStyle(PillButtonStyle(active: model.tourStep == 1, pal: pal))
 
                 Button {
                     openWindow(id: "main")
                 } label: {
-                    Text("⧉ सन्दर्भः (⌘N)")
-                        .font(devaFont(13, weight: .semibold))
+                    Image(systemName: "plus.square.on.square")
+                        .font(.system(size: 13, weight: .semibold))
                 }
+                .help(t("नूतनसन्दर्भगवाक्षः (⌘N)", "New window (⌘N)"))
                 .buttonStyle(PillButtonStyle(active: false, pal: pal))
 
                 Button {
                     model.showAaPanel.toggle()
                 } label: {
-                    Text("अआ")
-                        .font(devaFont(13, weight: .bold))
+                    Text(t("अआ", "Aa"))
+                        .font(uiFont(13, weight: .bold))
                 }
+                .help(t("प्रदर्शनम्", "Display"))
                 .buttonStyle(PillButtonStyle(active: model.tourStep == 2, pal: pal))
             }
             .padding(.horizontal, 16)
@@ -142,19 +193,19 @@ struct LibraryView: View {
                 // Left Sidebar
                 VStack(spacing: 6) {
                     VStack(spacing: 6) {
-                        ForEach(collections, id: \.id) { col in
-                            let count = model.catalog.filter { $0.collection == col.id }.count
-                            let isActive = !model.showBookmarks && model.activeCollection == col.id
+                        ForEach(collectionIDs, id: \.self) { col in
+                            let count = model.catalog.filter { $0.collection == col }.count
+                            let isActive = !model.showBookmarks && model.activeCollection == col
                             Button {
                                 model.showBookmarks = false
-                                model.activeCollection = col.id
+                                model.activeCollection = col
                             } label: {
                                 HStack {
-                                    Text(col.label)
-                                        .font(devaFont(15, weight: .bold))
+                                    Text(collectionLabel(col))
+                                        .font(uiFont(15, weight: .bold))
                                     Spacer()
-                                    Text(SanskritFormat.toDevaNum(count))
-                                        .font(devaFont(13, weight: .semibold))
+                                    Text(num(count))
+                                        .font(uiFont(13, weight: .semibold))
                                 }
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 10)
@@ -177,45 +228,74 @@ struct LibraryView: View {
 
                     Spacer()
 
-                    Button {
-                        model.showBookmarks.toggle()
-                    } label: {
-                        HStack {
-                            Text("★ चिह्नितानि")
-                            Spacer()
-                            Text(SanskritFormat.toDevaNum(model.bookmarks.count))
-                        }
-                        .font(devaFont(13, weight: .semibold))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background((model.showBookmarks || model.tourStep == 5) ? pal.accentSoft : pal.bg)
-                        .foregroundColor((model.showBookmarks || model.tourStep == 5) ? pal.accent : pal.text)
-                        .cornerRadius(8)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8)
-                                .stroke((model.showBookmarks || model.tourStep == 5) ? pal.accent : pal.border, lineWidth: 1)
-                        )
-                    }
-                    .buttonStyle(.plain)
+                    Text(footerNote)
+                        .font(uiFont(10.5))
+                        .foregroundColor(pal.muted)
+                        .opacity(0.62)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.bottom, 7)
 
-                    Button {
-                        model.tourStep = 0
-                    } label: {
-                        HStack(spacing: 8) {
-                            NamasteIcon()
-                                .frame(width: 16, height: 16)
-                            Text("स्वागत-परिचयः")
-                            Spacer()
+                    Rectangle()
+                        .frame(height: 1)
+                        .foregroundColor(pal.border)
+
+                    HStack(spacing: 6) {
+                        SidebarFooterButton(
+                            pal: pal,
+                            active: model.showBookmarks || model.tourStep == 5,
+                            tooltip: t("चिह्नितानि", "Bookmarks"),
+                            action: { model.showBookmarks.toggle() }
+                        ) {
+                            HStack(spacing: 4) {
+                                Image(systemName: model.showBookmarks ? "star.fill" : "star")
+                                    .font(.system(size: 12, weight: .semibold))
+                                Text(num(model.bookmarks.count))
+                                    .font(uiFont(11, weight: .semibold))
+                            }
                         }
-                        .font(devaFont(13, weight: .semibold))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(pal.bg)
-                        .foregroundColor(pal.text)
-                        .cornerRadius(8)
-                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(pal.border, lineWidth: 1))
+
+                        SidebarFooterButton(
+                            pal: pal,
+                            active: false,
+                            tooltip: t("स्वागत-परिचयः", "Welcome tour"),
+                            action: { model.tourStep = 0 }
+                        ) {
+                            NamasteIcon().frame(width: 15, height: 15)
+                        }
+
+                        SidebarFooterButton(
+                            pal: pal,
+                            active: false,
+                            tooltip: t("अद्यतनानि", "Updates"),
+                            action: { openWindow(id: "updates") }
+                        ) {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                                .font(.system(size: 12, weight: .semibold))
+                        }
+
+                        Spacer(minLength: 0)
+
+                        SidebarFooterButton(
+                            pal: pal,
+                            active: false,
+                            tooltip: t("जालस्थानम्", "Website"),
+                            action: { NSWorkspace.shared.open(websiteURL) }
+                        ) {
+                            Image(systemName: "globe")
+                                .font(.system(size: 12.5, weight: .medium))
+                        }
+
+                        SidebarFooterButton(
+                            pal: pal,
+                            active: false,
+                            tooltip: "GitHub",
+                            action: { NSWorkspace.shared.open(githubURL) }
+                        ) {
+                            GitHubMark().frame(width: 14, height: 14)
+                        }
                     }
-                    .buttonStyle(.plain)
                 }
                 .padding(12)
                 .frame(width: 244)
@@ -225,18 +305,25 @@ struct LibraryView: View {
                 // Right Main Area
                 VStack(spacing: 0) {
                     HStack {
+                        let credit = sectionCredit(
+                            for: model.activeCollection,
+                            books: model.catalog.filter { $0.collection == model.activeCollection },
+                            lang: lang
+                        )
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(model.showBookmarks ? "चिह्नितानि" : (collections.first(where: { $0.id == model.activeCollection })?.label ?? "प्रस्थानत्रयी"))
-                                .font(devaFont(18, weight: .bold))
-                            Text(model.showBookmarks ? "चिह्निताः मन्त्राः श्लोकाश्च" : "पठनाय ग्रन्थं चिनुत")
-                                .font(devaFont(13))
+                            Text(model.showBookmarks ? t("चिह्नितानि", "Bookmarks") : collectionLabel(model.activeCollection))
+                                .font(uiFont(18, weight: .bold))
+                            Text(model.showBookmarks
+                                 ? t("चिह्निताः मन्त्राः श्लोकाश्च", "Bookmarked verses")
+                                 : credit)
+                                .font(uiFont(13))
                                 .foregroundColor(pal.muted)
                         }
                         Spacer()
                         if !model.showBookmarks {
                             if model.tourStep != nil {
-                                Text(model.libraryFilter.isEmpty ? "ग्रन्थान्वेषणम्" : model.libraryFilter)
-                                    .font(devaFont(14))
+                                Text(model.libraryFilter.isEmpty ? t("ग्रन्थान्वेषणम्", "Search the library") : model.libraryFilter)
+                                    .font(uiFont(14))
                                     .foregroundColor(model.libraryFilter.isEmpty ? pal.muted : pal.text)
                                     .frame(width: 260, alignment: .leading)
                                     .padding(.horizontal, 12)
@@ -245,9 +332,9 @@ struct LibraryView: View {
                                     .cornerRadius(10)
                                     .overlay(RoundedRectangle(cornerRadius: 10).stroke(pal.border, lineWidth: 1))
                             } else {
-                                TextField("ग्रन्थान्वेषणम्", text: $model.libraryFilter)
+                                TextField(t("ग्रन्थान्वेषणम्", "Search the library"), text: $model.libraryFilter)
                                     .textFieldStyle(.plain)
-                                    .font(devaFont(14))
+                                    .font(uiFont(14))
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 7)
                                     .frame(width: 260)
@@ -268,7 +355,7 @@ struct LibraryView: View {
                         } else {
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 270), spacing: 14)], spacing: 14) {
                                 ForEach(Array(filteredBooks.enumerated()), id: \.element.id) { idx, book in
-                                    BookCard(book: book, pal: pal, highlighted: model.tourStep == 3 && idx == 0) {
+                                    BookCard(book: book, pal: pal, lang: lang, showAuthor: mixedAuthors, highlighted: model.tourStep == 3 && idx == 0) {
                                         model.openBook(book.id)
                                     }
                                 }
@@ -284,8 +371,8 @@ struct LibraryView: View {
     var bookmarksList: some View {
         VStack(spacing: 10) {
             if model.bookmarks.isEmpty {
-                Text("चिह्नितानि न सन्ति । पठन् ☆ नुदतु ।")
-                    .font(devaFont(15))
+                Text(t("चिह्नितानि न सन्ति । पठन् ☆ नुदतु ।", "No bookmarks yet. Tap ☆ while reading."))
+                    .font(uiFont(15))
                     .foregroundColor(pal.muted)
                     .padding(.top, 60)
             } else {
@@ -299,8 +386,8 @@ struct LibraryView: View {
                                     .font(devaFont(14, weight: .bold))
                                     .foregroundColor(pal.accent)
                                 Spacer()
-                                Text(SanskritFormat.formatDivisionItem(bookId: bm.bookId, collection: bm.collection, number: bm.chapterNumber))
-                                    .font(devaFont(12))
+                                Text(SanskritFormat.formatDivisionItem(bookId: bm.bookId, collection: bm.collection, number: bm.chapterNumber, english: lang == .en))
+                                    .font(uiFont(12))
                                     .foregroundColor(pal.muted)
                             }
                             Text(bm.moolaPreview)
@@ -325,20 +412,50 @@ struct LibraryView: View {
 struct BookCard: View {
     let book: BookSummary
     let pal: AppPalette
+    let lang: UILanguage
+    var showAuthor: Bool = false
     var highlighted: Bool = false
     let action: () -> Void
+
+    /// The author sometimes carries its commentary in parentheses
+    /// (e.g. श्रीशङ्करभगवत्पूज्यपादाः (श्रीचन्द्रशेखरभारतीव्याख्या)). Put that note on
+    /// its own line so the commentary name is never cut off.
+    private func splitAuthor(_ author: String) -> String {
+        guard let range = author.range(of: " (") else { return author }
+        let head = String(author[..<range.lowerBound])
+        let tail = String(author[range.lowerBound...]).trimmingCharacters(in: .whitespaces)
+        return head + "\n" + tail
+    }
 
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .top) {
-                    Text(book.titleSa)
-                        .font(devaFont(18, weight: .bold))
-                        .foregroundColor(pal.text)
-                    Spacer()
-                    if !book.teekaOptions.isEmpty {
-                        Text("+\(SanskritFormat.toDevaNum(book.teekaOptions.count)) व्याख्या")
-                            .font(devaFont(11, weight: .bold))
+                Text(book.titleSa)
+                    .font(devaFont(18, weight: .bold))
+                    .foregroundColor(pal.text)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                    .truncationMode(.tail)
+                if lang == .en {
+                    Text(book.titleEn)
+                        .font(.system(size: 12))
+                        .foregroundColor(pal.muted)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                HStack(spacing: 8) {
+                    Text(SanskritFormat.formatDivisionCount(
+                        bookId: book.id,
+                        collection: book.collection,
+                        count: book.chapterCount,
+                        english: lang == .en
+                    ))
+                    .font(uiFont(13.5))
+                    .foregroundColor(pal.muted)
+                    Spacer(minLength: 4)
+                    if book.teekaOptions.count > 1 {
+                        Text(t("+\(num(book.teekaOptions.count)) व्याख्या", "+\(book.teekaOptions.count) commentaries"))
+                            .font(uiFont(11, weight: .bold))
                             .foregroundColor(pal.accent)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
@@ -346,23 +463,24 @@ struct BookCard: View {
                             .cornerRadius(999)
                     }
                 }
-                Text(SanskritFormat.formatDivisionCount(bookId: book.id, collection: book.collection, count: book.chapterCount))
-                    .font(devaFont(13.5))
-                    .foregroundColor(pal.muted)
-                Text(book.authorSa)
-                    .font(devaFont(13))
-                    .foregroundColor(pal.muted)
+                if showAuthor && !book.authorSa.isEmpty {
+                    Text(splitAuthor(book.authorSa))
+                        .font(devaFont(12.5))
+                        .foregroundColor(pal.muted)
+                        .lineLimit(2)
+                }
                 if !book.teekaOptions.isEmpty {
                     Text(book.teekaOptions.map(\.nameSa).joined(separator: " • "))
                         .font(devaFont(12))
                         .foregroundColor(pal.accent)
                         .lineLimit(2)
+                        .truncationMode(.tail)
                 }
             }
             .padding(16)
-            .frame(maxWidth: .infinity, minHeight: 132, alignment: .topLeading)
+            .frame(maxWidth: .infinity, minHeight: 180, alignment: .topLeading)
             .background(pal.card)
-            .cornerRadius(14)
+            .clipShape(RoundedRectangle(cornerRadius: 14))
             .overlay(
                 RoundedRectangle(cornerRadius: 14)
                     .stroke(highlighted ? pal.accent : pal.border, lineWidth: highlighted ? 2 : 1)
@@ -376,6 +494,7 @@ struct ReaderView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.openWindow) var openWindow
     let pal: AppPalette
+    let lang: UILanguage
 
     var visibleToc: [TocItem] {
         if model.padas.isEmpty || model.activePada.isEmpty {
@@ -415,49 +534,47 @@ struct ReaderView: View {
             // Reader Topbar
             HStack(spacing: 8) {
                 Button { model.closeBookToLibrary() } label: {
-                    Text("← ग्रन्थालयः").font(devaFont(13, weight: .semibold))
+                    Text(t("← ग्रन्थालयः", "← Library")).font(uiFont(13, weight: .semibold))
                 }
                 .buttonStyle(PillButtonStyle(active: false, pal: pal))
+                .help(t("ग्रन्थालयः", "Library"))
 
                 Button { model.showToc.toggle() } label: {
-                    Text(model.showToc ? "☰ सूचीं गोपयतु" : "☰ सूचीं दर्शयतु")
-                        .font(devaFont(13, weight: .semibold))
+                    Text(t("☰ सूची", "☰ Contents"))
+                        .font(uiFont(13, weight: .semibold))
                 }
-                .buttonStyle(PillButtonStyle(active: true, pal: pal))
+                .buttonStyle(PillButtonStyle(active: model.showToc, pal: pal))
+                .help(t("विषयसूची", "Contents"))
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text(book.titleSa).font(devaFont(15, weight: .bold)).lineLimit(1)
-                    Text(chapTitle).font(devaFont(12)).foregroundColor(pal.accent).lineLimit(1)
+                    Text(chapTitle).font(uiFont(12)).foregroundColor(pal.accent).lineLimit(1)
                 }
 
                 Spacer()
 
-                Button { model.showMoola.toggle() } label: { Text("मूलम्").font(devaFont(13, weight: .semibold)) }
-                    .buttonStyle(PillButtonStyle(active: model.showMoola, pal: pal))
-                Button { model.showBhashya.toggle() } label: { Text("भाष्यम्").font(devaFont(13, weight: .semibold)) }
-                    .buttonStyle(PillButtonStyle(active: model.showBhashya, pal: pal))
-
-                if !book.teekaOptions.isEmpty {
-                    Button { model.showTeeka.toggle() } label: { Text("टीका").font(devaFont(13, weight: .semibold)) }
-                        .buttonStyle(PillButtonStyle(active: model.showTeeka, pal: pal))
-                    Button { model.sideBySide.toggle() } label: { Text("पार्श्वे").font(devaFont(13, weight: .semibold)) }
-                        .buttonStyle(PillButtonStyle(active: model.sideBySide, pal: pal, solid: model.sideBySide))
-                }
+                viewGroup(book: book)
+                    .help(t("दर्शनीयांशं चिनुत", "Choose what to show"))
 
                 Button { model.showSearchSheet = true; model.showAaPanel = false } label: {
-                    Text("🔍 अन्वेषणम्").font(devaFont(13, weight: .semibold))
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 13, weight: .semibold))
                 }
                 .buttonStyle(PillButtonStyle(active: false, pal: pal))
+                .help(t("अन्वेषणम् (⌘F)", "Search (⌘F)"))
 
                 Button { openWindow(id: "main") } label: {
-                    Text("⧉ सन्दर्भः").font(devaFont(13, weight: .semibold))
+                    Image(systemName: "plus.square.on.square")
+                        .font(.system(size: 13, weight: .semibold))
                 }
                 .buttonStyle(PillButtonStyle(active: false, pal: pal))
+                .help(t("नूतनसन्दर्भगवाक्षः (⌘N)", "New window (⌘N)"))
 
                 Button { model.showAaPanel.toggle() } label: {
-                    Text("अआ").font(devaFont(13, weight: .bold))
+                    Text(t("अआ", "Aa")).font(uiFont(13, weight: .bold))
                 }
                 .buttonStyle(PillButtonStyle(active: true, pal: pal))
+                .help(t("प्रदर्शनम्", "Display"))
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
@@ -468,8 +585,8 @@ struct ReaderView: View {
                 // Left TOC Pane with Chapter + Pada + Adhikarana + Sutra/Mantra
                 if model.showToc {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("विषयसूची")
-                            .font(devaFont(13, weight: .bold))
+                        Text(t("विषयसूची", "Contents"))
+                            .font(uiFont(13, weight: .bold))
                             .foregroundColor(pal.accent)
 
                         // Chapter Pills
@@ -480,8 +597,8 @@ struct ReaderView: View {
                                     Button {
                                         model.loadChapter(ch.number)
                                     } label: {
-                                        Text(SanskritFormat.toDevaNum(ch.number))
-                                            .font(devaFont(13, weight: .bold))
+                                        Text(num(ch.number))
+                                            .font(uiFont(13, weight: .bold))
                                             .padding(.horizontal, 10)
                                             .padding(.vertical, 4)
                                             .background(active ? pal.accentSoft : pal.bg)
@@ -575,8 +692,8 @@ struct ReaderView: View {
                     if !book.teekaOptions.isEmpty && model.showTeeka {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
-                                Text("व्याख्याः :")
-                                    .font(devaFont(12, weight: .semibold))
+                                Text(t("व्याख्याः :", "Commentaries:"))
+                                    .font(uiFont(12, weight: .semibold))
                                     .foregroundColor(pal.muted)
                                 ForEach(book.teekaOptions) { opt in
                                     let active = opt.id == model.activeTeekaId
@@ -617,8 +734,10 @@ struct ReaderView: View {
                                 Button {
                                     model.jumpToPrevSection()
                                 } label: {
-                                    Text(book.id == "brahmasutra" ? "↑ पूर्वः पादः" : "↑ पूर्वः विभागः")
-                                        .font(devaFont(12, weight: .bold))
+                                    Text(book.id == "brahmasutra"
+                                         ? t("↑ पूर्वः पादः", "↑ Previous pada")
+                                         : t("↑ पूर्वः विभागः", "↑ Previous section"))
+                                        .font(uiFont(12, weight: .bold))
                                 }
                                 .buttonStyle(PillButtonStyle(active: false, pal: pal))
                             }
@@ -626,8 +745,10 @@ struct ReaderView: View {
                                 Button {
                                     model.jumpToNextSection()
                                 } label: {
-                                    Text(book.id == "brahmasutra" ? "अग्रिमः पादः ↓" : "अग्रिमः विभागः ↓")
-                                        .font(devaFont(12, weight: .bold))
+                                    Text(book.id == "brahmasutra"
+                                         ? t("अग्रिमः पादः ↓", "Next pada ↓")
+                                         : t("अग्रिमः विभागः ↓", "Next section ↓"))
+                                        .font(uiFont(12, weight: .bold))
                                 }
                                 .buttonStyle(PillButtonStyle(active: true, pal: pal))
                             }
@@ -649,6 +770,7 @@ struct ReaderView: View {
                                         entry: entry,
                                         book: book,
                                         pal: pal,
+                                        lang: lang,
                                         isActive: entry.entryIndex == model.activeEntryIndex,
                                         isBookmarked: currentBookmarks.contains(entry.entryIndex),
                                         showMoola: model.showMoola,
@@ -676,16 +798,20 @@ struct ReaderView: View {
                                 HStack {
                                     if model.hasPrevSection() {
                                         Button { model.jumpToPrevSection() } label: {
-                                            Text(model.padas.count > 1 ? (book.id == "brahmasutra" ? "← पूर्वः पादः" : "← पूर्वः विभागः") : "← पूर्वः")
-                                                .font(devaFont(13, weight: .bold))
+                                            Text(model.padas.count > 1
+                                                 ? (book.id == "brahmasutra" ? t("← पूर्वः पादः", "← Previous pada") : t("← पूर्वः विभागः", "← Previous section"))
+                                                 : t("← पूर्वः", "← Previous"))
+                                                .font(uiFont(13, weight: .bold))
                                         }
                                         .buttonStyle(PillButtonStyle(active: false, pal: pal))
                                     }
                                     Spacer()
                                     if model.hasNextSection() {
                                         Button { model.jumpToNextSection() } label: {
-                                            Text(model.padas.count > 1 ? (book.id == "brahmasutra" ? "अग्रिमः पादः →" : "अग्रिमः विभागः →") : "अग्रिमः →")
-                                                .font(devaFont(13, weight: .bold))
+                                            Text(model.padas.count > 1
+                                                 ? (book.id == "brahmasutra" ? t("अग्रिमः पादः →", "Next pada →") : t("अग्रिमः विभागः →", "Next section →"))
+                                                 : t("अग्रिमः →", "Next →"))
+                                                .font(uiFont(13, weight: .bold))
                                         }
                                         .buttonStyle(PillButtonStyle(active: true, pal: pal, solid: true))
                                     }
@@ -738,12 +864,58 @@ struct ReaderView: View {
             }
         }
     }
+
+    private func viewGroup(book: BookSummary) -> some View {
+        HStack(spacing: 0) {
+            Text(t("दृश्यम्", "View"))
+                .font(uiFont(11.5, weight: .semibold))
+                .foregroundColor(pal.muted)
+                .padding(.horizontal, 9)
+                .frame(maxHeight: .infinity)
+
+            groupDivider
+            groupToggle(t("मूलम्", "Moola"), on: model.showMoola) { model.showMoola.toggle() }
+            groupDivider
+            groupToggle(t("भाष्यम्", "Bhashya"), on: model.showBhashya) { model.showBhashya.toggle() }
+
+            if !book.teekaOptions.isEmpty {
+                groupDivider
+                groupToggle(t("टीका", "Teeka"), on: model.showTeeka) { model.showTeeka.toggle() }
+                groupDivider
+                groupToggle(t("पार्श्वे", "Side"), on: model.sideBySide) { model.sideBySide.toggle() }
+            }
+        }
+        .frame(height: 28)
+        .background(pal.bg)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(pal.border, lineWidth: 1))
+    }
+
+    private var groupDivider: some View {
+        Rectangle()
+            .frame(width: 1)
+            .foregroundColor(pal.border)
+    }
+
+    private func groupToggle(_ label: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(label)
+                .font(uiFont(12.5, weight: .semibold))
+                .foregroundColor(on ? pal.accent : pal.text)
+                .padding(.horizontal, 10)
+                .frame(maxHeight: .infinity)
+                .background(on ? pal.accentSoft : Color.clear)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
 }
 
 struct EntryCardView: View {
     let entry: EntryRecord
     let book: BookSummary
     let pal: AppPalette
+    let lang: UILanguage
     let isActive: Bool
     let isBookmarked: Bool
     let showMoola: Bool
@@ -769,7 +941,7 @@ struct EntryCardView: View {
     }
 
     var teekaName: String {
-        book.teekaOptions.first(where: { $0.id == activeTeekaId })?.nameSa ?? "टीका"
+        book.teekaOptions.first(where: { $0.id == activeTeekaId })?.nameSa ?? t("टीका", "Teeka")
     }
 
     var body: some View {
@@ -837,9 +1009,15 @@ struct EntryCardView: View {
                 }
                 Spacer()
                 Button(action: onCopy) {
-                    Text("⧉ प्रतिलिपिः").font(devaFont(12, weight: .semibold))
+                    HStack(spacing: 5) {
+                        Image(systemName: "doc.on.doc")
+                            .font(.system(size: 10.5, weight: .semibold))
+                        Text(t("प्रतिलिपिः", "Copy"))
+                            .font(uiFont(12, weight: .semibold))
+                    }
                 }
                 .buttonStyle(PillButtonStyle(active: false, pal: pal))
+                .help(t("उद्धरणसहितं प्रतिलिपिं करोतु", "Copy with citation"))
 
                 Button(action: onToggleBookmark) {
                     Text(isBookmarked ? "★" : "☆").font(devaFont(14, weight: .bold))
@@ -971,28 +1149,39 @@ struct ChunkedDevaText: View {
 struct AaPopover: View {
     @EnvironmentObject var model: AppModel
     let pal: AppPalette
+    let lang: UILanguage
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("वर्णः अक्षरविन्यासश्च")
-                    .font(devaFont(14, weight: .bold))
+                Text(t("प्रदर्शनम्", "Display"))
+                    .font(uiFont(14, weight: .bold))
                 Spacer()
                 Button { model.showAaPanel = false } label: { Text("✕") }
                     .buttonStyle(PillButtonStyle(active: false, pal: pal))
             }
 
+            VStack(alignment: .leading, spacing: 5) {
+                Text(t("भाषा", "Language"))
+                    .font(uiFont(10.5, weight: .semibold))
+                    .foregroundColor(pal.muted)
+                HStack(spacing: 6) {
+                    langBtn(.sa)
+                    langBtn(.en)
+                }
+            }
+
             HStack(spacing: 6) {
-                themeBtn("स्वतः", "system")
-                themeBtn("पत्रम्", "sepia")
-                themeBtn("शुक्लम्", "light")
-                themeBtn("रात्रिः", "dark")
+                themeBtn(t("स्वतः", "System"), "system")
+                themeBtn(t("पत्रम्", "Sepia"), "sepia")
+                themeBtn(t("शुक्लम्", "Light"), "light")
+                themeBtn(t("रात्रिः", "Dark"), "dark")
             }
 
             if model.prefs.themeMode == "sepia" {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("पत्रोष्णता : \(SanskritFormat.toDevaNum(Int(model.prefs.sepiaWarmth * 100)))%")
-                        .font(devaFont(12))
+                    Text("\(t("पत्रोष्णता", "Sepia warmth")) : \(num(Int(model.prefs.sepiaWarmth * 100)))%")
+                        .font(uiFont(12))
                         .foregroundColor(pal.muted)
                     Slider(value: $model.prefs.sepiaWarmth, in: 0...1, step: 0.05)
                         .onChange(of: model.prefs.sepiaWarmth) { _ in model.savePrefs() }
@@ -1000,27 +1189,37 @@ struct AaPopover: View {
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                Text("अक्षरप्रमाणम् : \(SanskritFormat.toDevaNum(Int(model.prefs.fontSize)))")
-                    .font(devaFont(12))
+                Text("\(t("अक्षरप्रमाणम्", "Text size")) : \(num(Int(model.prefs.fontSize)))")
+                    .font(uiFont(12))
                     .foregroundColor(pal.muted)
                 Slider(value: $model.prefs.fontSize, in: 14...30, step: 1)
                     .onChange(of: model.prefs.fontSize) { _ in model.savePrefs() }
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                Text("पङ्क्त्यन्तरम् : \(SanskritFormat.toDevaNum(Int(model.prefs.lineSpacing)))")
-                    .font(devaFont(12))
+                Text("\(t("पङ्क्त्यन्तरम्", "Line spacing")) : \(num(Int(model.prefs.lineSpacing)))")
+                    .font(uiFont(12))
                     .foregroundColor(pal.muted)
                 Slider(value: $model.prefs.lineSpacing, in: 2...14, step: 1)
                     .onChange(of: model.prefs.lineSpacing) { _ in model.savePrefs() }
             }
         }
         .padding(16)
-        .frame(width: 310)
+        .frame(width: 340)
         .background(pal.card)
         .cornerRadius(14)
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(pal.border, lineWidth: 1))
         .shadow(color: .black.opacity(0.25), radius: 16, y: 8)
+    }
+
+    func langBtn(_ language: UILanguage) -> some View {
+        let active = model.prefs.lang == language
+        return Button {
+            model.setLanguage(language)
+        } label: {
+            Text(language.label).font(uiFont(12.5, weight: .semibold)).frame(maxWidth: .infinity)
+        }
+        .buttonStyle(PillButtonStyle(active: active, pal: pal, solid: active))
     }
 
     func themeBtn(_ label: String, _ mode: String) -> some View {
@@ -1029,7 +1228,7 @@ struct AaPopover: View {
             model.prefs.themeMode = mode
             model.savePrefs()
         } label: {
-            Text(label).font(devaFont(12.5, weight: .semibold)).frame(maxWidth: .infinity)
+            Text(label).font(uiFont(12.5, weight: .semibold)).frame(maxWidth: .infinity)
         }
         .buttonStyle(PillButtonStyle(active: active, pal: pal, solid: active))
     }
@@ -1039,13 +1238,14 @@ struct SearchSheetView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) var dismiss
     let pal: AppPalette
+    let lang: UILanguage
 
     var body: some View {
         VStack(spacing: 10) {
             HStack(spacing: 8) {
-                TextField("अन्वेषणम् — पदं वा वाक्यं लिखतु...", text: $model.searchQuery)
+                TextField(t("अन्वेषणम् — पदं वा वाक्यं लिखतु...", "Search — type a word or phrase…"), text: $model.searchQuery)
                     .textFieldStyle(.plain)
-                    .font(devaFont(15))
+                    .font(uiFont(15))
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
                     .background(pal.bg)
@@ -1054,24 +1254,25 @@ struct SearchSheetView: View {
                     .onChange(of: model.searchQuery) { _ in model.runSearch() }
 
                 if model.activeBook != nil {
-                    Toggle("अस्मिन् ग्रन्थे", isOn: $model.searchCurrentBookOnly)
-                        .font(devaFont(12))
+                    Toggle(t("अस्मिन् ग्रन्थे", "This text only"), isOn: $model.searchCurrentBookOnly)
+                        .font(uiFont(12))
                         .onChange(of: model.searchCurrentBookOnly) { _ in model.runSearch() }
                 }
 
                 Button { dismiss() } label: {
-                    Text("पिदधातु").font(devaFont(12.5, weight: .semibold))
+                    Text(t("पिदधातु", "Close")).font(uiFont(12.5, weight: .semibold))
                 }
                 .buttonStyle(PillButtonStyle(active: false, pal: pal))
             }
 
             HStack {
-                Text("\(SanskritFormat.toDevaNum(model.searchHits.count)) परिणामानि (\(SanskritFormat.toDevaNum(String(format: "%.2f", model.searchElapsedMs))) मिलिसेकण्ड्)")
-                    .font(devaFont(12))
+                Text(t("\(num(model.searchHits.count)) परिणामानि (\(num(String(format: "%.2f", model.searchElapsedMs))) मिलिसेकण्ड्)",
+                       "\(model.searchHits.count) results (\(String(format: "%.2f", model.searchElapsedMs)) ms)"))
+                    .font(uiFont(12))
                     .foregroundColor(pal.muted)
                 Spacer()
-                Text("गन्तुं परिणामं स्पृशतु")
-                    .font(devaFont(12))
+                Text(t("गन्तुं परिणामं स्पृशतु", "Select a result to open it"))
+                    .font(uiFont(12))
                     .foregroundColor(pal.muted)
             }
 
@@ -1090,8 +1291,8 @@ struct SearchSheetView: View {
                                         .font(devaFont(13, weight: .bold))
                                         .foregroundColor(pal.accent)
                                     Spacer()
-                                    Text(SanskritFormat.formatDivisionItem(bookId: hit.bookId, collection: hit.collection, number: hit.chapterNumber))
-                                        .font(devaFont(12))
+                                    Text(SanskritFormat.formatDivisionItem(bookId: hit.bookId, collection: hit.collection, number: hit.chapterNumber, english: lang == .en))
+                                        .font(uiFont(12))
                                         .foregroundColor(pal.muted)
                                 }
                                 highlightedSnippet(hit.snippetText)
@@ -1141,6 +1342,7 @@ struct TourOverlay: View {
     @FocusState private var tourFocused: Bool
     let pal: AppPalette
     let step: Int
+    let lang: UILanguage
 
     var alignment: Alignment {
         switch step {
@@ -1166,8 +1368,9 @@ struct TourOverlay: View {
     }
 
     var body: some View {
-        let info = tourSteps[step]
-        let isLast = step + 1 >= tourSteps.count
+        let steps = tourSteps()
+        let info = steps[step]
+        let isLast = step + 1 >= steps.count
 
         ZStack(alignment: alignment) {
             Color.black.opacity(0.42)
@@ -1180,36 +1383,36 @@ struct TourOverlay: View {
 
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("\(pointer)\(SanskritFormat.toDevaNum(step + 1)) / \(SanskritFormat.toDevaNum(tourSteps.count))")
-                        .font(devaFont(13, weight: .bold))
+                    Text("\(pointer)\(num(step + 1)) / \(num(steps.count))")
+                        .font(uiFont(13, weight: .bold))
                         .foregroundColor(pal.accent)
                     Spacer()
                     Button { model.skipTour() } label: {
-                        Text("त्यजतु").font(devaFont(12.5, weight: .semibold))
+                        Text(t("त्यजतु", "Skip")).font(uiFont(12.5, weight: .semibold))
                     }
                     .buttonStyle(PillButtonStyle(active: false, pal: pal))
                 }
 
                 Text(info.title)
-                    .font(devaFont(19, weight: .bold))
+                    .font(uiFont(19, weight: .bold))
                     .foregroundColor(pal.accent)
 
                 Text(info.desc)
-                    .font(devaFont(15))
+                    .font(uiFont(15))
                     .foregroundColor(pal.text)
 
                 HStack {
                     if step > 0 {
                         Button { model.prevTourStep() } label: {
-                            Text("← पूर्वम्")
-                                .font(devaFont(13.5, weight: .bold))
+                            Text(t("← पूर्वम्", "← Back"))
+                                .font(uiFont(13.5, weight: .bold))
                         }
                         .buttonStyle(PillButtonStyle(active: true, pal: pal, solid: true))
                     }
                     Spacer()
                     Button { model.nextTourStep() } label: {
-                        Text(isLast ? "समाप्तम् ✓" : "अग्रिमम् →")
-                            .font(devaFont(13.5, weight: .bold))
+                        Text(isLast ? t("समाप्तम् ✓", "Done ✓") : t("अग्रिमम् →", "Next →"))
+                            .font(uiFont(13.5, weight: .bold))
                     }
                     .buttonStyle(PillButtonStyle(active: true, pal: pal, solid: true))
                 }
