@@ -89,7 +89,8 @@ public sealed class AppDatabase : IDisposable
                     sepia_warmth REAL NOT NULL DEFAULT 0.5,
                     font_size REAL NOT NULL DEFAULT 19.0,
                     line_spacing REAL NOT NULL DEFAULT 6.0,
-                    tour_completed INTEGER NOT NULL DEFAULT 0
+                    tour_completed INTEGER NOT NULL DEFAULT 0,
+                    ui_language TEXT NOT NULL DEFAULT 'sa'
                 );
                 INSERT OR IGNORE INTO prefs(id) VALUES (1);
                 """;
@@ -135,6 +136,7 @@ public sealed class AppDatabase : IDisposable
     {
         EnsureColumn("prefs", "line_spacing", "REAL NOT NULL DEFAULT 6.0");
         EnsureColumn("prefs", "tour_completed", "INTEGER NOT NULL DEFAULT 0");
+        EnsureColumn("prefs", "ui_language", "TEXT NOT NULL DEFAULT 'sa'");
         EnsureColumn("bookmarks", "collection", "TEXT NOT NULL DEFAULT ''");
     }
 
@@ -169,7 +171,7 @@ public sealed class AppDatabase : IDisposable
         if (_userDb is null) return prefs;
 
         using var cmd = _userDb.CreateCommand();
-        cmd.CommandText = "SELECT theme_mode, sepia_warmth, font_size, line_spacing, tour_completed FROM prefs WHERE id = 1";
+        cmd.CommandText = "SELECT theme_mode, sepia_warmth, font_size, line_spacing, tour_completed, ui_language FROM prefs WHERE id = 1";
         using var reader = cmd.ExecuteReader();
         if (reader.Read())
         {
@@ -178,6 +180,7 @@ public sealed class AppDatabase : IDisposable
             prefs.FontSize = reader.IsDBNull(2) ? 19.0 : reader.GetDouble(2);
             prefs.LineSpacing = reader.IsDBNull(3) ? 6.0 : reader.GetDouble(3);
             prefs.TourCompleted = !reader.IsDBNull(4) && reader.GetInt32(4) != 0;
+            prefs.UiLanguage = !reader.IsDBNull(5) && reader.GetString(5) == "en" ? "en" : "sa";
         }
         return prefs;
     }
@@ -187,20 +190,22 @@ public sealed class AppDatabase : IDisposable
         if (_userDb is null) return;
         using var cmd = _userDb.CreateCommand();
         cmd.CommandText = """
-            INSERT INTO prefs (id, theme_mode, sepia_warmth, font_size, line_spacing, tour_completed)
-            VALUES (1, $theme, $warmth, $font, $line, $tour)
+            INSERT INTO prefs (id, theme_mode, sepia_warmth, font_size, line_spacing, tour_completed, ui_language)
+            VALUES (1, $theme, $warmth, $font, $line, $tour, $lang)
             ON CONFLICT(id) DO UPDATE SET
                 theme_mode = excluded.theme_mode,
                 sepia_warmth = excluded.sepia_warmth,
                 font_size = excluded.font_size,
                 line_spacing = excluded.line_spacing,
-                tour_completed = excluded.tour_completed
+                tour_completed = excluded.tour_completed,
+                ui_language = excluded.ui_language
             """;
         cmd.Parameters.AddWithValue("$theme", p.ThemeMode);
         cmd.Parameters.AddWithValue("$warmth", p.SepiaWarmth);
         cmd.Parameters.AddWithValue("$font", p.FontSize);
         cmd.Parameters.AddWithValue("$line", p.LineSpacing);
         cmd.Parameters.AddWithValue("$tour", p.TourCompleted ? 1 : 0);
+        cmd.Parameters.AddWithValue("$lang", p.UiLanguage == "en" ? "en" : "sa");
         cmd.ExecuteNonQuery();
     }
 
@@ -210,20 +215,21 @@ public sealed class AppDatabase : IDisposable
         if (_corpusDb is null) return books;
 
         using var cmd = _corpusDb.CreateCommand();
-        cmd.CommandText = "SELECT id, collection, title_sa, author_sa, prose_label_sa, teeka_options_json, chapter_count FROM books ORDER BY sort_order ASC, title_en ASC";
+        cmd.CommandText = "SELECT id, collection, title_sa, title_en, author_sa, prose_label_sa, teeka_options_json, chapter_count FROM books ORDER BY sort_order ASC, title_en ASC";
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
         {
-            var teekaJson = reader.IsDBNull(5) ? "[]" : reader.GetString(5);
+            var teekaJson = reader.IsDBNull(6) ? "[]" : reader.GetString(6);
             var opts = ParseTeekaOptions(teekaJson);
             books.Add(new BookSummary(
                 Id: reader.GetString(0),
                 Collection: reader.GetString(1),
                 TitleSa: reader.GetString(2),
-                AuthorSa: reader.IsDBNull(3) ? "" : reader.GetString(3),
-                ProseLabelSa: reader.IsDBNull(4) ? "" : reader.GetString(4),
+                TitleEn: reader.IsDBNull(3) ? "" : reader.GetString(3),
+                AuthorSa: reader.IsDBNull(4) ? "" : reader.GetString(4),
+                ProseLabelSa: reader.IsDBNull(5) ? "" : reader.GetString(5),
                 TeekaOptions: opts,
-                ChapterCount: reader.GetInt32(6)
+                ChapterCount: reader.GetInt32(7)
             ));
         }
         return books;

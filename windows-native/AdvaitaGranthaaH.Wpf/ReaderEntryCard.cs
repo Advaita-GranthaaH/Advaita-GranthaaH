@@ -368,12 +368,13 @@ internal sealed class ReaderEntryHeaderCard : Border
         hdrDock.Children.Add(leftMeta);
 
         var rightActions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        _copyBtn = UiHelpers.CreatePillButton("⧉ प्रतिलिपिः", pal, active: false, fontSize: 12, weight: FontWeights.SemiBold);
+        _copyBtn = UiHelpers.CreatePillButton(L.T("⧉ प्रतिलिपिः", "⧉ Copy"), pal, active: false, fontSize: 12, weight: FontWeights.SemiBold);
         _copyBtn.Margin = new Thickness(0, 0, 6, 0);
+        _copyBtn.ToolTip = L.T("उद्धरणसहितं प्रतिलिपिं करोतु", "Copy with citation");
         _copyBtn.Click += (_, _) =>
         {
             Clipboard.SetText(state.FormatCitationText(entry));
-            ctx.ShowToast($"प्रतिलिखितम् — {book.TitleSa}");
+            ctx.ShowToast(L.T($"प्रतिलिखितम् — {book.TitleSa}", $"Copied — {book.TitleSa}"));
         };
         rightActions.Children.Add(_copyBtn);
 
@@ -382,7 +383,7 @@ internal sealed class ReaderEntryHeaderCard : Border
         _bmBtn.Click += (_, _) =>
         {
             bool added = state.ToggleBookmark(entry);
-            ctx.ShowToast(added ? "चिह्नितम्" : "चिह्नं निष्कासितम्");
+            ctx.ShowToast(added ? L.T("चिह्नितम्", "Bookmarked") : L.T("चिह्नं निष्कासितम्", "Bookmark removed"));
             if (_bmBtn is not null)
             {
                 UiHelpers.UpdatePillButton(_bmBtn, added ? "★" : "☆", ctx.Style.Palette, active: added);
@@ -901,8 +902,8 @@ internal sealed class ReaderNavFooterCard : DockPanel
         if (state.HasPrevSection())
         {
             var label = state.Padas.Count > 1
-                ? (book.Id == "brahmasutra" ? "← पूर्वः पादः" : "← पूर्वः विभागः")
-                : "← पूर्वः";
+                ? (book.Id == "brahmasutra" ? L.T("← पूर्वः पादः", "← Previous pada") : L.T("← पूर्वः विभागः", "← Previous section"))
+                : L.T("← पूर्वः", "← Previous");
             _prevBtn = UiHelpers.CreatePillButton(label, pal, active: false, fontSize: 13, weight: FontWeights.Bold);
             _prevBtn.Click += (_, _) => ctx.JumpPrevSection();
             SetDock(_prevBtn, Dock.Left);
@@ -912,8 +913,8 @@ internal sealed class ReaderNavFooterCard : DockPanel
         if (state.HasNextSection())
         {
             var label = state.Padas.Count > 1
-                ? (book.Id == "brahmasutra" ? "अग्रिमः पादः →" : "अग्रिमः विभागः →")
-                : "अग्रिमः →";
+                ? (book.Id == "brahmasutra" ? L.T("अग्रिमः पादः →", "Next pada →") : L.T("अग्रिमः विभागः →", "Next section →"))
+                : L.T("अग्रिमः →", "Next →");
             _nextBtn = UiHelpers.CreatePillButton(label, pal, active: true, solid: true, fontSize: 13, weight: FontWeights.Bold);
             _nextBtn.Click += (_, _) => ctx.JumpNextSection();
             SetDock(_nextBtn, Dock.Right);
