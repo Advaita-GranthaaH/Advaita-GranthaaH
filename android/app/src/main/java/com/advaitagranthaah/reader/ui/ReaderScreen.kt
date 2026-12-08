@@ -2,8 +2,8 @@ package com.advaitagranthaah.reader.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -34,7 +34,6 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -295,12 +294,17 @@ fun ReaderScreen(
         collapsed: Boolean
     ): String {
         val body = when (mode) {
-            CopyMode.VISIBLE ->
-                if (collapsed) {
-                    buildEntryBlock(source, showMoola, false, false)
-                } else {
-                    buildEntryBlock(source, showMoola, showBhashya, true)
+            CopyMode.VISIBLE -> when {
+                !showMoola && !showBhashya -> {
+                    if (collapsed) {
+                        source.heading
+                    } else {
+                        buildEntryBlock(source, false, false, true).ifBlank { source.heading }
+                    }
                 }
+                collapsed -> buildEntryBlock(source, showMoola, false, false)
+                else -> buildEntryBlock(source, showMoola, showBhashya, false)
+            }
             CopyMode.MANTRA -> buildEntryBlock(source, true, true, false)
             CopyMode.MANTRA_WITH_TEEKA -> buildEntryBlock(source, true, true, true)
             CopyMode.BRAHMANA -> sectionEntries.joinToString("\n\n") { sectionEntry ->
@@ -503,7 +507,7 @@ fun ReaderScreen(
                             ) {
                                 IconButton(onClick = { showBookmarksSheet = true }) {
                                     Icon(
-                                        Icons.Default.Star,
+                                        Icons.Default.BookmarkBorder,
                                         contentDescription = t(lang, "चिह्नितानि", "Bookmarks"),
                                         tint = textColor
                                     )
@@ -1707,7 +1711,7 @@ fun ReadingSettingsSheet(
                 label = t(lang, "व्यवस्था-दीप्तिः", "System brightness"),
                 checked = brightness < 0f,
                 onCheckedChange = { useSystem ->
-                    onBrightnessChanged(if (useSystem) -1f else 0.30f)
+                    onBrightnessChanged(if (useSystem) -1f else 0.15f)
                 }
             )
             if (brightness >= 0f) {
@@ -1782,7 +1786,7 @@ private fun SettingsSwitchRow(
     }
 }
 
-/** Chip with a high-contrast filled selected state; unselected styling is untouched. */
+/** Chip with a solid filled selected state; no checkmark, no border, no inner band. */
 @Composable
 fun AppFilterChip(
     selected: Boolean,
@@ -1790,20 +1794,33 @@ fun AppFilterChip(
     label: @Composable () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    FilterChip(
-        selected = selected,
+    Surface(
         onClick = onClick,
-        label = label,
-        modifier = if (selected) {
-            modifier.border(1.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.small)
+        modifier = modifier,
+        shape = RoundedCornerShape(50),
+        color = if (selected) {
+            MaterialTheme.colorScheme.primary
         } else {
-            modifier
+            Color.Transparent
         },
-        colors = FilterChipDefaults.filterChipColors(
-            selectedContainerColor = MaterialTheme.colorScheme.primary,
-            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-            selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
-            selectedTrailingIconColor = MaterialTheme.colorScheme.onPrimary
-        )
-    )
+        contentColor = if (selected) {
+            MaterialTheme.colorScheme.onPrimary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        border = if (selected) {
+            null
+        } else {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        }
+    ) {
+        ProvideTextStyle(MaterialTheme.typography.labelLarge) {
+            Box(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                label()
+            }
+        }
+    }
 }

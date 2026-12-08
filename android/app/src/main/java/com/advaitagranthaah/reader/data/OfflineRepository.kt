@@ -218,7 +218,7 @@ class OfflineRepository(private val context: Context) {
         prefs.edit().putString("reader_orientation", mode.code).apply()
 
     /** Window brightness in 0f..1f, or -1f to follow the system setting. */
-    fun getBrightness(): Float = prefs.getFloat("reader_brightness", 0.30f).coerceIn(-1f, 1f)
+    fun getBrightness(): Float = prefs.getFloat("reader_brightness", -1f).coerceIn(-1f, 1f)
     fun saveBrightness(brightness: Float) =
         prefs.edit().putFloat("reader_brightness", brightness.coerceIn(-1f, 1f)).apply()
 
