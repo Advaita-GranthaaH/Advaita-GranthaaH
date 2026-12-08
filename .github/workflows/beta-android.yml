@@ -70,9 +70,16 @@ jobs:
           export APP_VERSION_CODE=$(( MAJOR * 10000 + MINOR * 100 + PATCH ))
 
           gradle assembleBeta --no-daemon
-          cp app/build/outputs/apk/beta/*.apk \
-             "app/build/outputs/apk/beta/AdvaitaGranthaaH-Offline-v${VERSION}-beta.apk"
-          echo "APK_NAME=AdvaitaGranthaaH-Offline-v${VERSION}-beta.apk" >> "$GITHUB_ENV"
+          TARGET="AdvaitaGranthaaH-Offline-v${VERSION}-beta.apk"
+          BUILT=$(find app/build/outputs/apk/beta -maxdepth 1 -name '*.apk' | head -n1)
+          if [ -z "$BUILT" ]; then
+            echo "No beta APK produced" >&2
+            exit 1
+          fi
+          if [ "$(basename "$BUILT")" != "$TARGET" ]; then
+            mv "$BUILT" "app/build/outputs/apk/beta/$TARGET"
+          fi
+          echo "APK_NAME=$TARGET" >> "$GITHUB_ENV"
 
       - name: Generate SHA256SUMS.txt
         working-directory: android/app/build/outputs/apk/beta
