@@ -18,6 +18,12 @@ public partial class SearchWindow : Window
         _state = state;
         _pal = pal;
 
+        Title = L.T("अन्वेषणम् — अद्वैतग्रन्थाः", "Search — Advaita GranthaaH");
+        PlaceholderText.Text = L.T("अन्वेषणम् — पदं वा वाक्यं लिखतु...", "Search — type a word or phrase…");
+        CurrentBookCheck.Content = L.T("अस्मिन् ग्रन्थे", "This text only");
+        CloseBtnText.Text = L.T("पिदधातु", "Close");
+        HintText.Text = L.T("गन्तुं परिणामं स्पृशतु", "Select a result to open it");
+
         ApplyPalette();
 
         CurrentBookCheck.Visibility = _state.ActiveBook is not null ? Visibility.Visible : Visibility.Collapsed;
@@ -89,9 +95,11 @@ public partial class SearchWindow : Window
 
     private void RenderResults()
     {
-        var countDeva = SanskritFormat.ToDevaNum(_state.SearchHits.Count);
-        var msDeva = SanskritFormat.ToDevaNum(_state.SearchElapsedMs.ToString("F2", System.Globalization.CultureInfo.InvariantCulture));
-        StatsText.Text = $"{countDeva} परिणामानि ({msDeva} मिलिसेकण्ड्)";
+        var countDeva = L.Num(_state.SearchHits.Count);
+        var msDeva = L.Num(_state.SearchElapsedMs.ToString("F2", System.Globalization.CultureInfo.InvariantCulture));
+        StatsText.Text = L.T(
+            $"{countDeva} परिणामानि ({msDeva} मिलिसेकण्ड्)",
+            $"{countDeva} results ({msDeva} ms)");
 
         ResultsPanel.Children.Clear();
         foreach (var hit in _state.SearchHits)
@@ -115,7 +123,7 @@ public partial class SearchWindow : Window
 
             var div = new TextBlock
             {
-                Text = SanskritFormat.FormatDivisionItem(hit.BookId, hit.Collection, hit.ChapterNumber),
+                Text = SanskritFormat.FormatDivisionItem(hit.BookId, hit.Collection, hit.ChapterNumber, L.IsEnglish),
                 FontFamily = UiHelpers.DevaFont,
                 FontSize = 12,
                 Foreground = _pal.Muted,

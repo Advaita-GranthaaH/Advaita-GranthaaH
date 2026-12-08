@@ -142,6 +142,7 @@ public sealed class AppState : INotifyPropertyChanged
     {
         Db = db;
         Prefs = db.GetPrefs();
+        L.Set(L.FromPref(Prefs.UiLanguage));
         Catalog = db.GetCatalog();
         Bookmarks = db.GetBookmarks();
         ReadingState = db.GetReadingState();
@@ -149,6 +150,20 @@ public sealed class AppState : INotifyPropertyChanged
     }
 
     public void SavePrefs() => Db.SavePrefs(Prefs);
+
+    public UiLanguage Language => L.FromPref(Prefs.UiLanguage);
+
+    /// <summary>Switches chrome language immediately, persists it, and lets every window rebuild.</summary>
+    public void SetLanguage(UiLanguage language)
+    {
+        string raw = L.PrefValue(language);
+        bool changed = L.Current != language || Prefs.UiLanguage != raw;
+        Prefs.UiLanguage = raw;
+        L.Set(language);
+        if (!changed) return;
+        SavePrefs();
+        L.NotifyChanged();
+    }
 
     public IReadOnlyList<BookSummary> GetFilteredBooks()
     {
@@ -488,7 +503,7 @@ public sealed class AppState : INotifyPropertyChanged
             parts.Add($"॥ {ActiveBook.ProseLabelSa} ॥\n{entry.Bhashya}");
         }
         var tk = entry.Teekas.TryGetValue(ActiveTeekaId, out var val) ? val : entry.Teeka;
-        var tkName = ActiveBook.TeekaOptions.FirstOrDefault(o => o.Id == ActiveTeekaId)?.NameSa ?? "टीका";
+        var tkName = ActiveBook.TeekaOptions.FirstOrDefault(o => o.Id == ActiveTeekaId)?.NameSa ?? L.T("टीका", "Teeka");
         if (ShowTeeka && !string.IsNullOrEmpty(tk))
         {
             parts.Add($"॥ {tkName} ॥\n{tk}");

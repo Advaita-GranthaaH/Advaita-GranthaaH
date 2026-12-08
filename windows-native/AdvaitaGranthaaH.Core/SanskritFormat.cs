@@ -52,16 +52,46 @@ public static class SanskritFormat
         };
     }
 
-    public static string FormatDivisionCount(string bookId, string collection, int count)
+    public static string FormatDivisionCount(string bookId, string collection, int count, bool english = false)
     {
+        if (english)
+        {
+            var (esg, epl) = EnglishDivisionTerms(bookId, collection);
+            return $"{count} {(count == 1 ? esg : epl)}";
+        }
         var (sg, pl) = DivisionTerms(bookId, collection);
         return $"{ToDevaNum(count)} {(count == 1 ? sg : pl)}";
     }
 
-    public static string FormatDivisionItem(string bookId, string collection, int number)
+    public static string FormatDivisionItem(string bookId, string collection, int number, bool english = false)
     {
+        if (english)
+        {
+            var (esg, _) = EnglishDivisionTerms(bookId, collection);
+            return $"{char.ToUpperInvariant(esg[0])}{esg[1..]} {number}";
+        }
         var (sg, _) = DivisionTerms(bookId, collection);
         return $"{sg} {ToDevaNum(number)}";
+    }
+
+    /// <summary>English names for the divisions the Sanskrit labels distinguish.</summary>
+    public static (string Singular, string Plural) EnglishDivisionTerms(string bookId, string collection)
+    {
+        var (sg, _) = DivisionTerms(bookId, collection);
+        return sg switch
+        {
+            "अध्यायः" => ("chapter", "chapters"),
+            "विभागः" => ("part", "parts"),
+            "खण्डः" => ("section", "sections"),
+            "प्रश्नः" => ("question", "questions"),
+            "मुण्डकम्" => ("mundaka", "mundakas"),
+            "प्रकरणम्" => ("section", "sections"),
+            "वल्ली" => ("valli", "vallis"),
+            "परिच्छेदः" => ("chapter", "chapters"),
+            "सूत्रम्" => ("sutra", "sutras"),
+            "स्तोत्रम्" => ("hymn", "hymns"),
+            _ => ("section", "sections")
+        };
     }
 }
 

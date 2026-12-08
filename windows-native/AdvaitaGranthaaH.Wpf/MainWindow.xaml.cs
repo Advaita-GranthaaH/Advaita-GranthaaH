@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -11,23 +12,42 @@ namespace AdvaitaGranthaaH.Wpf;
 
 public partial class MainWindow : Window
 {
-    private static readonly (string Id, string Label)[] Collections =
+    private const string WebsiteUrl = "https://advaita-granthaah.github.io/";
+    private const string GitHubUrl = "https://github.com/GranthaSangraha/Advaita-GranthaaH";
+    private const string ShankaraAuthor = "श्रीशङ्करभगवत्पूज्यपादाः";
+
+    private static readonly string[] CollectionIds = ["prasthana", "prakarana", "stotra", "shishya"];
+
+    private static (string Title, string Desc)[] TourSteps() =>
     [
-        ("prasthana", "प्रस्थानत्रयी"),
-        ("prakarana", "प्रकरणग्रन्थाः"),
-        ("stotra", "स्तोत्राणि"),
-        ("shishya", "शिष्यग्रन्थाः"),
+        (L.T("चत्वारः ग्रन्थवर्गाः", "Four collections"),
+         L.T("वामपार्श्वे प्रस्थानत्रयी, प्रकरणग्रन्थाः, स्तोत्राणि, शिष्यग्रन्थाः च इति चत्वारः वर्गाः सन्ति ।",
+             "The left sidebar holds the four collections: Prasthanatrayi, Prakarana Granthas, Stotras and Disciple Works.")),
+        (L.T("समग्रग्रन्थान्वेषणम्", "Search every text"),
+         L.T("उपरि 'अन्वेषणम्' द्वारा ४० ग्रन्थेषु भाष्य-टीकासहितं द्रुतम् अन्वेषणं कर्तुं शक्यते ।",
+             "Use Search at the top to search all 40 texts, including bhashya and teeka, instantly.")),
+        (L.T("वर्णः अक्षरविन्यासश्च", "Appearance and text"),
+         L.T("‘अआ’ नुत्वा स्वतः, पत्रम्, शुक्लम्, रात्रिः इति वर्णं तथा अक्षरप्रमाणं परिवर्तयतु ।",
+             "Open Aa to switch between System, Sepia, Light and Dark, and to change text size and line spacing.")),
+        (L.T("ग्रन्थचयनम्", "Choose a text"),
+         L.T("कस्यचित् ग्रन्थस्य उपरि स्पृष्ट्वा पठनं प्रारभताम् । प्रत्येकस्य ग्रन्थस्य स्वकीयः विभागः दृश्यते ।",
+             "Click any text to start reading. Each text keeps its own sections.")),
+        (L.T("पार्श्वे अध्ययनम्", "Read side by side"),
+         L.T("पठन् ‘पार्श्वे’ इति विकल्पात् श्रीशाङ्करभाष्यं टीकां च पार्श्वयोः युगपत् पठितुं शक्यते ।",
+             "While reading, turn on Side by side to read Shankara’s bhashya and the teeka together.")),
+        (L.T("चिह्नितानि अनुवर्तनं च", "Bookmarks and resume"),
+         L.T("पठिताः श्लोकाः चिह्नयितुं शक्यन्ते, ‘अनुवर्तताम्’ द्वारा पूर्वपठितस्थलं प्रति गन्तुं शक्यते ।",
+             "Bookmark verses as you read, and use Continue to return to where you left off.")),
     ];
 
-    private static readonly (string Title, string Desc)[] TourSteps =
-    [
-        ("चत्वारः ग्रन्थवर्गाः", "वामपार्श्वे प्रस्थानत्रयी, प्रकरणग्रन्थाः, स्तोत्राणि, शिष्यग्रन्थाः च इति चत्वारः वर्गाः सन्ति ।"),
-        ("समग्रग्रन्थान्वेषणम्", "उपरि 'अन्वेषणम्' द्वारा ३९ ग्रन्थेषु भाष्य-टीकासहितं द्रुतम् अन्वेषणं कर्तुं शक्यते ।"),
-        ("वर्णः अक्षरविन्यासश्च", "‘अआ’ नुत्वा स्वतः, पत्रम्, शुक्लम्, रात्रिः इति वर्णं तथा अक्षरप्रमाणं परिवर्तयतु ।"),
-        ("ग्रन्थचयनम्", "कस्यचित् ग्रन्थस्य उपरि स्पृष्ट्वा पठनं प्रारभताम् । प्रत्येकस्य ग्रन्थस्य स्वकीयः विभागः दृश्यते ।"),
-        ("पार्श्वे अध्ययनम्", "पठन् ‘पार्श्वे’ इति विकल्पात् श्रीशाङ्करभाष्यं टीकां च पार्श्वयोः युगपत् पठितुं शक्यते ।"),
-        ("चिह्नितानि अनुवर्तनं च", "पठिताः श्लोकाः चिह्नयितुं शक्यन्ते, ‘अनुवर्तताम्’ द्वारा पूर्वपठितस्थलं प्रति गन्तुं शक्यते ।"),
-    ];
+    private static string CollectionLabel(string id) => id switch
+    {
+        "prasthana" => L.T("प्रस्थानत्रयी", "Prasthanatrayi"),
+        "prakarana" => L.T("प्रकरणग्रन्थाः", "Prakarana Granthas"),
+        "stotra" => L.T("स्तोत्राणि", "Stotras"),
+        "shishya" => L.T("शिष्यग्रन्थाः", "Disciple Works"),
+        _ => id
+    };
 
     private readonly AppState _state;
     private readonly App _app;
@@ -58,6 +78,7 @@ public partial class MainWindow : Window
     private Border? _aaCard;
     private TextBlock? _aaTitleText;
     private Button? _aaCloseBtn;
+    private readonly List<(string Code, Button Btn)> _aaLangBtns = [];
     private readonly List<(string Mode, Button Btn)> _aaThemeBtns = [];
     private bool _aaHasWarmthRow;
     private TextBlock? _warmthLabel;
@@ -93,6 +114,8 @@ public partial class MainWindow : Window
         };
 
         _state.ScrollToEntryRequested += OnScrollToEntryRequested;
+        L.Changed += OnLanguageChanged;
+        Title = L.T("अद्वैतग्रन्थाः", "Advaita GranthaaH");
         PreviewKeyDown += MainWindow_PreviewKeyDown;
         Closed += MainWindow_Closed;
         ScrollPeek.AttachHorizontalTouchpadScroll(this);
@@ -103,6 +126,7 @@ public partial class MainWindow : Window
     private void MainWindow_Closed(object? sender, EventArgs e)
     {
         _state.ScrollToEntryRequested -= OnScrollToEntryRequested;
+        L.Changed -= OnLanguageChanged;
         _toastTimer.Stop();
         _savePrefsTimer.Stop();
         if (_hasPendingPrefsSave)
@@ -110,6 +134,18 @@ public partial class MainWindow : Window
             _hasPendingPrefsSave = false;
             _state.SavePrefs();
         }
+    }
+
+    private void OnLanguageChanged()
+    {
+        // Another window may have switched; adopt the process-wide language and
+        // force the Aa card to be rebuilt (its labels are language-specific).
+        _state.Prefs.UiLanguage = L.PrefValue(L.Current);
+        _aaCard = null;
+        _aaLangBtns.Clear();
+        _aaThemeBtns.Clear();
+        Title = L.T("अद्वैतग्रन्थाः", "Advaita GranthaaH");
+        RenderAll();
     }
 
     private void ScheduleSavePrefs()
@@ -146,6 +182,14 @@ public partial class MainWindow : Window
                 e.Handled = true;
                 return;
             }
+        }
+
+        if (_showAaPanel && e.Key == Key.Escape)
+        {
+            _showAaPanel = false;
+            RenderAaPopover(CurrentPalette);
+            e.Handled = true;
+            return;
         }
 
         if ((Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
@@ -197,11 +241,34 @@ public partial class MainWindow : Window
     {
         _showAaPanel = false;
         AaPopoverHost.Visibility = Visibility.Collapsed;
+        AaOverlay.Visibility = Visibility.Collapsed;
         var dlg = new SearchWindow(_state, CurrentPalette) { Owner = this };
         if (dlg.ShowDialog() == true && dlg.SelectedHit is { } hit)
         {
             _state.OpenBook(hit.BookId, hit.ChapterNumber, hit.EntryIndex);
             RenderAll();
+        }
+    }
+
+    private void AaOverlay_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        // The transparent overlay covers everything except the card, so this is
+        // an outside click: consume it and close instead of reaching the UI below.
+        e.Handled = true;
+        if (!_showAaPanel) return;
+        _showAaPanel = false;
+        RenderAaPopover(CurrentPalette);
+    }
+
+    private static void OpenExternalUrl(string url)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch
+        {
+            // Opening the browser is best-effort; never crash the reader for it.
         }
     }
 
@@ -397,35 +464,25 @@ public partial class MainWindow : Window
     {
         var root = new DockPanel();
 
-        // Topbar
+        // Topbar: brand only.
         var topbarContent = new DockPanel { LastChildFill = false };
 
-        var leftTitle = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        leftTitle.Children.Add(new TextBlock
+        var brand = new TextBlock
         {
-            Text = "अद्वैतग्रन्थाः",
+            Text = L.T("अद्वैतग्रन्थाः", "Advaita GranthaaH"),
             FontFamily = UiHelpers.DevaFont,
             FontSize = 20,
             FontWeight = FontWeights.Bold,
             Foreground = pal.Accent,
             VerticalAlignment = VerticalAlignment.Center
-        });
-        leftTitle.Children.Add(new TextBlock
-        {
-            Text = "पूर्णतया अन्तर्जालरहितम्",
-            FontFamily = UiHelpers.DevaFont,
-            FontSize = 13,
-            Foreground = pal.Muted,
-            Margin = new Thickness(10, 0, 0, 0),
-            VerticalAlignment = VerticalAlignment.Center
-        });
-        DockPanel.SetDock(leftTitle, Dock.Left);
-        topbarContent.Children.Add(leftTitle);
+        };
+        DockPanel.SetDock(brand, Dock.Left);
+        topbarContent.Children.Add(brand);
 
         var rightBtns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         if (_state.ReadingState is { } rs)
         {
-            var contBtn = UiHelpers.CreatePillButton("▶ अनुवर्तताम्", pal, active: _state.TourStep == 5);
+            var contBtn = UiHelpers.CreatePillButton("▶ " + L.T("अनुवर्तताम्", "Continue"), pal, active: _state.TourStep == 5);
             contBtn.Margin = new Thickness(0, 0, 8, 0);
             contBtn.Click += (_, _) =>
             {
@@ -435,17 +492,20 @@ public partial class MainWindow : Window
             rightBtns.Children.Add(contBtn);
         }
 
-        var searchBtn = UiHelpers.CreatePillButton("🔍 अन्वेषणम् (Ctrl+F)", pal, active: _state.TourStep == 1);
+        var searchBtn = UiHelpers.CreatePillButton("🔍", pal, active: _state.TourStep == 1);
         searchBtn.Margin = new Thickness(0, 0, 8, 0);
+        searchBtn.ToolTip = L.T("अन्वेषणम् (Ctrl+F)", "Search (Ctrl+F)");
         searchBtn.Click += (_, _) => OpenSearchDialog();
         rightBtns.Children.Add(searchBtn);
 
-        var winBtn = UiHelpers.CreatePillButton("⧉ सन्दर्भः (Ctrl+N)", pal, active: false);
+        var winBtn = UiHelpers.CreatePillButton("⧉", pal, active: false);
         winBtn.Margin = new Thickness(0, 0, 8, 0);
+        winBtn.ToolTip = L.T("नूतनगवाक्षः (Ctrl+N)", "New window (Ctrl+N)");
         winBtn.Click += (_, _) => _app.OpenNewMainWindow();
         rightBtns.Children.Add(winBtn);
 
-        var aaBtn = UiHelpers.CreatePillButton("अआ", pal, active: _state.TourStep == 2, weight: FontWeights.Bold);
+        var aaBtn = UiHelpers.CreatePillButton(L.T("अआ", "Aa"), pal, active: _state.TourStep == 2, weight: FontWeights.Bold);
+        aaBtn.ToolTip = L.T("प्रदर्शनम्", "Display");
         aaBtn.Click += (_, _) =>
         {
             _showAaPanel = !_showAaPanel;
@@ -471,15 +531,15 @@ public partial class MainWindow : Window
         var sidebarContent = new DockPanel();
 
         var colStack = new StackPanel { Orientation = Orientation.Vertical };
-        foreach (var col in Collections)
+        foreach (var colId in CollectionIds)
         {
-            int count = _state.Catalog.Count(b => b.Collection == col.Id);
-            bool isActive = !_state.ShowBookmarks && _state.ActiveCollection == col.Id;
+            int count = _state.Catalog.Count(b => b.Collection == colId);
+            bool isActive = !_state.ShowBookmarks && _state.ActiveCollection == colId;
 
             var row = new DockPanel();
             var lbl = new TextBlock
             {
-                Text = col.Label,
+                Text = CollectionLabel(colId),
                 FontFamily = UiHelpers.DevaFont,
                 FontSize = 15,
                 FontWeight = FontWeights.Bold,
@@ -489,7 +549,7 @@ public partial class MainWindow : Window
 
             var cnt = new TextBlock
             {
-                Text = SanskritFormat.ToDevaNum(count),
+                Text = L.Num(count),
                 FontFamily = UiHelpers.DevaFont,
                 FontSize = 13,
                 FontWeight = FontWeights.SemiBold,
@@ -512,7 +572,7 @@ public partial class MainWindow : Window
             };
 
             var colBtn = UiHelpers.CreatePlainButton(card);
-            var capturedId = col.Id;
+            var capturedId = colId;
             colBtn.Click += (_, _) =>
             {
                 _state.ShowBookmarks = false;
@@ -535,79 +595,120 @@ public partial class MainWindow : Window
 
         var bottomStack = new StackPanel { Orientation = Orientation.Vertical, VerticalAlignment = VerticalAlignment.Bottom };
 
-        // Bookmarks button
+        string version = typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "";
+        string tagline = L.T("पूर्णतया अन्तर्जालरहितम्", "Fully offline");
+        bottomStack.Children.Add(new TextBlock
+        {
+            Text = string.IsNullOrEmpty(version) ? tagline : $"{tagline} · {version}",
+            FontFamily = UiHelpers.DevaFont,
+            FontSize = 10.5,
+            Foreground = pal.Muted,
+            Opacity = 0.62,
+            TextWrapping = TextWrapping.NoWrap,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            Margin = new Thickness(0, 0, 0, 7)
+        });
+
+        bottomStack.Children.Add(new Border
+        {
+            Height = 1,
+            Background = pal.Border,
+            Margin = new Thickness(0, 0, 0, 8)
+        });
+
         bool bmActive = _state.ShowBookmarks || _state.TourStep == 5;
-        var bmRow = new DockPanel();
-        var bmLabel = new TextBlock
+        var bmIcon = new StackPanel
         {
-            Text = "★ चिह्नितानि",
-            FontFamily = UiHelpers.DevaFont,
-            FontSize = 13,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = bmActive ? pal.Accent : pal.Text
+            Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Center
         };
-        DockPanel.SetDock(bmLabel, Dock.Left);
-        var bmCount = new TextBlock
+        bmIcon.Children.Add(new TextBlock
         {
-            Text = SanskritFormat.ToDevaNum(_state.Bookmarks.Count),
+            Text = _state.ShowBookmarks ? "★" : "☆",
             FontFamily = UiHelpers.DevaFont,
-            FontSize = 13,
+            FontSize = 12,
             FontWeight = FontWeights.SemiBold,
             Foreground = bmActive ? pal.Accent : pal.Text,
-            HorizontalAlignment = HorizontalAlignment.Right
-        };
-        DockPanel.SetDock(bmCount, Dock.Right);
-        bmRow.Children.Add(bmLabel);
-        bmRow.Children.Add(bmCount);
-
-        var bmCard = new Border
-        {
-            Background = bmActive ? pal.AccentSoft : pal.Bg,
-            BorderBrush = bmActive ? pal.Accent : pal.Border,
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(12, 8, 12, 8),
-            Margin = new Thickness(0, 0, 0, 6),
-            Child = bmRow
-        };
-        var bmBtn = UiHelpers.CreatePlainButton(bmCard);
-        bmBtn.Click += (_, _) =>
-        {
-            _state.ShowBookmarks = !_state.ShowBookmarks;
-            RenderAll();
-        };
-        bottomStack.Children.Add(bmBtn);
-
-        // Welcome Tour button
-        var tourRow = new StackPanel { Orientation = Orientation.Horizontal };
-        var namaste = UiHelpers.CreateNamasteIcon(pal.Text, 16);
-        namaste.Margin = new Thickness(0, 0, 8, 0);
-        tourRow.Children.Add(namaste);
-        tourRow.Children.Add(new TextBlock
-        {
-            Text = "स्वागत-परिचयः",
-            FontFamily = UiHelpers.DevaFont,
-            FontSize = 13,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = pal.Text,
             VerticalAlignment = VerticalAlignment.Center
         });
-        var tourCard = new Border
+        bmIcon.Children.Add(new TextBlock
         {
-            Background = pal.Bg,
-            BorderBrush = pal.Border,
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(12, 8, 12, 8),
-            Child = tourRow
-        };
-        var tourBtn = UiHelpers.CreatePlainButton(tourCard);
-        tourBtn.Click += (_, _) =>
-        {
-            _state.TourStep = 0;
-            RenderAll();
-        };
-        bottomStack.Children.Add(tourBtn);
+            Text = L.Num(_state.Bookmarks.Count),
+            FontFamily = UiHelpers.DevaFont,
+            FontSize = 11,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = bmActive ? pal.Accent : pal.Text,
+            Margin = new Thickness(4, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center
+        });
+
+        var footerRow = new DockPanel { LastChildFill = false };
+        var leftIcons = new StackPanel { Orientation = Orientation.Horizontal };
+        var bmBtn = UiHelpers.CreateFooterButton(
+            bmIcon,
+            L.T("चिह्नितानि", "Bookmarks"),
+            bmActive,
+            pal,
+            () =>
+            {
+                _state.ShowBookmarks = !_state.ShowBookmarks;
+                RenderAll();
+            });
+        bmBtn.Margin = new Thickness(0, 0, 6, 0);
+        leftIcons.Children.Add(bmBtn);
+
+        var tourBtn = UiHelpers.CreateFooterButton(
+            UiHelpers.CreateNamasteIcon(pal.Text, 15),
+            L.T("स्वागत-परिचयः", "Welcome tour"),
+            false,
+            pal,
+            () =>
+            {
+                _state.TourStep = 0;
+                RenderAll();
+            });
+        tourBtn.Margin = new Thickness(0, 0, 6, 0);
+        leftIcons.Children.Add(tourBtn);
+
+        // Windows has no in-app updater yet; Updates opens the download page.
+        var updatesBtn = UiHelpers.CreateFooterButton(
+            new TextBlock
+            {
+                Text = "⟳",
+                FontFamily = UiHelpers.DevaFont,
+                FontSize = 13,
+                Foreground = pal.Text,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            },
+            L.T("अद्यतनानि", "Updates"),
+            false,
+            pal,
+            () => OpenExternalUrl(WebsiteUrl));
+        leftIcons.Children.Add(updatesBtn);
+
+        var rightIcons = new StackPanel { Orientation = Orientation.Horizontal };
+        var websiteBtn = UiHelpers.CreateFooterButton(
+            UiHelpers.CreateGlobeIcon(pal.Text, 13),
+            L.T("जालस्थानम्", "Website"),
+            false,
+            pal,
+            () => OpenExternalUrl(WebsiteUrl));
+        websiteBtn.Margin = new Thickness(0, 0, 6, 0);
+        rightIcons.Children.Add(websiteBtn);
+
+        rightIcons.Children.Add(UiHelpers.CreateFooterButton(
+            UiHelpers.CreateGitHubMark(pal.Text, 14),
+            "GitHub",
+            false,
+            pal,
+            () => OpenExternalUrl(GitHubUrl)));
+
+        DockPanel.SetDock(rightIcons, Dock.Right);
+        footerRow.Children.Add(rightIcons);
+        DockPanel.SetDock(leftIcons, Dock.Left);
+        footerRow.Children.Add(leftIcons);
+        bottomStack.Children.Add(footerRow);
 
         DockPanel.SetDock(bottomStack, Dock.Bottom);
         sidebarContent.Children.Add(bottomStack);
@@ -629,10 +730,10 @@ public partial class MainWindow : Window
 
         var headerDock = new DockPanel { LastChildFill = false };
         var titleStack = new StackPanel { Orientation = Orientation.Vertical };
-        var activeColLabel = Collections.FirstOrDefault(c => c.Id == _state.ActiveCollection).Label ?? "प्रस्थानत्रयी";
+        string activeColLabel = CollectionLabel(_state.ActiveCollection);
         titleStack.Children.Add(new TextBlock
         {
-            Text = _state.ShowBookmarks ? "चिह्नितानि" : activeColLabel,
+            Text = _state.ShowBookmarks ? L.T("चिह्नितानि", "Bookmarks") : activeColLabel,
             FontFamily = UiHelpers.DevaFont,
             FontSize = 18,
             FontWeight = FontWeights.Bold,
@@ -640,7 +741,9 @@ public partial class MainWindow : Window
         });
         titleStack.Children.Add(new TextBlock
         {
-            Text = _state.ShowBookmarks ? "चिह्निताः मन्त्राः श्लोकाश्च" : "पठनाय ग्रन्थं चिनुत",
+            Text = _state.ShowBookmarks
+                ? L.T("चिह्निताः मन्त्राः श्लोकाश्च", "Bookmarked verses")
+                : SectionCredit(_state.ActiveCollection),
             FontFamily = UiHelpers.DevaFont,
             FontSize = 13,
             Foreground = pal.Muted,
@@ -666,7 +769,7 @@ public partial class MainWindow : Window
             };
             var filterPlaceholder = new TextBlock
             {
-                Text = "ग्रन्थान्वेषणम्",
+                Text = L.T("ग्रन्थान्वेषणम्", "Search the library"),
                 FontFamily = UiHelpers.DevaFont,
                 FontSize = 14,
                 Foreground = pal.Muted,
@@ -734,47 +837,107 @@ public partial class MainWindow : Window
         return root;
     }
 
+    private string SectionCredit(string collection)
+    {
+        var authors = _state.Catalog
+            .Where(b => b.Collection == collection && !string.IsNullOrEmpty(b.AuthorSa))
+            .Select(b => b.AuthorSa)
+            .ToHashSet(StringComparer.Ordinal);
+
+        if (authors.Count > 1) return L.T("विविधाः आचार्याः", "Various authors");
+        if (authors.Count == 0) return "";
+
+        string author = authors.First();
+        if (!L.IsEnglish)
+        {
+            return collection == "prasthana" && author == ShankaraAuthor
+                ? L.T("शाङ्करभाष्यसहितम्", "With Adi Shankara’s commentary")
+                : author;
+        }
+        if (author == ShankaraAuthor)
+        {
+            return collection == "prasthana" ? "With Adi Shankara’s commentary" : "By Adi Shankara";
+        }
+        return author;
+    }
+
+    private bool CollectionHasMixedAuthors(string collection) =>
+        _state.Catalog
+            .Where(b => b.Collection == collection && !string.IsNullOrEmpty(b.AuthorSa))
+            .Select(b => b.AuthorSa)
+            .Distinct(StringComparer.Ordinal)
+            .Count() > 1;
+
     private void RefreshBookGrid(WpfPalette pal)
     {
         if (_bookGrid is null) return;
         _bookGrid.Children.Clear();
         var books = _state.GetFilteredBooks();
+        bool showAuthor = CollectionHasMixedAuthors(_state.ActiveCollection);
         for (int i = 0; i < books.Count; i++)
         {
             var book = books[i];
             bool highlighted = _state.TourStep == 3 && i == 0;
-            _bookGrid.Children.Add(BuildBookCard(book, pal, highlighted));
+            _bookGrid.Children.Add(BuildBookCard(book, pal, highlighted, showAuthor));
         }
     }
 
-    private UIElement BuildBookCard(BookSummary book, WpfPalette pal, bool highlighted)
+    private UIElement BuildBookCard(BookSummary book, WpfPalette pal, bool highlighted, bool showAuthor)
     {
         var stack = new StackPanel { Orientation = Orientation.Vertical };
 
-        var topRow = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
-        var titleTb = new TextBlock
+        stack.Children.Add(new TextBlock
         {
             Text = book.TitleSa,
             FontFamily = UiHelpers.DevaFont,
             FontSize = 18,
             FontWeight = FontWeights.Bold,
             Foreground = pal.Text,
-            TextWrapping = TextWrapping.Wrap
-        };
-        DockPanel.SetDock(titleTb, Dock.Left);
+            TextWrapping = TextWrapping.NoWrap,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            ToolTip = book.TitleSa
+        });
 
-        if (book.TeekaOptions.Count > 0)
+        if (L.IsEnglish && !string.IsNullOrEmpty(book.TitleEn))
+        {
+            stack.Children.Add(new TextBlock
+            {
+                Text = book.TitleEn,
+                FontFamily = UiHelpers.DevaFont,
+                FontSize = 12,
+                Foreground = pal.Muted,
+                TextWrapping = TextWrapping.NoWrap,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Margin = new Thickness(0, 2, 0, 0),
+                ToolTip = book.TitleEn
+            });
+        }
+
+        var chapterRow = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 6, 0, 0) };
+        var chapterCountText = new TextBlock
+        {
+            Text = SanskritFormat.FormatDivisionCount(book.Id, book.Collection, book.ChapterCount, L.IsEnglish),
+            FontFamily = UiHelpers.DevaFont,
+            FontSize = 13.5,
+            Foreground = pal.Muted,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        DockPanel.SetDock(chapterCountText, Dock.Left);
+        chapterRow.Children.Add(chapterCountText);
+
+        if (book.TeekaOptions.Count > 1)
         {
             var badge = new Border
             {
                 Background = pal.AccentSoft,
-                CornerRadius = new CornerRadius(8),
+                CornerRadius = new CornerRadius(10),
                 Padding = new Thickness(8, 3, 8, 3),
                 Margin = new Thickness(8, 0, 0, 0),
-                VerticalAlignment = VerticalAlignment.Top,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center,
                 Child = new TextBlock
                 {
-                    Text = $"+{SanskritFormat.ToDevaNum(book.TeekaOptions.Count)} व्याख्या",
+                    Text = L.T($"+{L.Num(book.TeekaOptions.Count)} व्याख्या", $"+{book.TeekaOptions.Count} commentaries"),
                     FontFamily = UiHelpers.DevaFont,
                     FontSize = 11,
                     FontWeight = FontWeights.Bold,
@@ -782,28 +945,24 @@ public partial class MainWindow : Window
                 }
             };
             DockPanel.SetDock(badge, Dock.Right);
-            topRow.Children.Add(badge);
+            chapterRow.Children.Add(badge);
         }
-        topRow.Children.Add(titleTb);
-        stack.Children.Add(topRow);
+        stack.Children.Add(chapterRow);
 
-        stack.Children.Add(new TextBlock
+        if (showAuthor && !string.IsNullOrEmpty(book.AuthorSa))
         {
-            Text = SanskritFormat.FormatDivisionCount(book.Id, book.Collection, book.ChapterCount),
-            FontFamily = UiHelpers.DevaFont,
-            FontSize = 13.5,
-            Foreground = pal.Muted,
-            Margin = new Thickness(0, 0, 0, 4)
-        });
-
-        stack.Children.Add(new TextBlock
-        {
-            Text = book.AuthorSa,
-            FontFamily = UiHelpers.DevaFont,
-            FontSize = 13,
-            Foreground = pal.Muted,
-            Margin = new Thickness(0, 0, 0, 4)
-        });
+            stack.Children.Add(new TextBlock
+            {
+                Text = SplitAuthor(book.AuthorSa),
+                FontFamily = UiHelpers.DevaFont,
+                FontSize = 12.5,
+                Foreground = pal.Muted,
+                TextWrapping = TextWrapping.Wrap,
+                MaxHeight = 36,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Margin = new Thickness(0, 6, 0, 0)
+            });
+        }
 
         if (book.TeekaOptions.Count > 0)
         {
@@ -814,21 +973,32 @@ public partial class MainWindow : Window
                 FontSize = 12,
                 Foreground = pal.Accent,
                 TextWrapping = TextWrapping.Wrap,
-                MaxHeight = 36,
-                TextTrimming = TextTrimming.CharacterEllipsis
+                MaxHeight = 32,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Margin = new Thickness(0, 4, 0, 0)
             });
         }
 
         var card = new Border
         {
-            MinHeight = 132,
+            Height = 180,
             Background = pal.Card,
             BorderBrush = highlighted ? pal.Accent : pal.Border,
             BorderThickness = new Thickness(highlighted ? 2 : 1),
             CornerRadius = new CornerRadius(14),
             Padding = new Thickness(16),
             Margin = new Thickness(7),
+            ClipToBounds = true,
             Child = stack
+        };
+        // Border corner radius does not clip its child by default; clip explicitly
+        // so wrapped author/teeka lines can never paint outside the rounded card.
+        card.SizeChanged += (_, e) =>
+        {
+            if (e.NewSize.Width > 0 && e.NewSize.Height > 0)
+            {
+                card.Clip = new RectangleGeometry(new Rect(0, 0, e.NewSize.Width, e.NewSize.Height), 14, 14);
+            }
         };
 
         var btn = UiHelpers.CreatePlainButton(card);
@@ -840,6 +1010,13 @@ public partial class MainWindow : Window
         return btn;
     }
 
+    private static string SplitAuthor(string author)
+    {
+        int idx = author.IndexOf(" (", StringComparison.Ordinal);
+        if (idx <= 0) return author;
+        return author[..idx] + "\n" + author[(idx + 1)..].Trim();
+    }
+
     private UIElement BuildBookmarksList(WpfPalette pal)
     {
         var stack = new StackPanel { Orientation = Orientation.Vertical, Margin = new Thickness(20) };
@@ -847,7 +1024,7 @@ public partial class MainWindow : Window
         {
             stack.Children.Add(new TextBlock
             {
-                Text = "चिह्नितानि न सन्ति । पठन् ☆ नुदतु ।",
+                Text = L.T("चिह्नितानि न सन्ति । पठन् ☆ नुदतु ।", "No bookmarks yet. Tap ☆ while reading."),
                 FontFamily = UiHelpers.DevaFont,
                 FontSize = 15,
                 Foreground = pal.Muted,
@@ -872,7 +1049,7 @@ public partial class MainWindow : Window
             DockPanel.SetDock(left, Dock.Left);
             var right = new TextBlock
             {
-                Text = SanskritFormat.FormatDivisionItem(bm.BookId, bm.Collection, bm.ChapterNumber),
+                Text = SanskritFormat.FormatDivisionItem(bm.BookId, bm.Collection, bm.ChapterNumber, L.IsEnglish),
                 FontFamily = UiHelpers.DevaFont,
                 FontSize = 12,
                 Foreground = pal.Muted
@@ -946,8 +1123,9 @@ public partial class MainWindow : Window
         var topDock = new DockPanel { LastChildFill = false };
         var leftGroup = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
 
-        var backBtn = UiHelpers.CreatePillButton("← ग्रन्थालयः", pal, active: false);
+        var backBtn = UiHelpers.CreatePillButton("← " + L.T("ग्रन्थालयः", "Library"), pal, active: false);
         backBtn.Margin = new Thickness(0, 0, 8, 0);
+        backBtn.ToolTip = L.T("ग्रन्थालयः", "Library");
         backBtn.Click += (_, _) =>
         {
             _state.CloseBookToLibrary();
@@ -956,14 +1134,16 @@ public partial class MainWindow : Window
         _readerPaletteUpdaters.Add(p => UiHelpers.UpdatePillButton(backBtn, null, p, active: false));
         leftGroup.Children.Add(backBtn);
 
-        _tocToggleBtn = UiHelpers.CreatePillButton(_state.ShowToc ? "☰ सूचीं गोपयतु" : "☰ सूचीं दर्शयतु", pal, active: true);
+        string tocLabel = L.T("☰ सूची", "☰ Contents");
+        _tocToggleBtn = UiHelpers.CreatePillButton(tocLabel, pal, active: _state.ShowToc);
         _tocToggleBtn.Margin = new Thickness(0, 0, 10, 0);
+        _tocToggleBtn.ToolTip = L.T("विषयसूची", "Contents");
         _tocToggleBtn.Click += (_, _) =>
         {
             _state.ShowToc = !_state.ShowToc;
             if (_tocToggleBtn is not null)
             {
-                UiHelpers.UpdatePillButton(_tocToggleBtn, _state.ShowToc ? "☰ सूचीं गोपयतु" : "☰ सूचीं दर्शयतु", CurrentPalette, active: true);
+                UiHelpers.UpdatePillButton(_tocToggleBtn, null, CurrentPalette, active: _state.ShowToc);
             }
             if (_tocPane is not null)
             {
@@ -972,7 +1152,7 @@ public partial class MainWindow : Window
         };
         _readerPaletteUpdaters.Add(p =>
         {
-            if (_tocToggleBtn is not null) UiHelpers.UpdatePillButton(_tocToggleBtn, null, p, active: true);
+            if (_tocToggleBtn is not null) UiHelpers.UpdatePillButton(_tocToggleBtn, null, p, active: _state.ShowToc);
         });
         leftGroup.Children.Add(_tocToggleBtn);
 
@@ -1009,74 +1189,113 @@ public partial class MainWindow : Window
 
         var rightGroup = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
 
-        _moolaToggleBtn = UiHelpers.CreatePillButton("मूलम्", pal, active: _state.ShowMoola);
-        _moolaToggleBtn.Margin = new Thickness(0, 0, 6, 0);
-        _moolaToggleBtn.Click += (_, _) =>
+        // Bordered View group: label + Moola/Bhashya/(Teeka)/(Side).
+        var viewRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var viewLabel = new TextBlock
+        {
+            Text = L.T("दृश्यम्", "View"),
+            FontFamily = UiHelpers.DevaFont,
+            FontSize = 11.5,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = pal.Muted,
+            Margin = new Thickness(9, 0, 9, 0),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        viewRow.Children.Add(viewLabel);
+        var viewDividers = new List<Border>();
+        void AddViewDivider()
+        {
+            var divider = new Border { Width = 1, Background = pal.Border };
+            viewRow.Children.Add(divider);
+            viewDividers.Add(divider);
+        }
+
+        AddViewDivider();
+        _moolaToggleBtn = UiHelpers.CreateGroupToggle(L.T("मूलम्", "Moola"), pal, _state.ShowMoola, () =>
         {
             _state.ShowMoola = !_state.ShowMoola;
             SyncReaderSectionControls();
-        };
+        });
+        viewRow.Children.Add(_moolaToggleBtn);
         _readerPaletteUpdaters.Add(p =>
         {
-            if (_moolaToggleBtn is not null) UiHelpers.UpdatePillButton(_moolaToggleBtn, null, p, active: _state.ShowMoola);
+            if (_moolaToggleBtn is not null) UiHelpers.UpdateGroupToggle(_moolaToggleBtn, p, _state.ShowMoola);
         });
-        rightGroup.Children.Add(_moolaToggleBtn);
 
-        _bhashyaToggleBtn = UiHelpers.CreatePillButton("भाष्यम्", pal, active: _state.ShowBhashya);
-        _bhashyaToggleBtn.Margin = new Thickness(0, 0, 6, 0);
-        _bhashyaToggleBtn.Click += (_, _) =>
+        AddViewDivider();
+        _bhashyaToggleBtn = UiHelpers.CreateGroupToggle(L.T("भाष्यम्", "Bhashya"), pal, _state.ShowBhashya, () =>
         {
             _state.ShowBhashya = !_state.ShowBhashya;
             SyncReaderSectionControls();
-        };
+        });
+        viewRow.Children.Add(_bhashyaToggleBtn);
         _readerPaletteUpdaters.Add(p =>
         {
-            if (_bhashyaToggleBtn is not null) UiHelpers.UpdatePillButton(_bhashyaToggleBtn, null, p, active: _state.ShowBhashya);
+            if (_bhashyaToggleBtn is not null) UiHelpers.UpdateGroupToggle(_bhashyaToggleBtn, p, _state.ShowBhashya);
         });
-        rightGroup.Children.Add(_bhashyaToggleBtn);
 
         if (book.TeekaOptions.Count > 0)
         {
-            _teekaToggleBtn = UiHelpers.CreatePillButton("टीका", pal, active: _state.ShowTeeka);
-            _teekaToggleBtn.Margin = new Thickness(0, 0, 6, 0);
-            _teekaToggleBtn.Click += (_, _) =>
+            AddViewDivider();
+            _teekaToggleBtn = UiHelpers.CreateGroupToggle(L.T("टीका", "Teeka"), pal, _state.ShowTeeka, () =>
             {
                 _state.ShowTeeka = !_state.ShowTeeka;
                 SyncReaderSectionControls();
-            };
+            });
+            viewRow.Children.Add(_teekaToggleBtn);
             _readerPaletteUpdaters.Add(p =>
             {
-                if (_teekaToggleBtn is not null) UiHelpers.UpdatePillButton(_teekaToggleBtn, null, p, active: _state.ShowTeeka);
+                if (_teekaToggleBtn is not null) UiHelpers.UpdateGroupToggle(_teekaToggleBtn, p, _state.ShowTeeka);
             });
-            rightGroup.Children.Add(_teekaToggleBtn);
 
-            _sideToggleBtn = UiHelpers.CreatePillButton("पार्श्वे", pal, active: _state.SideBySide, solid: _state.SideBySide);
-            _sideToggleBtn.Margin = new Thickness(0, 0, 6, 0);
-            _sideToggleBtn.Click += (_, _) =>
+            AddViewDivider();
+            _sideToggleBtn = UiHelpers.CreateGroupToggle(L.T("पार्श्वे", "Side"), pal, _state.SideBySide, () =>
             {
                 _state.SideBySide = !_state.SideBySide;
                 SyncReaderSectionControls();
-            };
+            });
+            viewRow.Children.Add(_sideToggleBtn);
             _readerPaletteUpdaters.Add(p =>
             {
-                if (_sideToggleBtn is not null) UiHelpers.UpdatePillButton(_sideToggleBtn, null, p, active: _state.SideBySide, solid: _state.SideBySide);
+                if (_sideToggleBtn is not null) UiHelpers.UpdateGroupToggle(_sideToggleBtn, p, _state.SideBySide);
             });
-            rightGroup.Children.Add(_sideToggleBtn);
         }
 
-        var srchBtn = UiHelpers.CreatePillButton("🔍 अन्वेषणम्", pal, active: false);
+        var viewGroup = new Border
+        {
+            Height = 28,
+            Background = pal.Bg,
+            BorderBrush = pal.Border,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Margin = new Thickness(0, 0, 8, 0),
+            Child = viewRow
+        };
+        _readerPaletteUpdaters.Add(p =>
+        {
+            viewGroup.Background = p.Bg;
+            viewGroup.BorderBrush = p.Border;
+            viewLabel.Foreground = p.Muted;
+            foreach (var divider in viewDividers) divider.Background = p.Border;
+        });
+        rightGroup.Children.Add(viewGroup);
+
+        var srchBtn = UiHelpers.CreatePillButton("🔍", pal, active: false);
         srchBtn.Margin = new Thickness(0, 0, 6, 0);
+        srchBtn.ToolTip = L.T("अन्वेषणम् (Ctrl+F)", "Search (Ctrl+F)");
         srchBtn.Click += (_, _) => OpenSearchDialog();
         _readerPaletteUpdaters.Add(p => UiHelpers.UpdatePillButton(srchBtn, null, p, active: false));
         rightGroup.Children.Add(srchBtn);
 
-        var refBtn = UiHelpers.CreatePillButton("⧉ सन्दर्भः", pal, active: false);
+        var refBtn = UiHelpers.CreatePillButton("⧉", pal, active: false);
         refBtn.Margin = new Thickness(0, 0, 6, 0);
+        refBtn.ToolTip = L.T("नूतनगवाक्षः (Ctrl+N)", "New window (Ctrl+N)");
         refBtn.Click += (_, _) => _app.OpenNewMainWindow();
         _readerPaletteUpdaters.Add(p => UiHelpers.UpdatePillButton(refBtn, null, p, active: false));
         rightGroup.Children.Add(refBtn);
 
-        var aaBtn = UiHelpers.CreatePillButton("अआ", pal, active: true, weight: FontWeights.Bold);
+        var aaBtn = UiHelpers.CreatePillButton(L.T("अआ", "Aa"), pal, active: true, weight: FontWeights.Bold);
+        aaBtn.ToolTip = L.T("प्रदर्शनम्", "Display");
         aaBtn.Click += (_, _) =>
         {
             _showAaPanel = !_showAaPanel;
@@ -1110,7 +1329,7 @@ public partial class MainWindow : Window
 
         var tocHeaderText = new TextBlock
         {
-            Text = "विषयसूची",
+            Text = L.T("विषयसूची", "Contents"),
             FontFamily = UiHelpers.DevaFont,
             FontSize = 13,
             FontWeight = FontWeights.Bold,
@@ -1133,7 +1352,7 @@ public partial class MainWindow : Window
         {
             bool active = ch.Number == _state.ActiveChapterNum;
             var chBtn = UiHelpers.CreatePillButton(
-                SanskritFormat.ToDevaNum(ch.Number),
+                L.Num(ch.Number),
                 pal,
                 active: active,
                 fontSize: 13,
@@ -1241,7 +1460,7 @@ public partial class MainWindow : Window
             var tkStack = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             var tkPrompt = new TextBlock
             {
-                Text = "व्याख्याः :",
+                Text = L.T("व्याख्याः :", "Commentaries:"),
                 FontFamily = UiHelpers.DevaFont,
                 FontSize = 12,
                 FontWeight = FontWeights.SemiBold,
@@ -1332,7 +1551,7 @@ public partial class MainWindow : Window
             if (_state.HasPrevSection())
             {
                 var prevSecBtn = UiHelpers.CreatePillButton(
-                    book.Id == "brahmasutra" ? "↑ पूर्वः पादः" : "↑ पूर्वः विभागः",
+                    book.Id == "brahmasutra" ? L.T("↑ पूर्वः पादः", "↑ Previous pada") : L.T("↑ पूर्वः विभागः", "↑ Previous section"),
                     pal,
                     active: false,
                     fontSize: 12,
@@ -1345,7 +1564,7 @@ public partial class MainWindow : Window
             if (_state.HasNextSection())
             {
                 var nextSecBtn = UiHelpers.CreatePillButton(
-                    book.Id == "brahmasutra" ? "अग्रिमः पादः ↓" : "अग्रिमः विभागः ↓",
+                    book.Id == "brahmasutra" ? L.T("अग्रिमः पादः ↓", "Next pada ↓") : L.T("अग्रिमः विभागः ↓", "Next section ↓"),
                     pal,
                     active: true,
                     fontSize: 12,
@@ -1390,7 +1609,7 @@ public partial class MainWindow : Window
     {
         var rows = new List<object>(_state.Entries.Count * 2);
         string teekaId = _state.ActiveTeekaId;
-        string teekaName = book.TeekaOptions.FirstOrDefault(o => o.Id == teekaId)?.NameSa ?? "टीका";
+        string teekaName = book.TeekaOptions.FirstOrDefault(o => o.Id == teekaId)?.NameSa ?? L.T("टीका", "Teeka");
         string bhashyaTitle = book.ProseLabelSa;
 
         for (int i = 0; i < _state.Entries.Count; i++)
@@ -1478,10 +1697,10 @@ public partial class MainWindow : Window
         var pal = CurrentPalette;
         int anchorEntryIndex = GetTopVisibleEntryIndex();
 
-        if (_moolaToggleBtn is not null) UiHelpers.UpdatePillButton(_moolaToggleBtn, null, pal, active: _state.ShowMoola);
-        if (_bhashyaToggleBtn is not null) UiHelpers.UpdatePillButton(_bhashyaToggleBtn, null, pal, active: _state.ShowBhashya);
-        if (_teekaToggleBtn is not null) UiHelpers.UpdatePillButton(_teekaToggleBtn, null, pal, active: _state.ShowTeeka);
-        if (_sideToggleBtn is not null) UiHelpers.UpdatePillButton(_sideToggleBtn, null, pal, active: _state.SideBySide, solid: _state.SideBySide);
+        if (_moolaToggleBtn is not null) UiHelpers.UpdateGroupToggle(_moolaToggleBtn, pal, _state.ShowMoola);
+        if (_bhashyaToggleBtn is not null) UiHelpers.UpdateGroupToggle(_bhashyaToggleBtn, pal, _state.ShowBhashya);
+        if (_teekaToggleBtn is not null) UiHelpers.UpdateGroupToggle(_teekaToggleBtn, pal, _state.ShowTeeka);
+        if (_sideToggleBtn is not null) UiHelpers.UpdateGroupToggle(_sideToggleBtn, pal, _state.SideBySide);
         if (_teekaBar is not null) _teekaBar.Visibility = _state.ShowTeeka ? Visibility.Visible : Visibility.Collapsed;
 
         foreach (var (id, name, btn) in _teekaOptionBtns)
@@ -1588,6 +1807,7 @@ public partial class MainWindow : Window
         if (!_showAaPanel)
         {
             AaPopoverHost.Visibility = Visibility.Collapsed;
+            AaOverlay.Visibility = Visibility.Collapsed;
             return;
         }
 
@@ -1596,10 +1816,12 @@ public partial class MainWindow : Window
         {
             SyncAaPopoverValues(pal);
             AaPopoverHost.Visibility = Visibility.Visible;
+            AaOverlay.Visibility = Visibility.Visible;
             return;
         }
 
         AaPopoverHost.Children.Clear();
+        _aaLangBtns.Clear();
         _aaThemeBtns.Clear();
         _warmthLabel = null;
         _warmthSlider = null;
@@ -1610,7 +1832,7 @@ public partial class MainWindow : Window
         var hdr = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
         _aaTitleText = new TextBlock
         {
-            Text = "वर्णः अक्षरविन्यासश्च",
+            Text = L.T("प्रदर्शनम्", "Display"),
             FontFamily = UiHelpers.DevaFont,
             FontSize = 14,
             FontWeight = FontWeights.Bold,
@@ -1619,6 +1841,7 @@ public partial class MainWindow : Window
         };
         DockPanel.SetDock(_aaTitleText, Dock.Left);
         _aaCloseBtn = UiHelpers.CreatePillButton("✕", pal, active: false);
+        _aaCloseBtn.ToolTip = L.T("पिदधातु", "Close");
         _aaCloseBtn.Click += (_, _) =>
         {
             _showAaPanel = false;
@@ -1629,9 +1852,43 @@ public partial class MainWindow : Window
         hdr.Children.Add(_aaTitleText);
         stack.Children.Add(hdr);
 
+        // Language row
+        var langStack = new StackPanel { Orientation = Orientation.Vertical, Margin = new Thickness(0, 0, 0, 12) };
+        langStack.Children.Add(new TextBlock
+        {
+            Text = L.T("भाषा", "Language"),
+            FontFamily = UiHelpers.DevaFont,
+            FontSize = 10.5,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = pal.Muted,
+            Margin = new Thickness(0, 0, 0, 5)
+        });
+        var langGrid = new UniformGrid { Columns = 2 };
+        foreach (var language in new[] { UiLanguage.Sa, UiLanguage.En })
+        {
+            bool active = _state.Language == language;
+            string label = language == UiLanguage.Sa
+                ? L.T("संस्कृतम्", "Sanskrit")
+                : "English";
+            var langBtn = UiHelpers.CreatePillButton(label, pal, active: active, solid: active, fontSize: 12.5, weight: FontWeights.SemiBold);
+            langBtn.Margin = new Thickness(0, 0, 4, 0);
+            var captured = language;
+            langBtn.Click += (_, _) => _state.SetLanguage(captured);
+            _aaLangBtns.Add((L.PrefValue(language), langBtn));
+            langGrid.Children.Add(langBtn);
+        }
+        langStack.Children.Add(langGrid);
+        stack.Children.Add(langStack);
+
         // Theme buttons
         var themeGrid = new UniformGrid { Columns = 4, Margin = new Thickness(0, 0, 0, 12) };
-        foreach (var (lbl, mode) in new[] { ("स्वतः", "system"), ("पत्रम्", "sepia"), ("शुक्लम्", "light"), ("रात्रिः", "dark") })
+        foreach (var (lbl, mode) in new[]
+                 {
+                     (L.T("स्वतः", "System"), "system"),
+                     (L.T("पत्रम्", "Sepia"), "sepia"),
+                     (L.T("शुक्लम्", "Light"), "light"),
+                     (L.T("रात्रिः", "Dark"), "dark")
+                 })
         {
             bool active = _state.Prefs.ThemeMode == mode;
             var btn = UiHelpers.CreatePillButton(lbl, pal, active: active, solid: active, fontSize: 12.5, weight: FontWeights.SemiBold);
@@ -1648,7 +1905,7 @@ public partial class MainWindow : Window
         {
             _warmthLabel = new TextBlock
             {
-                Text = $"पत्रोष्णता : {SanskritFormat.ToDevaNum((int)Math.Round(_state.Prefs.SepiaWarmth * 100))}%",
+                Text = $"{L.T("पत्रोष्णता", "Sepia warmth")} : {L.Num((int)Math.Round(_state.Prefs.SepiaWarmth * 100))}%",
                 FontFamily = UiHelpers.DevaFont,
                 FontSize = 12,
                 Foreground = pal.Muted,
@@ -1692,7 +1949,7 @@ public partial class MainWindow : Window
         // Font Size
         _fontLabel = new TextBlock
         {
-            Text = $"अक्षरप्रमाणम् : {SanskritFormat.ToDevaNum((int)Math.Round(_state.Prefs.FontSize))}",
+            Text = $"{L.T("अक्षरप्रमाणम्", "Text size")} : {L.Num((int)Math.Round(_state.Prefs.FontSize))}",
             FontFamily = UiHelpers.DevaFont,
             FontSize = 12,
             Foreground = pal.Muted,
@@ -1722,7 +1979,7 @@ public partial class MainWindow : Window
         // Line Spacing
         _lineLabel = new TextBlock
         {
-            Text = $"पङ्क्त्यन्तरम् : {SanskritFormat.ToDevaNum((int)Math.Round(_state.Prefs.LineSpacing))}",
+            Text = $"{L.T("पङ्क्त्यन्तरम्", "Line spacing")} : {L.Num((int)Math.Round(_state.Prefs.LineSpacing))}",
             FontFamily = UiHelpers.DevaFont,
             FontSize = 12,
             Foreground = pal.Muted,
@@ -1750,7 +2007,7 @@ public partial class MainWindow : Window
 
         _aaCard = new Border
         {
-            Width = 310,
+            Width = 340,
             Background = pal.Card,
             BorderBrush = pal.Border,
             BorderThickness = new Thickness(1),
@@ -1762,6 +2019,7 @@ public partial class MainWindow : Window
 
         AaPopoverHost.Children.Add(_aaCard);
         AaPopoverHost.Visibility = Visibility.Visible;
+        AaOverlay.Visibility = Visibility.Visible;
     }
 
     private void SyncAaPopoverValues(WpfPalette pal)
@@ -1772,8 +2030,17 @@ public partial class MainWindow : Window
         {
             _aaCard.Background = pal.Card;
             _aaCard.BorderBrush = pal.Border;
-            if (_aaTitleText is not null) _aaTitleText.Foreground = pal.Text;
+            if (_aaTitleText is not null)
+            {
+                _aaTitleText.Foreground = pal.Text;
+                _aaTitleText.Text = L.T("प्रदर्शनम्", "Display");
+            }
             if (_aaCloseBtn is not null) UiHelpers.UpdatePillButton(_aaCloseBtn, null, pal, active: false);
+            foreach (var (code, btn) in _aaLangBtns)
+            {
+                bool active = L.PrefValue(_state.Language) == code;
+                UiHelpers.UpdatePillButton(btn, null, pal, active: active, solid: active);
+            }
             foreach (var (mode, btn) in _aaThemeBtns)
             {
                 bool active = _state.Prefs.ThemeMode == mode;
@@ -1782,19 +2049,19 @@ public partial class MainWindow : Window
             if (_warmthLabel is not null)
             {
                 _warmthLabel.Foreground = pal.Muted;
-                _warmthLabel.Text = $"पत्रोष्णता : {SanskritFormat.ToDevaNum((int)Math.Round(_state.Prefs.SepiaWarmth * 100))}%";
+                _warmthLabel.Text = $"{L.T("पत्रोष्णता", "Sepia warmth")} : {L.Num((int)Math.Round(_state.Prefs.SepiaWarmth * 100))}%";
             }
             if (_warmthSlider is not null) _warmthSlider.Value = _state.Prefs.SepiaWarmth;
             if (_fontLabel is not null)
             {
                 _fontLabel.Foreground = pal.Muted;
-                _fontLabel.Text = $"अक्षरप्रमाणम् : {SanskritFormat.ToDevaNum((int)Math.Round(_state.Prefs.FontSize))}";
+                _fontLabel.Text = $"{L.T("अक्षरप्रमाणम्", "Text size")} : {L.Num((int)Math.Round(_state.Prefs.FontSize))}";
             }
             if (_fontSlider is not null) _fontSlider.Value = _state.Prefs.FontSize;
             if (_lineLabel is not null)
             {
                 _lineLabel.Foreground = pal.Muted;
-                _lineLabel.Text = $"पङ्क्त्यन्तरम् : {SanskritFormat.ToDevaNum((int)Math.Round(_state.Prefs.LineSpacing))}";
+                _lineLabel.Text = $"{L.T("पङ्क्त्यन्तरम्", "Line spacing")} : {L.Num((int)Math.Round(_state.Prefs.LineSpacing))}";
             }
             if (_lineSlider is not null) _lineSlider.Value = _state.Prefs.LineSpacing;
         }
@@ -1807,15 +2074,16 @@ public partial class MainWindow : Window
     private void RenderTour()
     {
         TourOverlayHost.Children.Clear();
-        if (_state.TourStep is not int step || step < 0 || step >= TourSteps.Length)
+        var steps = TourSteps();
+        if (_state.TourStep is not int step || step < 0 || step >= steps.Length)
         {
             TourOverlayHost.Visibility = Visibility.Collapsed;
             return;
         }
 
         var pal = CurrentPalette;
-        var info = TourSteps[step];
-        bool isLast = step + 1 >= TourSteps.Length;
+        var info = steps[step];
+        bool isLast = step + 1 >= steps.Length;
         string pointer = (step == 0 || step == 5) ? "← " : "↑ ";
 
         var overlayGrid = new Grid();
@@ -1836,7 +2104,7 @@ public partial class MainWindow : Window
         var topHdr = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
         var stepText = new TextBlock
         {
-            Text = $"{pointer}{SanskritFormat.ToDevaNum(step + 1)} / {SanskritFormat.ToDevaNum(TourSteps.Length)}",
+            Text = $"{pointer}{L.Num(step + 1)} / {L.Num(steps.Length)}",
             FontFamily = UiHelpers.DevaFont,
             FontSize = 13,
             FontWeight = FontWeights.Bold,
@@ -1844,7 +2112,7 @@ public partial class MainWindow : Window
             VerticalAlignment = VerticalAlignment.Center
         };
         DockPanel.SetDock(stepText, Dock.Left);
-        var skipBtn = UiHelpers.CreatePillButton("त्यजतु", pal, active: false, fontSize: 12.5, weight: FontWeights.SemiBold);
+        var skipBtn = UiHelpers.CreatePillButton(L.T("त्यजतु", "Skip"), pal, active: false, fontSize: 12.5, weight: FontWeights.SemiBold);
         skipBtn.Click += (_, _) =>
         {
             _state.SkipTour();
@@ -1878,7 +2146,7 @@ public partial class MainWindow : Window
         var navRow = new DockPanel { LastChildFill = false };
         if (step > 0)
         {
-            var prevBtn = UiHelpers.CreatePillButton("← पूर्वम्", pal, active: true, solid: true, fontSize: 13.5, weight: FontWeights.Bold);
+            var prevBtn = UiHelpers.CreatePillButton(L.T("← पूर्वम्", "← Back"), pal, active: true, solid: true, fontSize: 13.5, weight: FontWeights.Bold);
             prevBtn.Click += (_, _) =>
             {
                 _state.PrevTourStep();
@@ -1887,7 +2155,9 @@ public partial class MainWindow : Window
             DockPanel.SetDock(prevBtn, Dock.Left);
             navRow.Children.Add(prevBtn);
         }
-        var nextBtn = UiHelpers.CreatePillButton(isLast ? "समाप्तम् ✓" : "अग्रिमम् →", pal, active: true, solid: true, fontSize: 13.5, weight: FontWeights.Bold);
+        var nextBtn = UiHelpers.CreatePillButton(
+            isLast ? L.T("समाप्तम् ✓", "Done ✓") : L.T("अग्रिमम् →", "Next →"),
+            pal, active: true, solid: true, fontSize: 13.5, weight: FontWeights.Bold);
         nextBtn.Click += (_, _) =>
         {
             _state.NextTourStep();
