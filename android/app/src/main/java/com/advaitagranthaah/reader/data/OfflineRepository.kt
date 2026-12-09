@@ -5,6 +5,7 @@ import com.advaitagranthaah.reader.model.BookmarkItem
 import com.advaitagranthaah.reader.model.CatalogItem
 import com.advaitagranthaah.reader.model.Chapter
 import com.advaitagranthaah.reader.model.GlobalSearchHit
+import com.advaitagranthaah.reader.model.ReadingFont
 import com.advaitagranthaah.reader.model.ReadingTheme
 import com.advaitagranthaah.reader.model.ScriptureBook
 import com.advaitagranthaah.reader.model.TeekaOption
@@ -208,6 +209,15 @@ class OfflineRepository(private val context: Context) {
 
     fun saveAutoHideSeconds(seconds: Int) =
         prefs.edit().putInt("reader_auto_hide_seconds", if (seconds == 3 || seconds == 5) seconds else 0).apply()
+
+    fun getReadingFont(): ReadingFont {
+        val name = prefs.getString("reading_font", ReadingFont.SYSTEM.name)
+            ?: ReadingFont.SYSTEM.name
+        return runCatching { ReadingFont.valueOf(name) }.getOrDefault(ReadingFont.SYSTEM)
+    }
+
+    fun saveReadingFont(font: ReadingFont) =
+        prefs.edit().putString("reading_font", font.name).apply()
 
     fun getHapticsEnabled(): Boolean = prefs.getBoolean("haptics", true)
     fun saveHapticsEnabled(enabled: Boolean) =

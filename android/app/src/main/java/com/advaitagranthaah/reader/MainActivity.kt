@@ -95,6 +95,7 @@ class MainActivity : ComponentActivity() {
             }
             var tapZonesEnabled by remember { mutableStateOf(repo.getTapZonesEnabled()) }
             var hapticsEnabled by remember { mutableStateOf(repo.getHapticsEnabled()) }
+            var readingFont by remember { mutableStateOf(repo.getReadingFont()) }
             var pageAnimationEnabled by remember { mutableStateOf(repo.getPageAnimation()) }
             var volumeKeysEnabled by remember { mutableStateOf(repo.getVolumeKeysEnabled()) }
             var keepScreenOn by remember { mutableStateOf(repo.getKeepScreenOn()) }
@@ -221,6 +222,11 @@ class MainActivity : ComponentActivity() {
                             onHapticsEnabledChanged = { enabled ->
                                 hapticsEnabled = enabled
                                 repo.saveHapticsEnabled(enabled)
+                            },
+                            readingFont = readingFont,
+                            onReadingFontChanged = { face ->
+                                readingFont = face
+                                repo.saveReadingFont(face)
                             },
                             pageAnimationEnabled = pageAnimationEnabled,
                             onPageAnimationEnabledChanged = { enabled ->
@@ -357,6 +363,11 @@ class MainActivity : ComponentActivity() {
                             onHapticsEnabledChanged = { enabled ->
                                 hapticsEnabled = enabled
                                 repo.saveHapticsEnabled(enabled)
+                            },
+                            readingFont = readingFont,
+                            onReadingFontChanged = { face ->
+                                readingFont = face
+                                repo.saveReadingFont(face)
                             },
                             pageAnimationEnabled = pageAnimationEnabled,
                             onPageAnimationEnabledChanged = { enabled ->

@@ -114,6 +114,14 @@ data class VerseEntry(
     val teekas: Map<String, String> = emptyMap()
 )
 
+/** The face the reading page is set in. */
+enum class ReadingFont(val labelSa: String, val labelEn: String) {
+    /** Whatever the device ships — the face the reader already knows. */
+    SYSTEM("यन्त्राक्षरम्", "Device"),
+    /** The bundled Noto Serif Devanagari. */
+    SERIF("ग्रन्थाक्षरम्", "Book serif")
+}
+
 enum class ReadingTheme(val label: String) {
     SYSTEM("स्वतः"),
     SEPIA("पत्रम्"),

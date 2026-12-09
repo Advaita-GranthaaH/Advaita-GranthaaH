@@ -16,6 +16,7 @@ import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.advaitagranthaah.reader.R
+import com.advaitagranthaah.reader.model.ReadingFont
 import com.advaitagranthaah.reader.model.ReadingTheme
 
 /**
@@ -69,24 +70,43 @@ val GranthaTypography: Typography = Typography(
     labelSmall = BaseTypography.labelSmall.withDevanagariMetrics().copy(fontFamily = UiFontFamily)
 )
 
+/** The face the page is set in: the device's own, or the bundled serif. */
+fun readingFontFamily(font: ReadingFont): FontFamily = when (font) {
+    ReadingFont.SYSTEM -> FontFamily.Default
+    ReadingFont.SERIF -> ScriptureFontFamily
+}
+
 /** The three layers of a verse, sized from the reader's text-size setting. */
-fun scriptureMoolaStyle(size: Float, lineSpacing: Float): TextStyle = TextStyle(
-    fontFamily = ScriptureFontFamily,
+fun scriptureMoolaStyle(
+    size: Float,
+    lineSpacing: Float,
+    family: FontFamily = ScriptureFontFamily
+): TextStyle = TextStyle(
+    fontFamily = family,
     fontWeight = FontWeight.SemiBold,
     fontSize = (size + 1f).sp,
     lineHeight = (size * lineSpacing).sp
 ).withDevanagariMetrics()
 
-fun scriptureProseStyle(size: Float, lineSpacing: Float, weight: FontWeight = FontWeight.Normal): TextStyle =
+fun scriptureProseStyle(
+    size: Float,
+    lineSpacing: Float,
+    weight: FontWeight = FontWeight.Normal,
+    family: FontFamily = ScriptureFontFamily
+): TextStyle =
     TextStyle(
-        fontFamily = ScriptureFontFamily,
+        fontFamily = family,
         fontWeight = weight,
         fontSize = size.sp,
         lineHeight = (size * lineSpacing).sp
     ).withDevanagariMetrics()
 
-fun scriptureTeekaStyle(size: Float, lineSpacing: Float): TextStyle = TextStyle(
-    fontFamily = ScriptureFontFamily,
+fun scriptureTeekaStyle(
+    size: Float,
+    lineSpacing: Float,
+    family: FontFamily = ScriptureFontFamily
+): TextStyle = TextStyle(
+    fontFamily = family,
     fontWeight = FontWeight.Normal,
     fontSize = (size - 1f).sp,
     lineHeight = (size * (lineSpacing - 0.05f)).sp
