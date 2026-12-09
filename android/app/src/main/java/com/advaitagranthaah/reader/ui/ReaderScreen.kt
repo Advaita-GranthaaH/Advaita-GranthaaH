@@ -1713,7 +1713,7 @@ fun ReadingSettingsSheet(
             )
             Surface(
                 color = previewPalette.page,
-                shape = MaterialTheme.shapes.small,
+                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
