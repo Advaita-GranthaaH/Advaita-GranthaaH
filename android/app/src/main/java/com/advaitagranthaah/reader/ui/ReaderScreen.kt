@@ -40,8 +40,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -163,6 +163,8 @@ fun ReaderScreen(
     onToggleBookmark: (BookmarkItem) -> Unit,
     tapZonesEnabled: Boolean = true,
     onTapZonesEnabledChanged: (Boolean) -> Unit = {},
+    hapticsEnabled: Boolean = true,
+    onHapticsEnabledChanged: (Boolean) -> Unit = {},
     pageAnimationEnabled: Boolean = false,
     onPageAnimationEnabledChanged: (Boolean) -> Unit = {},
     volumeKeysEnabled: Boolean = false,
@@ -220,8 +222,8 @@ fun ReaderScreen(
     val listState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val clipboard = LocalClipboardManager.current
     val haptic = LocalHapticFeedback.current
+    val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     var oversizedCopy by remember { mutableStateOf<OversizedCopy?>(null) }
     var showJumpMenu by remember { mutableStateOf(false) }
@@ -356,6 +358,7 @@ fun ReaderScreen(
     fun advancePage(forward: Boolean) {
         val delta = pageStepPx()
         if (delta <= 0f) return
+        if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         if (forward) {
             if (listState.canScrollForward) {
                 scope.launch {
@@ -1091,14 +1094,8 @@ fun ReaderScreen(
                 // always sees the latest navigation/chrome state.
                 val onTapZone by rememberUpdatedState<(Float, Float) -> Unit> { x, width ->
                     when {
-                        tapZonesEnabled && x < width * 0.25f -> {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            advancePage(false)
-                        }
-                        tapZonesEnabled && x > width * 0.75f -> {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            advancePage(true)
-                        }
+                        tapZonesEnabled && x < width * 0.25f -> advancePage(false)
+                        tapZonesEnabled && x > width * 0.75f -> advancePage(true)
                         x >= width * 0.25f && x <= width * 0.75f -> {
                             barsVisible = !barsVisible
                             chromeRevealTick++
@@ -1197,6 +1194,7 @@ fun ReaderScreen(
                                 textColor = textColor,
                                 accentColor = accentColor,
                                 isBookmarked = isBookmarked,
+                                hapticsEnabled = hapticsEnabled,
                                 sectionUnitSa = if (entry.subSection.isNotBlank()) {
                                     innerSectionUnitSa(book.id, entry.subSection)
                                 } else {
@@ -1306,6 +1304,8 @@ fun ReaderScreen(
             onLineSpacingChanged = onLineSpacingChanged,
             tapZonesEnabled = tapZonesEnabled,
             onTapZonesEnabledChanged = onTapZonesEnabledChanged,
+            hapticsEnabled = hapticsEnabled,
+            onHapticsEnabledChanged = onHapticsEnabledChanged,
             pageAnimationEnabled = pageAnimationEnabled,
             onPageAnimationEnabledChanged = onPageAnimationEnabledChanged,
             volumeKeysEnabled = volumeKeysEnabled,
@@ -1668,6 +1668,8 @@ fun ReadingSettingsSheet(
     onLineSpacingChanged: (Float) -> Unit,
     tapZonesEnabled: Boolean,
     onTapZonesEnabledChanged: (Boolean) -> Unit,
+    hapticsEnabled: Boolean = true,
+    onHapticsEnabledChanged: (Boolean) -> Unit = {},
     pageAnimationEnabled: Boolean = false,
     onPageAnimationEnabledChanged: (Boolean) -> Unit = {},
     volumeKeysEnabled: Boolean,
@@ -1703,6 +1705,36 @@ fun ReadingSettingsSheet(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
+            Spacer(Modifier.height(10.dp))
+            // A line in the chosen mode, size and spacing, so the sliders can
+            // be judged here instead of after leaving the sheet.
+            val previewPalette = readingPalette(
+                resolveReadingTheme(readingTheme, isSystemInDarkTheme()),
+                sepiaWarmth
+            )
+            Surface(
+                color = previewPalette.page,
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    Text(
+                        text = "॥ ब्रह्मसत्यं जगन्मिथ्या जीवो ब्रह्मैव नापरः ॥",
+                        style = scriptureMoolaStyle(fontSize, lineSpacing),
+                        color = previewPalette.text
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = t(
+                            lang,
+                            "अक्षर-परिमाणं पङ्क्ति-अन्तरालं च अत्रैव दृश्यते।",
+                            "Text size and line spacing, as they will read."
+                        ),
+                        style = scriptureProseStyle(fontSize - 1f, lineSpacing),
+                        color = previewPalette.muted
+                    )
+                }
+            }
 
             if (layers != null && onLayersChanged != null) {
                 val layerState = layers
@@ -1754,6 +1786,11 @@ fun ReadingSettingsSheet(
                 label = t(lang, "स्पर्श-क्षेत्राणि", "Tap zones"),
                 checked = tapZonesEnabled,
                 onCheckedChange = onTapZonesEnabledChanged
+            )
+            SettingsSwitchRow(
+                label = t(lang, "स्पर्श-स्पन्दः", "Haptics"),
+                checked = hapticsEnabled,
+                onCheckedChange = onHapticsEnabledChanged
             )
             SettingsSwitchRow(
                 label = t(lang, "पृष्ठ-परिवर्तन-चलनम्", "Animate page turns"),

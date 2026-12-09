@@ -58,3 +58,22 @@ fun extractMatchSnippet(entry: VerseEntry, rawQuery: String, radius: Int = 70): 
     }
     return entry.moola.ifBlank { entry.bhashya }.take(140).replace('\n', ' ')
 }
+
+/**
+ * Which layer of a verse a query matched, as the pair the caller shows: a hit
+ * that matched a teeka reads differently from one that matched the moola, and
+ * the reader should know before opening the book.
+ */
+fun matchLayer(entry: VerseEntry, rawQuery: String): Pair<String, String>? {
+    val q = rawQuery.trim()
+    if (q.isEmpty()) return null
+    fun has(text: String) = text.contains(q, ignoreCase = true)
+    return when {
+        has(entry.moola) -> "मूलम्" to "moola"
+        has(entry.bhashya) -> "भाष्यम्" to "bhashya"
+        entry.teekas.values.any { has(it) } || has(entry.teeka) -> "टीका" to "teeka"
+        has(entry.heading) -> "शीर्षकम्" to "heading"
+        has(entry.adhikarana) -> "अधिकरणम्" to "adhikarana"
+        else -> null
+    }
+}

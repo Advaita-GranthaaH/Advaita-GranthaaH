@@ -25,7 +25,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -56,6 +58,7 @@ internal fun VerseBlock(
     textColor: Color,
     accentColor: Color,
     isBookmarked: Boolean,
+    hapticsEnabled: Boolean = true,
     sectionUnitSa: String?,
     sectionUnitEn: String?,
     divisionUnitSa: String,
@@ -109,6 +112,7 @@ internal fun VerseBlock(
                         up = true,
                         description = t(lang, "पूर्वाधिकरणम्", "Previous adhikarana"),
                         tint = accentColor,
+                        hapticsEnabled = hapticsEnabled,
                         onClick = onJumpPrevAdhikarana
                     )
                 }
@@ -117,6 +121,7 @@ internal fun VerseBlock(
                         up = false,
                         description = t(lang, "उत्तराधिकरणम्", "Next adhikarana"),
                         tint = accentColor,
+                        hapticsEnabled = hapticsEnabled,
                         onClick = onJumpNextAdhikarana
                     )
                 }
@@ -147,6 +152,7 @@ internal fun VerseBlock(
                     up = true,
                     description = t(lang, "पूर्वमन्त्रः", "Previous verse"),
                     tint = textColor.copy(alpha = 0.7f),
+                    hapticsEnabled = hapticsEnabled,
                     onClick = onJumpPrevVerse
                 )
             }
@@ -155,6 +161,7 @@ internal fun VerseBlock(
                     up = false,
                     description = t(lang, "उत्तरमन्त्रः", "Next verse"),
                     tint = textColor.copy(alpha = 0.7f),
+                    hapticsEnabled = hapticsEnabled,
                     onClick = onJumpNextVerse
                 )
             }
@@ -529,9 +536,17 @@ private fun JumpArrow(
     up: Boolean,
     description: String,
     tint: Color,
+    hapticsEnabled: Boolean = true,
     onClick: () -> Unit
 ) {
-    IconButton(onClick = onClick, modifier = Modifier.size(32.dp)) {
+    val haptic = LocalHapticFeedback.current
+    IconButton(
+        onClick = {
+            if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        },
+        modifier = Modifier.size(32.dp)
+    ) {
         Icon(
             imageVector = if (up) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward,
             contentDescription = description,

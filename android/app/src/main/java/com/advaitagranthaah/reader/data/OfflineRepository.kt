@@ -209,6 +209,10 @@ class OfflineRepository(private val context: Context) {
     fun saveAutoHideSeconds(seconds: Int) =
         prefs.edit().putInt("reader_auto_hide_seconds", if (seconds == 3 || seconds == 5) seconds else 0).apply()
 
+    fun getHapticsEnabled(): Boolean = prefs.getBoolean("haptics", true)
+    fun saveHapticsEnabled(enabled: Boolean) =
+        prefs.edit().putBoolean("haptics", enabled).apply()
+
     fun getTapZonesEnabled(): Boolean = prefs.getBoolean("reader_tap_zones", true)
     fun saveTapZonesEnabled(enabled: Boolean) =
         prefs.edit().putBoolean("reader_tap_zones", enabled).apply()

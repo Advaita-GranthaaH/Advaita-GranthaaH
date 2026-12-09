@@ -94,6 +94,8 @@ fun LibraryScreen(
     onLineSpacingChanged: (Float) -> Unit = {},
     tapZonesEnabled: Boolean = true,
     onTapZonesEnabledChanged: (Boolean) -> Unit = {},
+    hapticsEnabled: Boolean = true,
+    onHapticsEnabledChanged: (Boolean) -> Unit = {},
     pageAnimationEnabled: Boolean = false,
     onPageAnimationEnabledChanged: (Boolean) -> Unit = {},
     volumeKeysEnabled: Boolean = false,
@@ -335,7 +337,6 @@ fun LibraryScreen(
                     lang = lang,
                     bookmarks = bookmarks,
                     isTablet = isTablet,
-                    catalog = catalog,
                     onOpen = { bm ->
                         catalog.find { it.id == bm.bookId }?.let { book ->
                             onOpenBook(book, bm.chapterNumber, bm.entryId, null)
@@ -376,6 +377,8 @@ fun LibraryScreen(
             onLineSpacingChanged = onLineSpacingChanged,
             tapZonesEnabled = tapZonesEnabled,
             onTapZonesEnabledChanged = onTapZonesEnabledChanged,
+            hapticsEnabled = hapticsEnabled,
+            onHapticsEnabledChanged = onHapticsEnabledChanged,
             pageAnimationEnabled = pageAnimationEnabled,
             onPageAnimationEnabledChanged = onPageAnimationEnabledChanged,
             volumeKeysEnabled = volumeKeysEnabled,
@@ -725,7 +728,6 @@ private fun BookmarksList(
     lang: UiLanguage,
     bookmarks: List<BookmarkItem>,
     isTablet: Boolean,
-    catalog: List<CatalogItem>,
     onOpen: (BookmarkItem) -> Unit,
     onRemove: (BookmarkItem) -> Unit
 ) {
@@ -739,6 +741,9 @@ private fun BookmarksList(
         )
         return
     }
+    // Grouped by grantha, so a long list of bookmarks is navigable the way the
+    // library is: one heading per grantha, then its verses.
+    val groups = remember(bookmarks) { bookmarks.groupBy { it.bookTitleSa }.toList() }
     val columns = if (isTablet) GridCells.Adaptive(minSize = 300.dp) else GridCells.Fixed(1)
     LazyVerticalGrid(
         columns = columns,
@@ -747,42 +752,63 @@ private fun BookmarksList(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxSize()
     ) {
-        items(bookmarks, key = { "bm_${it.bookId}_${it.chapterNumber}_${it.entryId}" }) { bm ->
-            val identity = identityFor(catalog.find { it.id == bm.bookId }?.collection.orEmpty())
-            ElevatedCard(
-                onClick = { onOpen(bm) },
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Row(
-                    modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp),
-                    verticalAlignment = Alignment.Top
+        groups.forEach { (bookTitle, rows) ->
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Text(
+                    text = "$bookTitle · ${rows.size}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(top = 10.dp, bottom = 4.dp, start = 4.dp)
+                )
+            }
+            items(rows, key = { "bm_${it.bookId}_${it.chapterNumber}_${it.entryId}" }) { bm ->
+                ElevatedCard(
+                    onClick = { onOpen(bm) },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.elevatedCardColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    )
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "${bm.bookTitleSa} · ${bm.heading}",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = readableAccent(identity.accent, MaterialTheme.colorScheme),
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (bm.preview.isNotBlank()) {
-                            Spacer(Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = bm.preview,
-                                style = MaterialTheme.typography.bodySmall,
+                                text = bm.heading,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            if (bm.preview.isNotBlank()) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = bm.preview,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "${bm.chapterNumber}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                    }
-                    IconButton(onClick = { onRemove(bm) }) {
-                        Icon(
-                            Icons.Default.Bookmark,
-                            contentDescription = t(lang, "चिह्नं निष्कासयतु", "Remove bookmark"),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        IconButton(onClick = { onRemove(bm) }) {
+                            Icon(
+                                Icons.Default.Bookmark,
+                                contentDescription = t(lang, "चिह्नं निष्कासयतु", "Remove bookmark"),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
@@ -875,6 +901,15 @@ private fun SearchPane(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                                matchLayer(hit.entry, query.trim())?.let { (layerSa, layerEn) ->
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = t(lang, layerSa, layerEn),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                                 Spacer(Modifier.height(4.dp))
                                 Text(
                                     text = extractMatchSnippet(hit.entry, query.trim()),

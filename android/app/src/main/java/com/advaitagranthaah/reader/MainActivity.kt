@@ -94,6 +94,7 @@ class MainActivity : ComponentActivity() {
                 mutableStateOf(if (repo.getUiLanguage() == "en") UiLanguage.EN else UiLanguage.SA)
             }
             var tapZonesEnabled by remember { mutableStateOf(repo.getTapZonesEnabled()) }
+            var hapticsEnabled by remember { mutableStateOf(repo.getHapticsEnabled()) }
             var pageAnimationEnabled by remember { mutableStateOf(repo.getPageAnimation()) }
             var volumeKeysEnabled by remember { mutableStateOf(repo.getVolumeKeysEnabled()) }
             var keepScreenOn by remember { mutableStateOf(repo.getKeepScreenOn()) }
@@ -215,6 +216,11 @@ class MainActivity : ComponentActivity() {
                             onTapZonesEnabledChanged = { enabled ->
                                 tapZonesEnabled = enabled
                                 repo.saveTapZonesEnabled(enabled)
+                            },
+                            hapticsEnabled = hapticsEnabled,
+                            onHapticsEnabledChanged = { enabled ->
+                                hapticsEnabled = enabled
+                                repo.saveHapticsEnabled(enabled)
                             },
                             pageAnimationEnabled = pageAnimationEnabled,
                             onPageAnimationEnabledChanged = { enabled ->
@@ -346,6 +352,11 @@ class MainActivity : ComponentActivity() {
                             onTapZonesEnabledChanged = { enabled ->
                                 tapZonesEnabled = enabled
                                 repo.saveTapZonesEnabled(enabled)
+                            },
+                            hapticsEnabled = hapticsEnabled,
+                            onHapticsEnabledChanged = { enabled ->
+                                hapticsEnabled = enabled
+                                repo.saveHapticsEnabled(enabled)
                             },
                             pageAnimationEnabled = pageAnimationEnabled,
                             onPageAnimationEnabledChanged = { enabled ->
