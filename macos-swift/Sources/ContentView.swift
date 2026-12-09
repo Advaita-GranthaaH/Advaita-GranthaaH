@@ -6,6 +6,19 @@ private let githubURL = URL(string: "https://github.com/GranthaSangraha/Advaita-
 
 private let collectionIDs: [String] = ["prasthana", "prakarana", "stotra", "shishya"]
 
+/// Coordinate space of the reader's scrolling viewport (origin = top-left of
+/// the visible area, so a card frame's minY turns negative as the user scrolls).
+private let readerScrollSpace = "readerScrollViewport"
+
+/// Reports each rendered `EntryCardView`'s frame in the reader viewport so the
+/// reader can follow the scroll position (and the sidebar can follow it too).
+private struct ReaderEntryFramesKey: PreferenceKey {
+    static var defaultValue: [Int: CGRect] = [:]
+    static func reduce(value: inout [Int: CGRect], nextValue: () -> [Int: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { $1 })
+    }
+}
+
 private func tourSteps() -> [(title: String, desc: String)] {
     [
         (
@@ -490,11 +503,33 @@ struct BookCard: View {
     }
 }
 
+/// Mutable scroll-following state for `ReaderView`. Held with `@StateObject`
+/// because this toolchain cannot expand the `@State` macro (the rest of the
+/// project avoids `@State` for the same reason); plain vars are enough since
+/// the view never needs to redraw from these values.
+private final class ReaderScrollTracker: ObservableObject {
+    var viewportHeight: CGFloat = 0
+    var lastTopEntryIndex: Int = -1
+    /// Baseline minY captured after a chapter/pada change; used to tell a real
+    /// user scroll apart from the initial layout / a programmatic jump.
+    var scrollBaselineY: CGFloat?
+    var hasScrolledContent = false
+    /// Set when an automatic chapter/pada advance fires, cleared when the
+    /// content changes, so a single boundary is crossed only once.
+    var autoAdvanceLocked = false
+    /// Ignore frame reports for a moment after a programmatic scroll (chapter
+    /// open, resume, sidebar jump) so it can't look like the user hit an edge.
+    var suppressFrames = false
+}
+
 struct ReaderView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.openWindow) var openWindow
     let pal: AppPalette
     let lang: UILanguage
+
+    // Scroll-following state.
+    @StateObject private var tracker = ReaderScrollTracker()
 
     var visibleToc: [TocItem] {
         if model.padas.isEmpty || model.activePada.isEmpty {
@@ -504,11 +539,11 @@ struct ReaderView: View {
     }
 
     var visibleEntries: [(pos: Int, entry: EntryRecord)] {
-        let enumerated = model.entries.enumerated().map { (pos: $0.offset, entry: $0.element) }
-        if model.padas.count <= 1 || model.activePada.isEmpty {
-            return enumerated
-        }
-        return enumerated.filter { $0.entry.subSection == model.activePada || $0.entry.subSection.isEmpty }
+        // Always show the whole chapter. Filtering this list by `activePada`
+        // would re-filter the LazyVStack while scrolling (noteVisibleEntry
+        // updates activePada), making the content vanish / jump. The sidebar
+        // (`visibleToc`) may still filter by pada.
+        model.entries.enumerated().map { (pos: $0.offset, entry: $0.element) }
     }
 
     var bookmarkedIndices: Set<Int> {
@@ -518,6 +553,82 @@ struct ReaderView: View {
                 .filter { $0.bookId == book.id && $0.chapterNumber == model.activeChapterNum }
                 .map(\.entryIndex)
         )
+    }
+
+    /// Forget scroll tracking when the rendered content changes (chapter or
+    /// book), so the new content's first layout is never mistaken for a scroll.
+    private func resetScrollTracking() {
+        tracker.autoAdvanceLocked = false
+        tracker.hasScrolledContent = false
+        tracker.lastTopEntryIndex = -1
+        tracker.scrollBaselineY = nil
+    }
+
+    /// Like `resetScrollTracking`, but also ignores the frames produced by a
+    /// programmatic scroll for a short moment.
+    private func suppressScrollFollowing() {
+        resetScrollTracking()
+        tracker.suppressFrames = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            tracker.suppressFrames = false
+        }
+    }
+
+    /// Analyse the frames reported by the visible entry cards.
+    private func handleEntryFrames(_ frames: [Int: CGRect]) {
+        guard !tracker.suppressFrames else {
+            tracker.scrollBaselineY = nil
+            return
+        }
+        guard tracker.viewportHeight > 1, !frames.isEmpty else { return }
+        let ordered = frames.sorted { $0.value.minY < $1.value.minY }
+        guard let first = ordered.first, let last = ordered.last else { return }
+
+        // Capture a baseline for this content; a real scroll moves the top of
+        // the content away from it. This ignores the initial layout and any
+        // jump caused by a programmatic scroll.
+        if tracker.scrollBaselineY == nil {
+            tracker.scrollBaselineY = first.value.minY
+        } else if let baseline = tracker.scrollBaselineY,
+                  abs(first.value.minY - baseline) > 12 {
+            tracker.hasScrolledContent = true
+        }
+
+        // Highlight the entry at the top edge of the viewport (throttled to
+        // changes only, and never re-entrantly from within the same frame).
+        let top = ordered.first(where: { $0.value.maxY > 1 }) ?? first
+        if top.key != tracker.lastTopEntryIndex {
+            tracker.lastTopEntryIndex = top.key
+            if top.key != model.activeEntryIndex {
+                DispatchQueue.main.async { model.noteVisibleEntry(top.key) }
+            }
+        }
+
+        guard tracker.hasScrolledContent, !tracker.autoAdvanceLocked else { return }
+
+        // Content end: the last card's bottom is inside the viewport while the
+        // top of the content has scrolled away. The whole chapter is rendered,
+        // so crossing the end means the next chapter.
+        if last.value.maxY <= tracker.viewportHeight, first.value.minY < -2 {
+            tracker.autoAdvanceLocked = true
+            if let next = model.nextChapterNumber(), model.hasNextChapter() {
+                DispatchQueue.main.async {
+                    model.loadChapter(next, entryIndex: 0)
+                }
+            }
+        } else if first.value.minY > 8, top.key == first.key, canRetreat {
+            // Pulled past the top of the content (rubber-band overscroll).
+            tracker.autoAdvanceLocked = true
+            DispatchQueue.main.async {
+                model.jumpToPrevEntry(fromIndex: 0)
+            }
+        }
+    }
+
+    /// Is there a chapter before the current position that the top edge can
+    /// scroll back to?
+    private var canRetreat: Bool {
+        model.hasPrevChapter()
     }
 
     var body: some View {
@@ -791,6 +902,14 @@ struct ReaderView: View {
                                         onCopy: { model.copyWithCitation(entry) },
                                         onToggleBookmark: { model.toggleBookmark(for: entry) }
                                     )
+                                    .background(
+                                        GeometryReader { geo in
+                                            Color.clear.preference(
+                                                key: ReaderEntryFramesKey.self,
+                                                value: [entry.entryIndex: geo.frame(in: .named(readerScrollSpace))]
+                                            )
+                                        }
+                                    )
                                     .id(entry.entryIndex)
                                 }
 
@@ -821,8 +940,25 @@ struct ReaderView: View {
                             .padding(20)
                             .frame(maxWidth: .infinity)
                         }
+                        .coordinateSpace(name: readerScrollSpace)
+                        .background(
+                            GeometryReader { geo in
+                                Color.clear
+                                    .onAppear { tracker.viewportHeight = geo.size.height }
+                                    .onChange(of: geo.size.height) { h in
+                                        tracker.viewportHeight = h
+                                        // A resize can make the content end visible
+                                        // without scrolling; don't treat it as one.
+                                        resetScrollTracking()
+                                    }
+                            }
+                        )
+                        .onPreferenceChange(ReaderEntryFramesKey.self) { frames in
+                            handleEntryFrames(frames)
+                        }
                         .onChange(of: model.scrollTargetIndex) { target in
                             if let target {
+                                suppressScrollFollowing()
                                 proxy.scrollTo(target, anchor: .top)
                                 if model.pendingScrollEntryIndex != nil {
                                     model.pendingScrollEntryIndex = nil
@@ -831,6 +967,7 @@ struct ReaderView: View {
                         }
                         .onChange(of: model.activePada) { _ in
                             if let pending = model.pendingScrollEntryIndex {
+                                suppressScrollFollowing()
                                 DispatchQueue.main.async {
                                     proxy.scrollTo(pending, anchor: .top)
                                     if model.pendingScrollEntryIndex != nil {
@@ -840,6 +977,7 @@ struct ReaderView: View {
                             }
                         }
                         .onChange(of: model.entries) { _ in
+                            suppressScrollFollowing()
                             if let pending = model.pendingScrollEntryIndex {
                                 DispatchQueue.main.async {
                                     proxy.scrollTo(pending, anchor: .top)
@@ -851,6 +989,7 @@ struct ReaderView: View {
                         }
                         .onAppear {
                             if let pending = model.pendingScrollEntryIndex ?? model.scrollTargetIndex {
+                                suppressScrollFollowing()
                                 DispatchQueue.main.async {
                                     proxy.scrollTo(pending, anchor: .top)
                                     if model.pendingScrollEntryIndex != nil {

@@ -9,6 +9,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -41,16 +42,23 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.advaitagranthaah.reader.data.DEFAULT_SEPIA_WARMTH
@@ -60,7 +68,11 @@ import com.advaitagranthaah.reader.model.ReadingTheme
 import com.advaitagranthaah.reader.model.ScriptureBook
 import com.advaitagranthaah.reader.model.TeekaOption
 import com.advaitagranthaah.reader.model.VerseEntry
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -71,7 +83,83 @@ private data class BookSearchHit(
     val entry: VerseEntry
 )
 
-private enum class CopyMode { VISIBLE, MANTRA, MANTRA_WITH_TEEKA, BRAHMANA }
+private enum class CopyMode { VISIBLE, MANTRA, MANTRA_WITH_TEEKA, SECTION, DIVISION }
+
+private const val MAX_CLIP_BYTES = 600_000
+
+private data class OversizedCopy(
+    val fullText: String,
+    val scopeSa: String,
+    val scopeEn: String,
+    val sizeMb: String,
+    val fallbackText: String?,
+    val fallbackScopeSa: String,
+    val fallbackScopeEn: String,
+    val suggestedFileName: String
+)
+
+/** English label for a division using the grantha's own word (khanda, adhyaya, …). */
+private fun divisionMenuUnitEn(saUnit: String): String = when (saUnit) {
+    "अध्यायः" -> "adhyaya"
+    "खण्डः" -> "khanda"
+    "विभागः" -> "part"
+    "प्रश्नः" -> "prashna"
+    "मुण्डकम्" -> "mundaka"
+    "वल्ली" -> "valli"
+    "परिच्छेदः" -> "pariccheda"
+    "प्रकरणम्" -> "prakarana"
+    "स्तोत्रम्" -> "stotra"
+    "सूत्रम्" -> "sutra"
+    else -> "section"
+}
+
+private val BRAHMANA_BOOK_IDS = setOf("brihadaranyaka", "chandogya", "aitareya")
+
+/** Mutable bookkeeping for the nested-scroll page boundary gesture. */
+private class PageOverscrollTracker {
+    var accumulated = 0f
+    var direction = 0
+    var triggered = false
+
+    fun reset() {
+        accumulated = 0f
+        direction = 0
+        triggered = false
+    }
+}
+
+private fun innerSectionUnitSa(bookId: String, subSection: String): String = when {
+    bookId == "brahmasutra" -> "पादः"
+    bookId in BRAHMANA_BOOK_IDS -> "ब्राह्मणम्"
+    bookId == "taittiriya" -> "अनुवाकः"
+    subSection.contains("ब्राह्मण") -> "ब्राह्मणम्"
+    subSection.contains("पाद") -> "पादः"
+    subSection.contains("वल्ली") -> "वल्ली"
+    subSection.contains("खण्ड") -> "खण्डः"
+    subSection.contains("प्रश्न") -> "प्रश्नः"
+    subSection.contains("विभाग") -> "विभागः"
+    else -> "विभागः"
+}
+
+private fun innerSectionUnitEn(bookId: String, subSection: String): String = when {
+    bookId == "brahmasutra" -> "pada"
+    bookId in BRAHMANA_BOOK_IDS -> "brahmana"
+    bookId == "taittiriya" -> "anuvaka"
+    subSection.contains("ब्राह्मण") -> "brahmana"
+    subSection.contains("पाद") -> "pada"
+    subSection.contains("वल्ली") -> "valli"
+    subSection.contains("खण्ड") -> "khanda"
+    subSection.contains("प्रश्न") -> "question"
+    subSection.contains("विभाग") -> "section"
+    else -> "section"
+}
+
+/** "Whole <unit>" in Sanskrit, agreeing with the unit's gender. */
+private fun wholeSa(unitSa: String): String = when {
+    unitSa.endsWith("म्") -> "पूर्णं $unitSa"
+    unitSa.endsWith("ी") -> "पूर्णा $unitSa"
+    else -> "पूर्णः $unitSa"
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -97,6 +185,8 @@ fun ReaderScreen(
     onToggleBookmark: (BookmarkItem) -> Unit,
     tapZonesEnabled: Boolean = true,
     onTapZonesEnabledChanged: (Boolean) -> Unit = {},
+    pageAnimationEnabled: Boolean = false,
+    onPageAnimationEnabledChanged: (Boolean) -> Unit = {},
     volumeKeysEnabled: Boolean = false,
     onVolumeKeysEnabledChanged: (Boolean) -> Unit = {},
     keepScreenOn: Boolean = false,
@@ -157,6 +247,29 @@ fun ReaderScreen(
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
     val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
+    var oversizedCopy by remember { mutableStateOf<OversizedCopy?>(null) }
+    var pendingSaveText by remember { mutableStateOf<String?>(null) }
+    val saveTextLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri ->
+        val text = pendingSaveText
+        pendingSaveText = null
+        if (uri != null && text != null) {
+            scope.launch {
+                val saved = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(uri)?.use {
+                            it.write(text.toByteArray(Charsets.UTF_8))
+                        }
+                    }.isSuccess
+                }
+                snackbarHostState.showSnackbar(
+                    t(lang, if (saved) "रक्षितम्" else "रक्षणं न जातम्", if (saved) "Saved" else "Could not save")
+                )
+            }
+        }
+    }
 
     val chapter = book.chapters.find { it.number == currentChapterNum } ?: book.chapters.firstOrNull()
 
@@ -267,14 +380,87 @@ fun ReaderScreen(
         return if (viewport > 0f) viewport * 0.9f else 0f
     }
 
-    fun scrollPageBy(forward: Boolean) {
+    fun advancePage(forward: Boolean) {
         val delta = pageStepPx()
-        if (delta <= 0f) return
-        scope.launch { listState.animateScrollBy(if (forward) delta else -delta) }
+        if (forward) {
+            if (listState.canScrollForward) {
+                if (delta > 0f) {
+                    scope.launch {
+                        if (pageAnimationEnabled) listState.animateScrollBy(delta)
+                        else listState.scrollBy(delta)
+                    }
+                }
+            } else {
+                val index = book.chapters.indexOfFirst { it.number == currentChapterNum }
+                val next = book.chapters.getOrNull(index + 1)
+                if (next != null) {
+                    pendingScrollEntryId = next.entries.firstOrNull()?.id
+                    currentChapterNum = next.number
+                }
+            }
+        } else {
+            if (listState.canScrollBackward) {
+                if (delta > 0f) {
+                    scope.launch {
+                        if (pageAnimationEnabled) listState.animateScrollBy(-delta)
+                        else listState.scrollBy(-delta)
+                    }
+                }
+            } else {
+                val index = book.chapters.indexOfFirst { it.number == currentChapterNum }
+                val prev = book.chapters.getOrNull(index - 1)
+                if (prev != null) {
+                    pendingScrollEntryId = prev.entries.lastOrNull()?.id
+                    currentChapterNum = prev.number
+                }
+            }
+        }
     }
 
-    val canPageBackward by remember { derivedStateOf { listState.canScrollBackward } }
-    val canPageForward by remember { derivedStateOf { listState.canScrollForward } }
+    val canPageBackward by remember {
+        derivedStateOf { listState.canScrollBackward || currentChapterNum > 1 }
+    }
+    val canPageForward by remember {
+        derivedStateOf { listState.canScrollForward || currentChapterNum < book.chapters.size }
+    }
+
+    // Finger-scroll edge hand-off: once the chapter's list cannot scroll further,
+    // accumulate ~72 px of unconsumed drag before turning to the adjacent chapter.
+    val overscrollThresholdPx = with(LocalDensity.current) { 72.dp.toPx() }
+    val overscrollTracker = remember { PageOverscrollTracker() }
+    val latestAdvancePage by rememberUpdatedState<(Boolean) -> Unit> { forward ->
+        advancePage(forward)
+    }
+    LaunchedEffect(currentChapterNum) { overscrollTracker.reset() }
+
+    val pageOverscrollConnection = remember(overscrollThresholdPx) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                if (source != NestedScrollSource.Drag || available.y == 0f) return Offset.Zero
+                if (overscrollTracker.triggered) return Offset.Zero
+                val direction = if (available.y < 0f) -1 else 1
+                if (overscrollTracker.direction != 0 && overscrollTracker.direction != direction) {
+                    overscrollTracker.accumulated = 0f
+                }
+                overscrollTracker.direction = direction
+                overscrollTracker.accumulated += kotlin.math.abs(available.y)
+                if (overscrollTracker.accumulated >= overscrollThresholdPx) {
+                    overscrollTracker.triggered = true
+                    latestAdvancePage(direction < 0)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                overscrollTracker.reset()
+                return Velocity.Zero
+            }
+        }
+    }
 
     fun teekaContentFor(source: VerseEntry, opt: TeekaOption): String =
         source.teekas[opt.id]
@@ -306,10 +492,20 @@ fun ReaderScreen(
         }
     }.trim()
 
+    fun formatEntriesForCopy(list: List<VerseEntry>): String =
+        list.joinToString("\n\n") { sectionEntry ->
+            val header = listOfNotNull(
+                sectionEntry.adhikarana.takeIf { it.isNotBlank() },
+                sectionEntry.heading.takeIf { it.isNotBlank() }
+            ).joinToString(" • ")
+            val block = buildEntryBlock(sectionEntry, true, true, true)
+            if (header.isNotBlank()) "$header\n$block" else block
+        }
+
     fun buildCopyText(
         mode: CopyMode,
         source: VerseEntry,
-        sectionEntries: List<VerseEntry>,
+        chapterEntries: List<VerseEntry>,
         collapsed: Boolean
     ): String {
         val body = when (mode) {
@@ -326,17 +522,91 @@ fun ReaderScreen(
             }
             CopyMode.MANTRA -> buildEntryBlock(source, true, true, false)
             CopyMode.MANTRA_WITH_TEEKA -> buildEntryBlock(source, true, true, true)
-            CopyMode.BRAHMANA -> sectionEntries.joinToString("\n\n") { sectionEntry ->
-                val header = listOfNotNull(
-                    sectionEntry.adhikarana.takeIf { it.isNotBlank() },
-                    sectionEntry.heading.takeIf { it.isNotBlank() }
-                ).joinToString(" • ")
-                val block = buildEntryBlock(sectionEntry, true, true, true)
-                if (header.isNotBlank()) "$header\n$block" else block
-            }
+            CopyMode.SECTION -> formatEntriesForCopy(
+                if (source.subSection.isNotBlank()) {
+                    chapterEntries.filter { it.subSection == source.subSection }
+                } else {
+                    emptyList()
+                }
+            )
+            CopyMode.DIVISION -> formatEntriesForCopy(chapterEntries)
         }
         if (body.isBlank()) return ""
         return "$body\n\n— ${book.titleSa} (${source.heading})"
+    }
+
+    fun isOverBudget(text: String): Boolean =
+        text.isNotBlank() && maxOf(text.toByteArray(Charsets.UTF_8).size, text.length * 2) > MAX_CLIP_BYTES
+
+    fun scopeLabels(mode: CopyMode, source: VerseEntry): Pair<String, String> = when (mode) {
+        CopyMode.VISIBLE -> "दृश्यः पाठः" to "visible text"
+        CopyMode.MANTRA -> "पूर्णः मन्त्रः" to "whole mantra"
+        CopyMode.MANTRA_WITH_TEEKA -> "मन्त्रः + टीका" to "mantra + commentary"
+        CopyMode.SECTION -> {
+            val sa = innerSectionUnitSa(book.id, source.subSection)
+            wholeSa(sa) to "whole " + innerSectionUnitEn(book.id, source.subSection)
+        }
+        CopyMode.DIVISION -> {
+            val sa = book.divisionSingular()
+            wholeSa(sa) to "whole " + divisionMenuUnitEn(sa)
+        }
+    }
+
+    fun nextSmallerMode(mode: CopyMode, source: VerseEntry): CopyMode? = when (mode) {
+        CopyMode.DIVISION -> if (source.subSection.isNotBlank()) CopyMode.SECTION else CopyMode.MANTRA_WITH_TEEKA
+        CopyMode.SECTION -> CopyMode.MANTRA_WITH_TEEKA
+        CopyMode.MANTRA_WITH_TEEKA -> CopyMode.MANTRA
+        CopyMode.MANTRA -> CopyMode.VISIBLE
+        CopyMode.VISIBLE -> null
+    }
+
+    fun textForMode(mode: CopyMode, source: VerseEntry, collapsed: Boolean): String =
+        buildCopyText(mode, source, entries, collapsed)
+
+    fun copyTextNow(text: String) {
+        if (text.isBlank()) return
+        val ok = runCatching { clipboard.setText(AnnotatedString(text)) }.isSuccess
+        scope.launch {
+            snackbarHostState.showSnackbar(
+                t(lang, if (ok) "प्रतिलिपितम्" else "प्रतिलिपिः न जाता", if (ok) "Copied" else "Could not copy")
+            )
+        }
+    }
+
+    fun requestCopy(mode: CopyMode, source: VerseEntry, collapsed: Boolean) {
+        val text = textForMode(mode, source, collapsed)
+        if (text.isBlank()) return
+        if (!isOverBudget(text) && runCatching { clipboard.setText(AnnotatedString(text)) }.isSuccess) {
+            scope.launch { snackbarHostState.showSnackbar(t(lang, "प्रतिलिपितम्", "Copied")) }
+            return
+        }
+        var candidate = nextSmallerMode(mode, source)
+        var fallbackText: String? = null
+        var fallbackMode: CopyMode? = null
+        while (candidate != null) {
+            val t = textForMode(candidate, source, collapsed)
+            if (t.isNotBlank() && !isOverBudget(t)) {
+                fallbackText = t
+                fallbackMode = candidate
+                break
+            }
+            candidate = nextSmallerMode(candidate, source)
+        }
+        val (scopeSa, scopeEn) = scopeLabels(mode, source)
+        val bytes = maxOf(text.toByteArray(Charsets.UTF_8).size, text.length * 2)
+        val fb = fallbackMode?.let { scopeLabels(it, source) }
+        oversizedCopy = OversizedCopy(
+            fullText = text,
+            scopeSa = scopeSa,
+            scopeEn = scopeEn,
+            sizeMb = "%.1f".format(bytes / 1_048_576.0),
+            fallbackText = fallbackText,
+            fallbackScopeSa = fb?.first ?: "",
+            fallbackScopeEn = fb?.second ?: "",
+            suggestedFileName = (book.titleEn.ifBlank { book.id } + " - " + scopeEn + ".txt")
+                .replace('/', '-')
+                .replace(':', '-')
+        )
     }
 
     fun jumpToEntryInChapter(chapNum: Int, entryId: String, highlightQuery: String? = null) {
@@ -369,7 +639,7 @@ fun ReaderScreen(
     // preference is enabled. Refreshed every recomposition so it never goes stale.
     SideEffect {
         onPageTurnHandlerChanged { forward ->
-            scrollPageBy(forward)
+            advancePage(forward)
         }
     }
     DisposableEffect(Unit) {
@@ -596,11 +866,11 @@ fun ReaderScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                TextButton(onClick = { scrollPageBy(false) }, enabled = canPageBackward) {
+                                TextButton(onClick = { advancePage(false) }, enabled = canPageBackward) {
                                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null)
                                     Text(t(lang, "पूर्वः", "Previous"))
                                 }
-                                TextButton(onClick = { scrollPageBy(true) }, enabled = canPageForward) {
+                                TextButton(onClick = { advancePage(true) }, enabled = canPageForward) {
                                     Text(t(lang, "अग्रिमः", "Next"))
                                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
                                 }
@@ -728,11 +998,11 @@ fun ReaderScreen(
                     when {
                         tapZonesEnabled && x < width * 0.25f -> {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            scrollPageBy(false)
+                            advancePage(false)
                         }
                         tapZonesEnabled && x > width * 0.75f -> {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            scrollPageBy(true)
+                            advancePage(true)
                         }
                         x >= width * 0.25f && x <= width * 0.75f -> {
                             barsVisible = !barsVisible
@@ -774,6 +1044,7 @@ fun ReaderScreen(
                         modifier = Modifier
                             .widthIn(max = maxCardWidth)
                             .fillMaxSize()
+                            .nestedScroll(pageOverscrollConnection)
                     ) {
                         itemsIndexed(entries, key = { _, entry -> entry.id }) { index, entry ->
                             val isBookmarked = bookmarks.any {
@@ -811,6 +1082,18 @@ fun ReaderScreen(
                                 hasNextAdhikarana = hasNextAdh,
                                 hasPrevVerse = hasPrevVerse,
                                 hasNextVerse = hasNextVerse,
+                                sectionUnitSa = if (entry.subSection.isNotBlank()) {
+                                    innerSectionUnitSa(book.id, entry.subSection)
+                                } else {
+                                    null
+                                },
+                                sectionUnitEn = if (entry.subSection.isNotBlank()) {
+                                    innerSectionUnitEn(book.id, entry.subSection)
+                                } else {
+                                    null
+                                },
+                                divisionUnitSa = book.divisionSingular(),
+                                divisionUnitEn = divisionMenuUnitEn(book.divisionSingular()),
                                 onJumpPrevAdhikarana = { jumpToPrevAdhikaranam(index) },
                                 onJumpNextAdhikarana = { jumpToNextAdhikaranam(index) },
                                 onJumpPrevVerse = { jumpToPrevVerse(index) },
@@ -822,22 +1105,7 @@ fun ReaderScreen(
                                         collapsedEntries + entry.id
                                     }
                                 },
-                                onCopy = { mode ->
-                                    val sectionEntries = if (entry.subSection.isNotBlank()) {
-                                        entries.filter { it.subSection == entry.subSection }
-                                    } else {
-                                        entries
-                                    }
-                                    val copied = buildCopyText(mode, entry, sectionEntries, isCollapsed)
-                                    if (copied.isNotBlank()) {
-                                        clipboard.setText(AnnotatedString(copied))
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar(
-                                                t(lang, "प्रतिलिपितम्", "Copied")
-                                            )
-                                        }
-                                    }
-                                },
+                                onCopy = { mode -> requestCopy(mode, entry, isCollapsed) },
                                 onToggleBookmark = {
                                     onToggleBookmark(
                                         BookmarkItem(
@@ -918,6 +1186,8 @@ fun ReaderScreen(
             onLineSpacingChanged = onLineSpacingChanged,
             tapZonesEnabled = tapZonesEnabled,
             onTapZonesEnabledChanged = onTapZonesEnabledChanged,
+            pageAnimationEnabled = pageAnimationEnabled,
+            onPageAnimationEnabledChanged = onPageAnimationEnabledChanged,
             volumeKeysEnabled = volumeKeysEnabled,
             onVolumeKeysEnabledChanged = onVolumeKeysEnabledChanged,
             keepScreenOn = keepScreenOn,
@@ -946,6 +1216,51 @@ fun ReaderScreen(
                 sideBySide = updated.sideBySide
             },
             onDismiss = { showSettingsSheet = false }
+        )
+    }
+
+    oversizedCopy?.let { oc ->
+        AlertDialog(
+            onDismissRequest = { oversizedCopy = null },
+            title = { Text(t(lang, "प्रतिलिप्यै अतिविशालम्", "Too large to copy")) },
+            text = {
+                Text(
+                    t(
+                        lang,
+                        "एतत् ${oc.scopeSa} ≈ ${oc.sizeMb} MB; Android-प्रतिलिपिः ≈ १ MB। लघुतरं भागं प्रतिलिपिं कुरुत वा फ़ाइल रूपेण रक्षतु।",
+                        "This ${oc.scopeEn} is about ${oc.sizeMb} MB. Android's clipboard holds about 1 MB. Copy a smaller scope, or save it as a text file."
+                    )
+                )
+            },
+            confirmButton = {
+                if (oc.fallbackText != null) {
+                    TextButton(
+                        onClick = {
+                            val text = oc.fallbackText
+                            oversizedCopy = null
+                            if (text != null) copyTextNow(text)
+                        }
+                    ) {
+                        Text(t(lang, "लघुतरं भागं प्रतिलिपि (${oc.fallbackScopeSa})", "Copy smaller scope (${oc.fallbackScopeEn})"))
+                    }
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(
+                        onClick = {
+                            pendingSaveText = oc.fullText
+                            saveTextLauncher.launch(oc.suggestedFileName)
+                            oversizedCopy = null
+                        }
+                    ) {
+                        Text(t(lang, "फ़ाइल रूपेण रक्षतु…", "Save as .txt…"))
+                    }
+                    TextButton(onClick = { oversizedCopy = null }) {
+                        Text(t(lang, "निरस्तम्", "Cancel"))
+                    }
+                }
+            }
         )
     }
 
@@ -1223,6 +1538,10 @@ private fun VerseCard(
     hasNextAdhikarana: Boolean,
     hasPrevVerse: Boolean,
     hasNextVerse: Boolean,
+    sectionUnitSa: String?,
+    sectionUnitEn: String?,
+    divisionUnitSa: String,
+    divisionUnitEn: String,
     onJumpPrevAdhikarana: () -> Unit,
     onJumpNextAdhikarana: () -> Unit,
     onJumpPrevVerse: () -> Unit,
@@ -1372,11 +1691,26 @@ private fun VerseCard(
                                     onCopy(CopyMode.MANTRA_WITH_TEEKA)
                                 }
                             )
+                            if (sectionUnitSa != null && sectionUnitEn != null) {
+                                val sectionSa = sectionUnitSa
+                                val sectionEn = sectionUnitEn
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(t(lang, wholeSa(sectionSa), "Whole $sectionEn"))
+                                    },
+                                    onClick = {
+                                        showCopyMenu = false
+                                        onCopy(CopyMode.SECTION)
+                                    }
+                                )
+                            }
                             DropdownMenuItem(
-                                text = { Text(t(lang, "पूर्णं ब्राह्मणम्", "Whole brahmana")) },
+                                text = {
+                                    Text(t(lang, wholeSa(divisionUnitSa), "Whole $divisionUnitEn"))
+                                },
                                 onClick = {
                                     showCopyMenu = false
-                                    onCopy(CopyMode.BRAHMANA)
+                                    onCopy(CopyMode.DIVISION)
                                 }
                             )
                         }
@@ -1546,6 +1880,8 @@ fun ReadingSettingsSheet(
     onLineSpacingChanged: (Float) -> Unit,
     tapZonesEnabled: Boolean,
     onTapZonesEnabledChanged: (Boolean) -> Unit,
+    pageAnimationEnabled: Boolean = false,
+    onPageAnimationEnabledChanged: (Boolean) -> Unit = {},
     volumeKeysEnabled: Boolean,
     onVolumeKeysEnabledChanged: (Boolean) -> Unit,
     keepScreenOn: Boolean,
@@ -1625,6 +1961,17 @@ fun ReadingSettingsSheet(
                 label = t(lang, "स्पर्श-क्षेत्राणि", "Tap zones"),
                 checked = tapZonesEnabled,
                 onCheckedChange = onTapZonesEnabledChanged
+            )
+            SettingsSwitchRow(
+                label = t(lang, "पृष्ठ-परिवर्तन-चलनम्", "Animate page turns"),
+                checked = pageAnimationEnabled,
+                onCheckedChange = onPageAnimationEnabledChanged
+            )
+            Text(
+                t(lang, "न = तत्क्षणम्", "Off = instant"),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 4.dp)
             )
             SettingsSwitchRow(
                 label = t(lang, "शब्द-कुञ्जिकाः", "Volume keys"),
@@ -1712,8 +2059,7 @@ fun ReadingSettingsSheet(
                             "पत्र-च्छाया : ${(sepiaWarmth * 100).toInt()}%",
                             "Sepia warmth: ${(sepiaWarmth * 100).toInt()}%"
                         ),
-                        style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.weight(1f)
+                        style = MaterialTheme.typography.labelLarge
                     )
                     IconButton(
                         onClick = { onSepiaWarmthChanged(DEFAULT_SEPIA_WARMTH) },
@@ -1730,6 +2076,7 @@ fun ReadingSettingsSheet(
                             modifier = Modifier.size(16.dp)
                         )
                     }
+                    Spacer(Modifier.weight(1f))
                 }
                 Slider(
                     value = sepiaWarmth,

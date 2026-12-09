@@ -120,6 +120,33 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Called by the reader as the user scrolls. Moves the sidebar highlight and
+    /// the active pada to whatever entry is at the top of the viewport, and
+    /// remembers the position, without scheduling any programmatic scroll (so it
+    /// never fights the user).
+    func noteVisibleEntry(_ idx: Int) {
+        guard entries.contains(where: { $0.entryIndex == idx }) else { return }
+
+        var changed = false
+        if activeEntryIndex != idx {
+            activeEntryIndex = idx
+            changed = true
+        }
+        if let item = toc.first(where: { $0.entryIndex == idx }),
+           !item.subSection.isEmpty,
+           activePada != item.subSection {
+            activePada = item.subSection
+            changed = true
+        }
+
+        guard changed, let book = activeBook else { return }
+        let rs = ReadingState(bookId: book.id, chapterNumber: activeChapterNum, entryIndex: idx)
+        if readingState != rs {
+            db.saveReadingState(rs)
+            readingState = rs
+        }
+    }
+
     func hasNextChapter() -> Bool {
         guard let idx = chapters.firstIndex(where: { $0.number == activeChapterNum }) else { return false }
         return idx + 1 < chapters.count

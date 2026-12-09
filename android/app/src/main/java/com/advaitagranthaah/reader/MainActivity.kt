@@ -87,6 +87,7 @@ class MainActivity : ComponentActivity() {
                 mutableStateOf(if (repo.getUiLanguage() == "en") UiLanguage.EN else UiLanguage.SA)
             }
             var tapZonesEnabled by remember { mutableStateOf(repo.getTapZonesEnabled()) }
+            var pageAnimationEnabled by remember { mutableStateOf(repo.getPageAnimation()) }
             var volumeKeysEnabled by remember { mutableStateOf(repo.getVolumeKeysEnabled()) }
             var keepScreenOn by remember { mutableStateOf(repo.getKeepScreenOn()) }
             var hideTopBar by remember { mutableStateOf(repo.getHideTopBar()) }
@@ -269,6 +270,11 @@ class MainActivity : ComponentActivity() {
                                 tapZonesEnabled = enabled
                                 repo.saveTapZonesEnabled(enabled)
                             },
+                            pageAnimationEnabled = pageAnimationEnabled,
+                            onPageAnimationEnabledChanged = { enabled ->
+                                pageAnimationEnabled = enabled
+                                repo.savePageAnimation(enabled)
+                            },
                             volumeKeysEnabled = volumeKeysEnabled,
                             onVolumeKeysEnabledChanged = { enabled ->
                                 volumeKeysEnabled = enabled
@@ -394,6 +400,11 @@ class MainActivity : ComponentActivity() {
                             onTapZonesEnabledChanged = { enabled ->
                                 tapZonesEnabled = enabled
                                 repo.saveTapZonesEnabled(enabled)
+                            },
+                            pageAnimationEnabled = pageAnimationEnabled,
+                            onPageAnimationEnabledChanged = { enabled ->
+                                pageAnimationEnabled = enabled
+                                repo.savePageAnimation(enabled)
                             },
                             volumeKeysEnabled = volumeKeysEnabled,
                             onVolumeKeysEnabledChanged = { enabled ->
