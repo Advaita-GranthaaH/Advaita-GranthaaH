@@ -25,9 +25,6 @@ enum class OrientationLock(val code: String) {
     }
 }
 
-/** How many search hits one query returns before it stops scanning. */
-const val SEARCH_RESULT_CAP = 500
-
 const val DEFAULT_SEPIA_WARMTH = 0.15f
 const val DEFAULT_FONT_SIZE = 18f
 const val DEFAULT_LINE_SPACING = 1.55f
@@ -154,14 +151,10 @@ class OfflineRepository(private val context: Context) {
         }
     }
 
-    fun searchAllBooks(
-        catalog: List<CatalogItem>,
-        rawQuery: String,
-        maxResults: Int = SEARCH_RESULT_CAP
-    ): List<GlobalSearchHit> {
+    fun searchAllBooks(catalog: List<CatalogItem>, rawQuery: String): List<GlobalSearchHit> {
         val query = rawQuery.trim()
         if (query.length < 2) return emptyList()
-        val hits = ArrayList<GlobalSearchHit>(maxResults)
+        val hits = ArrayList<GlobalSearchHit>()
         for (item in catalog) {
             val book = loadBook(item.file) ?: continue
             for (ch in book.chapters) {
@@ -174,7 +167,6 @@ class OfflineRepository(private val context: Context) {
                         entry.adhikarana.contains(query, ignoreCase = true)
                     if (matched) {
                         hits.add(GlobalSearchHit(item, ch.number, ch.titleSa, entry))
-                        if (hits.size >= maxResults) return hits
                     }
                 }
             }
