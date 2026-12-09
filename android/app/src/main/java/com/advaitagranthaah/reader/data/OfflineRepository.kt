@@ -211,6 +211,10 @@ class OfflineRepository(private val context: Context) {
     fun saveTapZonesEnabled(enabled: Boolean) =
         prefs.edit().putBoolean("reader_tap_zones", enabled).apply()
 
+    fun getPageAnimation(): Boolean = prefs.getBoolean("reader_page_animation", false)
+    fun savePageAnimation(enabled: Boolean) =
+        prefs.edit().putBoolean("reader_page_animation", enabled).apply()
+
     fun getVolumeKeysEnabled(): Boolean = prefs.getBoolean("reader_volume_keys", false)
     fun saveVolumeKeysEnabled(enabled: Boolean) =
         prefs.edit().putBoolean("reader_volume_keys", enabled).apply()
