@@ -73,15 +73,17 @@ public partial class MainWindow : Window
     private Button? _sideToggleBtn;
     private readonly List<(string Id, string NameSa, Button Btn)> _teekaOptionBtns = [];
     private readonly List<(string Pada, Button Btn)> _padaOptionBtns = [];
+    private List<(int Number, Button Btn)> _chapterPillBtns = [];
+    private StackPanel? _padaStack;
+    private ScrollViewer? _padaScroll;
     private readonly List<Action<WpfPalette>> _readerPaletteUpdaters = [];
 
     // Scroll-follow state: highlight the top-most visible entry as the user
     // scrolls, without ever forcing a scroll. Programmatic jumps suppress the
-    // follow until layout settles, and edge wheel gestures advance chapters.
+    // follow until layout settles.
     private bool _suppressScrollFollow;
     private bool _inScrollFollow;
-    private int _lastFollowedEntryIndex = -1;
-    private bool _advancing;
+    private int _lastFollowedFlatIndex = -1;
 
     // Aa Popover live controls (updated in-place so slider drags never lose capture)
     private Border? _aaCard;
@@ -290,48 +292,42 @@ public partial class MainWindow : Window
         _toastTimer.Start();
     }
 
-    private void OnScrollToEntryRequested(int entryIndex)
+    private void OnScrollToEntryRequested(int flatIndex)
     {
-        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => ScrollReaderToEntry(entryIndex));
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => ScrollReaderToEntry(flatIndex));
     }
 
-    private void ScrollReaderToEntry(int entryIndex)
+    private void ScrollReaderToEntry(int flatIndex)
     {
         if (_entriesListBox is null || _readerItems.Count == 0) return;
 
         // A programmatic jump must not be mistaken for user scrolling; ignore
         // ScrollChanged until layout has settled (next Loaded pass).
         _suppressScrollFollow = true;
+        _lastFollowedFlatIndex = flatIndex;
         try
         {
-            var target = _readerItems.OfType<ReaderEntryHeaderRow>().FirstOrDefault(x => x.EntryIndex == entryIndex);
+            var target = _readerItems.OfType<ReaderEntryHeaderRow>().FirstOrDefault(x => x.FlatIndex == flatIndex);
             if (target is not null)
             {
                 var scrollViewer = FindVisualChild<ScrollViewer>(_entriesListBox);
-                if (target.Position == 0 && scrollViewer is not null)
+                _entriesListBox.ScrollIntoView(target);
+                _entriesListBox.UpdateLayout();
+                if (scrollViewer is not null &&
+                    _entriesListBox.ItemContainerGenerator.ContainerFromItem(target) is FrameworkElement container)
                 {
-                    scrollViewer.ScrollToTop();
-                }
-                else
-                {
-                    _entriesListBox.ScrollIntoView(target);
-                    _entriesListBox.UpdateLayout();
-                    if (scrollViewer is not null &&
-                        _entriesListBox.ItemContainerGenerator.ContainerFromItem(target) is FrameworkElement container)
+                    var pos = container.TransformToAncestor(scrollViewer).Transform(new Point(0, 0));
+                    double desiredY = target.FlatIndex == 0 ? 0 : 12;
+                    if (Math.Abs(pos.Y - desiredY) > 2)
                     {
-                        var pos = container.TransformToAncestor(scrollViewer).Transform(new Point(0, 0));
-                        double desiredY = target.Position == 0 ? 0 : 12;
-                        if (Math.Abs(pos.Y - desiredY) > 2)
-                        {
-                            scrollViewer.ScrollToVerticalOffset(Math.Max(0, scrollViewer.VerticalOffset + pos.Y - desiredY));
-                        }
+                        scrollViewer.ScrollToVerticalOffset(Math.Max(0, scrollViewer.VerticalOffset + pos.Y - desiredY));
                     }
                 }
             }
 
             if (_tocListBox is not null)
             {
-                var tocTarget = _tocItems.FirstOrDefault(t => t.Item.EntryIndex == entryIndex);
+                var tocTarget = _tocItems.FirstOrDefault(t => t.FlatIndex == flatIndex);
                 if (tocTarget is not null)
                 {
                     _tocListBox.ScrollIntoView(tocTarget);
@@ -355,24 +351,74 @@ public partial class MainWindow : Window
         if (scrollViewer is null || !ReferenceEquals(e.OriginalSource, scrollViewer)) return;
 
         int idx = GetTopVisibleEntryIndex();
-        if (idx == _lastFollowedEntryIndex) return;
-        _lastFollowedEntryIndex = idx;
+        if (idx == _lastFollowedFlatIndex) return;
+        _lastFollowedFlatIndex = idx;
 
         _inScrollFollow = true;
         try
         {
-            var padaBefore = _state.ActivePada;
-            _state.NoteVisibleEntry(idx);
+            int chapBefore = _state.ActiveChapterNum;
+            string padaBefore = _state.ActivePada;
+            _state.NoteVisibleFlatIndex(idx);
             _readerStyle?.SetActiveEntryIndex(idx);
-            RefreshPadaPills();
-            // macOS re-filters the left list by the active pada as you scroll;
-            // keep Windows at parity.
-            if (_state.ActivePada != padaBefore) RefreshTocFilter();
+            RefreshSidebarAfterScroll(chapBefore, padaBefore);
         }
         finally
         {
             _inScrollFollow = false;
         }
+    }
+
+    /// <summary>
+    /// Keeps the sidebar in step with scroll-follow: crossing into another
+    /// chapter rebuilds the chapter TOC + pada pills, while a pada change just
+    /// re-filters the TOC and refreshes the pada highlights (macOS parity).
+    /// </summary>
+    private void RefreshSidebarAfterScroll(int chapterBefore, string padaBefore)
+    {
+        if (_state.ActiveChapterNum != chapterBefore)
+        {
+            RefreshChapterSidebar();
+            return;
+        }
+        RefreshPadaPills();
+        if (_state.ActivePada != padaBefore) RefreshTocFilter();
+    }
+
+    /// <summary>Rebuilds the chapter-scoped sidebar pieces after a chapter change.</summary>
+    private void RefreshChapterSidebar()
+    {
+        var pal = CurrentPalette;
+
+        foreach (var (num, btn) in _chapterPillBtns)
+        {
+            UiHelpers.UpdatePillButton(btn, null, pal, active: num == _state.ActiveChapterNum);
+        }
+
+        if (_padaStack is not null)
+        {
+            _padaStack.Children.Clear();
+            _padaOptionBtns.Clear();
+            foreach (var pada in _state.Padas)
+            {
+                BuildPadaPill(pada, pal);
+            }
+        }
+        if (_padaScroll is not null)
+        {
+            _padaScroll.Visibility = _state.Padas.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        RebuildTocItems();
+    }
+
+    private void RebuildTocItems()
+    {
+        if (_tocListBox is null || _readerCardContext is null) return;
+        _tocItems = _state.GetVisibleToc()
+            .Select(t => new ReaderTocItem(t, _state.FlatIndexFor(_state.ActiveChapterNum, t.EntryIndex), _readerCardContext))
+            .ToList();
+        _tocListBox.ItemsSource = _tocItems;
     }
 
     /// <summary>Re-filter the TOC list to the active pada while scrolling (macOS parity).</summary>
@@ -394,63 +440,34 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnReaderPreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    private void BuildPadaPill(string pada, WpfPalette pal)
     {
-        if (_entriesListBox is null) return;
-        var book = _state.ActiveBook;
-        if (book is null) return;
-
-        // One gesture advances at most one chapter.
-        if (_advancing)
+        if (_padaStack is null) return;
+        bool active = pada == _state.ActivePada;
+        var pBtn = UiHelpers.CreatePillButton(
+            pada,
+            pal,
+            active: active,
+            solid: active,
+            fontSize: 11.5,
+            weight: FontWeights.SemiBold,
+            padding: new Thickness(10, 4, 10, 4),
+            cornerRadius: new CornerRadius(10));
+        pBtn.Margin = new Thickness(0, 0, 6, 0);
+        pBtn.Click += (_, _) =>
         {
-            e.Handled = true;
-            return;
-        }
-
-        var scrollViewer = FindVisualChild<ScrollViewer>(_entriesListBox);
-        if (scrollViewer is null) return;
-
-        if (e.Delta < 0)
-        {
-            // Wheel down at the very bottom: continue into the next chapter.
-            if (scrollViewer.VerticalOffset >= scrollViewer.ScrollableHeight - 0.5 &&
-                _state.HasNextChapter() && _state.NextChapterNumber() is int next)
-            {
-                BeginChapterAdvance(() => _state.LoadChapter(next, 0));
-                e.Handled = true;
-            }
-        }
-        else if (e.Delta > 0)
-        {
-            // Wheel up at the very top: return to the previous chapter's last entry.
-            if (scrollViewer.VerticalOffset <= 0.5 &&
-                _state.HasPrevChapter() && _state.PrevChapterNumber() is int prev)
-            {
-                BeginChapterAdvance(() =>
-                {
-                    var prevEntries = _state.Db.GetChapterEntries(book.Id, prev);
-                    int lastIdx = prevEntries.LastOrDefault()?.EntryIndex ?? 0;
-                    _state.LoadChapter(prev, lastIdx);
-                });
-                e.Handled = true;
-            }
-        }
-    }
-
-    private void BeginChapterAdvance(Action navigate)
-    {
-        _advancing = true;
-        navigate();
-        RenderAll();
-        // Unlock once the new chapter's layout (and its pending scroll) is done.
-        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => _advancing = false);
+            _state.SelectPada(pada);
+            RenderAll();
+        };
+        _padaOptionBtns.Add((pada, pBtn));
+        _padaStack.Children.Add(pBtn);
     }
 
     private int GetTopVisibleEntryIndex()
     {
-        if (_entriesListBox is null) return _state.ActiveEntryIndex;
+        if (_entriesListBox is null) return _state.ActiveFlatIndex;
         var scrollViewer = FindVisualChild<ScrollViewer>(_entriesListBox);
-        if (scrollViewer is null) return _state.ActiveEntryIndex;
+        if (scrollViewer is null) return _state.ActiveFlatIndex;
 
         foreach (var item in _readerItems)
         {
@@ -460,11 +477,11 @@ public partial class MainWindow : Window
                 var top = fe.TransformToAncestor(scrollViewer).Transform(new Point(0, 0)).Y;
                 if (top + fe.ActualHeight > 24)
                 {
-                    return row.EntryIndex;
+                    return row.FlatIndex;
                 }
             }
         }
-        return _state.ActiveEntryIndex;
+        return _state.ActiveFlatIndex;
     }
 
     private static T? FindVisualChild<T>(DependencyObject parent) where T : DependencyObject
@@ -519,10 +536,13 @@ public partial class MainWindow : Window
         _sideToggleBtn = null;
         _teekaOptionBtns.Clear();
         _padaOptionBtns.Clear();
+        _chapterPillBtns = [];
+        _padaStack = null;
+        _padaScroll = null;
         _readerPaletteUpdaters.Clear();
         _suppressScrollFollow = false;
         _inScrollFollow = false;
-        _lastFollowedEntryIndex = -1;
+        _lastFollowedFlatIndex = -1;
     }
 
     private void UpdateAfterTourStepChanged()
@@ -1231,7 +1251,7 @@ public partial class MainWindow : Window
             _state.ShowTeeka,
             _state.SideBySide,
             _state.ActiveTeekaId,
-            _state.ActiveEntryIndex);
+            _state.ActiveFlatIndex);
 
         _readerCardContext = new ReaderCardContext
         {
@@ -1488,56 +1508,35 @@ public partial class MainWindow : Window
             var num = ch.Number;
             chBtn.Click += (_, _) =>
             {
-                _state.LoadChapter(num);
+                int flat = _state.FlatIndexOfChapter(num);
+                if (flat < 0) return;
+                _state.SelectFlatEntry(flat);
                 RenderAll();
             };
             _readerPaletteUpdaters.Add(p => UiHelpers.UpdatePillButton(chBtn, null, p, active: num == _state.ActiveChapterNum));
+            _chapterPillBtns.Add((num, chBtn));
             chapStack.Children.Add(chBtn);
         }
         chapScroll.Content = chapStack;
         tocTop.Children.Add(chapScroll);
 
         // Pada Pills
-        if (_state.Padas.Count > 1)
+        _padaScroll = new ScrollViewer
         {
-            var padaScroll = new ScrollViewer
-            {
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                Padding = new Thickness(0, 0, 0, 9),
-                Margin = new Thickness(0, 0, 0, 2)
-            };
-            var padaStack = new StackPanel { Orientation = Orientation.Horizontal };
-            foreach (var pada in _state.Padas)
-            {
-                bool active = pada == _state.ActivePada;
-                var pBtn = UiHelpers.CreatePillButton(
-                    pada,
-                    pal,
-                    active: active,
-                    solid: active,
-                    fontSize: 11.5,
-                    weight: FontWeights.SemiBold,
-                    padding: new Thickness(10, 4, 10, 4),
-                    cornerRadius: new CornerRadius(10));
-                pBtn.Margin = new Thickness(0, 0, 6, 0);
-                var capturedPada = pada;
-                pBtn.Click += (_, _) =>
-                {
-                    _state.SelectPada(capturedPada);
-                    RenderAll();
-                };
-                _readerPaletteUpdaters.Add(p =>
-                {
-                    bool isAct = capturedPada == _state.ActivePada;
-                    UiHelpers.UpdatePillButton(pBtn, null, p, active: isAct, solid: isAct);
-                });
-                _padaOptionBtns.Add((pada, pBtn));
-                padaStack.Children.Add(pBtn);
-            }
-            padaScroll.Content = padaStack;
-            tocTop.Children.Add(padaScroll);
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Padding = new Thickness(0, 0, 0, 9),
+            Margin = new Thickness(0, 0, 0, 2),
+            Visibility = _state.Padas.Count > 1 ? Visibility.Visible : Visibility.Collapsed
+        };
+        _padaStack = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (var pada in _state.Padas)
+        {
+            BuildPadaPill(pada, pal);
         }
+        _padaScroll.Content = _padaStack;
+        tocTop.Children.Add(_padaScroll);
+        _readerPaletteUpdaters.Add(_ => RefreshPadaPills());
 
         var tocDivider = new Border
         {
@@ -1551,7 +1550,9 @@ public partial class MainWindow : Window
         DockPanel.SetDock(tocTop, Dock.Top);
         tocDock.Children.Add(tocTop);
 
-        _tocItems = _state.GetVisibleToc().Select(t => new ReaderTocItem(t, cardContext)).ToList();
+        _tocItems = _state.GetVisibleToc()
+            .Select(t => new ReaderTocItem(t, _state.FlatIndexFor(_state.ActiveChapterNum, t.EntryIndex), cardContext))
+            .ToList();
         _tocListBox = CreateVirtualizedListBox(typeof(ReaderTocCard));
         _tocListBox.ItemsSource = _tocItems;
         tocDock.Children.Add(_tocListBox);
@@ -1725,7 +1726,6 @@ public partial class MainWindow : Window
         _entriesListBox = CreateVirtualizedListBox(new ReaderItemTemplateSelector());
         _entriesListBox.ItemsSource = _readerItems;
         _entriesListBox.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(OnReaderScrollChanged));
-        _entriesListBox.PreviewMouseWheel += OnReaderPreviewMouseWheel;
 
         // Ignore the ScrollChanged events produced while this fresh list lays out
         // (initial layout / programmatic jump), so only real user scrolling follows.
@@ -1740,26 +1740,35 @@ public partial class MainWindow : Window
 
     private List<object> BuildReaderRows(BookSummary book, ReaderCardContext ctx)
     {
-        var rows = new List<object>(_state.Entries.Count * 2);
+        var rows = new List<object>(_state.FlatEntries.Count * 2 + _state.Chapters.Count);
         string teekaId = _state.ActiveTeekaId;
         string teekaName = book.TeekaOptions.FirstOrDefault(o => o.Id == teekaId)?.NameSa ?? L.T("टीका", "Teeka");
         string bhashyaTitle = book.ProseLabelSa;
 
-        for (int i = 0; i < _state.Entries.Count; i++)
+        int currentChapter = int.MinValue;
+        for (int flatIndex = 0; flatIndex < _state.FlatEntries.Count; flatIndex++)
         {
-            var entry = _state.Entries[i];
+            var flat = _state.FlatEntries[flatIndex];
+            if (flat.ChapterNumber != currentChapter)
+            {
+                currentChapter = flat.ChapterNumber;
+                string chapterTitle = _state.Chapters.FirstOrDefault(c => c.Number == currentChapter)?.TitleSa ?? "";
+                rows.Add(new ReaderChapterHeaderRow(currentChapter, chapterTitle, ctx));
+            }
+
+            var entry = flat.Entry;
             string teekaText = entry.Teekas.TryGetValue(teekaId, out var tv) ? tv : entry.Teeka;
             bool showBh = _state.ShowBhashya && !string.IsNullOrEmpty(entry.Bhashya);
             bool showTk = _state.ShowTeeka && !string.IsNullOrEmpty(teekaText);
             bool hasBody = showBh || showTk;
 
-            rows.Add(new ReaderEntryHeaderRow(entry, i, book, hasBody, ctx));
+            rows.Add(new ReaderEntryHeaderRow(entry, flat.ChapterNumber, entry.EntryIndex, flatIndex, book, hasBody, ctx));
             if (!hasBody) continue;
 
             if (_state.SideBySide && showBh && showTk)
             {
-                var bhSlices = ctx.GetSlices(entry.EntryIndex, "__bh__", entry.Bhashya);
-                var tkSlices = ctx.GetSlices(entry.EntryIndex, teekaId, teekaText);
+                var bhSlices = ctx.GetSlices(flatIndex, "__bh__", entry.Bhashya);
+                var tkSlices = ctx.GetSlices(flatIndex, teekaId, teekaText);
                 int count = Math.Max(bhSlices.Count, tkSlices.Count);
                 for (int r = 0; r < count; r++)
                 {
@@ -1767,6 +1776,7 @@ public partial class MainWindow : Window
                     var tk = r < tkSlices.Count ? tkSlices[r] : null;
                     rows.Add(new ReaderSplitSliceRow(
                         entry.EntryIndex,
+                        flatIndex,
                         bhashyaTitle,
                         bh,
                         IsFirstBhashya: r == 0,
@@ -1782,12 +1792,13 @@ public partial class MainWindow : Window
             {
                 if (showBh)
                 {
-                    var bhSlices = ctx.GetSlices(entry.EntryIndex, "__bh__", entry.Bhashya);
+                    var bhSlices = ctx.GetSlices(flatIndex, "__bh__", entry.Bhashya);
                     for (int r = 0; r < bhSlices.Count; r++)
                     {
                         bool isLast = r == bhSlices.Count - 1;
                         rows.Add(new ReaderProseSliceRow(
                             entry.EntryIndex,
+                            flatIndex,
                             IsBhashya: true,
                             bhashyaTitle,
                             bhSlices[r],
@@ -1799,11 +1810,12 @@ public partial class MainWindow : Window
                 }
                 if (showTk)
                 {
-                    var tkSlices = ctx.GetSlices(entry.EntryIndex, teekaId, teekaText);
+                    var tkSlices = ctx.GetSlices(flatIndex, teekaId, teekaText);
                     for (int r = 0; r < tkSlices.Count; r++)
                     {
                         rows.Add(new ReaderProseSliceRow(
                             entry.EntryIndex,
+                            flatIndex,
                             IsBhashya: false,
                             teekaName,
                             tkSlices[r],
@@ -1815,7 +1827,7 @@ public partial class MainWindow : Window
                 }
             }
 
-            rows.Add(new ReaderEntryFooterRow(entry.EntryIndex, ctx));
+            rows.Add(new ReaderEntryFooterRow(entry.EntryIndex, flatIndex, ctx));
         }
 
         if (_state.HasPrevSection() || _state.HasNextSection())
@@ -1828,7 +1840,7 @@ public partial class MainWindow : Window
     private void SyncReaderSectionControls()
     {
         var pal = CurrentPalette;
-        int anchorEntryIndex = GetTopVisibleEntryIndex();
+        int anchorFlatIndex = GetTopVisibleEntryIndex();
 
         if (_moolaToggleBtn is not null) UiHelpers.UpdateGroupToggle(_moolaToggleBtn, pal, _state.ShowMoola);
         if (_bhashyaToggleBtn is not null) UiHelpers.UpdateGroupToggle(_bhashyaToggleBtn, pal, _state.ShowBhashya);
@@ -1853,7 +1865,7 @@ public partial class MainWindow : Window
         {
             _readerItems = BuildReaderRows(book, _readerCardContext);
             _entriesListBox.ItemsSource = _readerItems;
-            ScrollReaderToEntry(anchorEntryIndex);
+            ScrollReaderToEntry(anchorFlatIndex);
         }
     }
 
@@ -1922,7 +1934,7 @@ public partial class MainWindow : Window
         navigate();
         if (_state.ActiveChapterNum == prevChap && _state.ActivePada == prevPada)
         {
-            UpdateActiveEntryHighlight(_state.ActiveEntryIndex);
+            UpdateActiveEntryHighlight(_state.ActiveFlatIndex);
         }
         else
         {

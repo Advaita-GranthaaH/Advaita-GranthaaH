@@ -4,6 +4,10 @@ using System.Text;
 
 namespace AdvaitaGranthaaH.Core;
 
+/// <summary>A single row in the reader's continuous, cross-chapter list:
+/// the owning chapter number plus the entry record itself.</summary>
+public sealed record FlatEntry(int ChapterNumber, EntryRecord Entry);
+
 public sealed class AppState : INotifyPropertyChanged
 {
     public AppDatabase Db { get; }
@@ -61,6 +65,7 @@ public sealed class AppState : INotifyPropertyChanged
 
     public IReadOnlyList<TocItem> Toc { get; private set; } = [];
     public IReadOnlyList<EntryRecord> Entries { get; private set; } = [];
+    public IReadOnlyList<FlatEntry> FlatEntries { get; private set; } = [];
 
     private int _activeEntryIndex;
     public int ActiveEntryIndex
@@ -193,17 +198,43 @@ public sealed class AppState : INotifyPropertyChanged
         ShowBookmarks = false;
         Chapters = Db.GetChapters(bookId);
         ActiveTeekaId = book.TeekaOptions.FirstOrDefault()?.Id ?? "";
+        LoadFlatEntries(bookId);
         int targetChap = chapter ?? Chapters.FirstOrDefault()?.Number ?? 1;
         LoadChapter(targetChap, entryIndex);
     }
 
-    public void LoadChapter(int chapterNumber, int entryIndex = 0)
+    /// <summary>
+    /// Loads every chapter's entries once into a single ordered list so the reader
+    /// can render one continuous list across all chapters (smooth scrolling in both
+    /// directions, with the next chapter following the last entry of the previous).
+    /// </summary>
+    private void LoadFlatEntries(string bookId)
     {
-        if (ActiveBook is null) return;
+        var flat = new List<FlatEntry>();
+        foreach (var chapter in Chapters)
+        {
+            foreach (var entry in Db.GetChapterEntries(bookId, chapter.Number))
+            {
+                flat.Add(new FlatEntry(chapter.Number, entry));
+            }
+        }
+        FlatEntries = flat;
+        OnPropertyChanged(nameof(FlatEntries));
+    }
+
+    /// <summary>
+    /// Loads the active chapter's sidebar data (TOC, padas, entries) and marks the
+    /// given entry active. Never raises a scroll request: callers that want to move
+    /// the viewport use <see cref="SelectFlatEntry"/> or <see cref="LoadChapter"/>.
+    /// </summary>
+    private void SetActiveChapterData(int chapterNumber, int entryIndex)
+    {
         ActiveChapterNum = chapterNumber;
         ActiveEntryIndex = entryIndex;
-        Toc = Db.GetChapterToc(ActiveBook.Id, chapterNumber);
-        Entries = Db.GetChapterEntries(ActiveBook.Id, chapterNumber);
+        Toc = Db.GetChapterToc(ActiveBook!.Id, chapterNumber);
+        // The full entry text is already in memory; slice it rather than hitting
+        // the database again on every chapter boundary crossed while scrolling.
+        Entries = FlatEntries.Where(f => f.ChapterNumber == chapterNumber).Select(f => f.Entry).ToList();
 
         var seenPadas = new List<string>();
         foreach (var item in Toc)
@@ -218,16 +249,86 @@ public sealed class AppState : INotifyPropertyChanged
             ?? seenPadas.FirstOrDefault()
             ?? "";
 
-        var rs = new ReadingState(ActiveBook.Id, chapterNumber, entryIndex);
-        Db.SaveReadingState(rs);
-        ReadingState = rs;
-
         OnPropertyChanged(nameof(Chapters));
         OnPropertyChanged(nameof(Padas));
         OnPropertyChanged(nameof(Toc));
         OnPropertyChanged(nameof(Entries));
+    }
+
+    public void LoadChapter(int chapterNumber, int entryIndex = 0)
+    {
+        if (ActiveBook is null) return;
+        SetActiveChapterData(chapterNumber, entryIndex);
+
+        var rs = new ReadingState(ActiveBook.Id, chapterNumber, entryIndex);
+        Db.SaveReadingState(rs);
+        ReadingState = rs;
         OnPropertyChanged(nameof(ReadingState));
-        ScrollToEntryRequested?.Invoke(entryIndex);
+
+        int flat = FlatIndexFor(chapterNumber, entryIndex);
+        ScrollToEntryRequested?.Invoke(flat >= 0 ? flat : 0);
+    }
+
+    /// <summary>Flat index (position in <see cref="FlatEntries"/>) of an entry.</summary>
+    public int FlatIndexFor(int chapterNumber, int entryIndex)
+    {
+        for (int i = 0; i < FlatEntries.Count; i++)
+        {
+            if (FlatEntries[i].ChapterNumber == chapterNumber && FlatEntries[i].Entry.EntryIndex == entryIndex)
+            {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /// <summary>Flat index of the first entry of a chapter, or -1.</summary>
+    public int FlatIndexOfChapter(int chapterNumber)
+    {
+        for (int i = 0; i < FlatEntries.Count; i++)
+        {
+            if (FlatEntries[i].ChapterNumber == chapterNumber) return i;
+        }
+        return -1;
+    }
+
+    /// <summary>Flat index of the currently active entry, or -1 if unknown.</summary>
+    public int ActiveFlatIndex => FlatIndexFor(ActiveChapterNum, ActiveEntryIndex);
+
+    /// <summary>Makes the flat row active (highlight + sidebar) and scrolls to it.</summary>
+    public void SelectFlatEntry(int flatIndex)
+    {
+        if (flatIndex < 0 || flatIndex >= FlatEntries.Count) return;
+        ApplyFlatRow(FlatEntries[flatIndex]);
+        ScrollToEntryRequested?.Invoke(flatIndex);
+    }
+
+    private void ApplyFlatRow(FlatEntry row)
+    {
+        if (ActiveBook is null) return;
+
+        if (ActiveChapterNum != row.ChapterNumber)
+        {
+            SetActiveChapterData(row.ChapterNumber, row.Entry.EntryIndex);
+        }
+        else
+        {
+            ActiveEntryIndex = row.Entry.EntryIndex;
+            var pada = Toc.FirstOrDefault(t => t.EntryIndex == row.Entry.EntryIndex)?.SubSection;
+            if (!string.IsNullOrEmpty(pada)) ActivePada = pada;
+        }
+
+        var rs = new ReadingState(ActiveBook.Id, ActiveChapterNum, ActiveEntryIndex);
+        Db.SaveReadingState(rs);
+        ReadingState = rs;
+        OnPropertyChanged(nameof(ReadingState));
+    }
+
+    /// <summary>Back-compat: resolves a chapter-local entry index to the flat path.</summary>
+    public void SelectEntry(int idx)
+    {
+        int flat = FlatIndexFor(ActiveChapterNum, idx);
+        if (flat >= 0) SelectFlatEntry(flat);
     }
 
     public void SelectPada(string pada)
@@ -236,56 +337,50 @@ public sealed class AppState : INotifyPropertyChanged
         var first = Toc.FirstOrDefault(t => t.SubSection == pada);
         if (first is not null)
         {
-            SelectEntry(first.EntryIndex);
+            SelectFlatEntry(FlatIndexFor(ActiveChapterNum, first.EntryIndex));
         }
-    }
-
-    public void SelectEntry(int idx)
-    {
-        ActiveEntryIndex = idx;
-        var item = Toc.FirstOrDefault(t => t.EntryIndex == idx);
-        if (item is not null && !string.IsNullOrEmpty(item.SubSection))
-        {
-            ActivePada = item.SubSection;
-        }
-        if (ActiveBook is not null)
-        {
-            var rs = new ReadingState(ActiveBook.Id, ActiveChapterNum, idx);
-            Db.SaveReadingState(rs);
-            ReadingState = rs;
-            OnPropertyChanged(nameof(ReadingState));
-        }
-        ScrollToEntryRequested?.Invoke(idx);
     }
 
     /// <summary>
-    /// Called by the reader as the user scrolls: makes the entry at the top of the
-    /// viewport active (sidebar highlight + pada pill), moves the active pada when
-    /// that entry starts a new one, and remembers the position. Unlike
-    /// <see cref="SelectEntry"/> it never raises <see cref="ScrollToEntryRequested"/>,
-    /// so it follows the user instead of fighting them with a forced scroll.
+    /// Called by the reader as the user scrolls: makes the flat row at the top of
+    /// the viewport active (sidebar highlight + pada pill), refreshes the sidebar
+    /// data when the scroll crosses into another chapter, and remembers the
+    /// position. Unlike <see cref="SelectFlatEntry"/> it never raises
+    /// <see cref="ScrollToEntryRequested"/>, so it follows the user instead of
+    /// fighting them with a forced scroll.
     /// </summary>
-    public void NoteVisibleEntry(int idx)
+    public void NoteVisibleFlatIndex(int flatIndex)
     {
-        if (!Entries.Any(e => e.EntryIndex == idx)) return;
+        if (flatIndex < 0 || flatIndex >= FlatEntries.Count) return;
+        if (ActiveBook is null) return;
 
+        var row = FlatEntries[flatIndex];
         bool changed = false;
-        if (ActiveEntryIndex != idx)
+
+        if (ActiveChapterNum != row.ChapterNumber)
         {
-            ActiveEntryIndex = idx;
+            SetActiveChapterData(row.ChapterNumber, row.Entry.EntryIndex);
             changed = true;
         }
-
-        var item = Toc.FirstOrDefault(t => t.EntryIndex == idx);
-        if (item is not null && !string.IsNullOrEmpty(item.SubSection) && ActivePada != item.SubSection)
+        else
         {
-            ActivePada = item.SubSection;
-            changed = true;
+            if (ActiveEntryIndex != row.Entry.EntryIndex)
+            {
+                ActiveEntryIndex = row.Entry.EntryIndex;
+                changed = true;
+            }
+
+            var pada = Toc.FirstOrDefault(t => t.EntryIndex == row.Entry.EntryIndex)?.SubSection;
+            if (!string.IsNullOrEmpty(pada) && ActivePada != pada)
+            {
+                ActivePada = pada;
+                changed = true;
+            }
         }
 
-        if (!changed || ActiveBook is null) return;
+        if (!changed) return;
 
-        var rs = new ReadingState(ActiveBook.Id, ActiveChapterNum, idx);
+        var rs = new ReadingState(ActiveBook.Id, ActiveChapterNum, ActiveEntryIndex);
         Db.SaveReadingState(rs);
         ReadingState = rs;
         OnPropertyChanged(nameof(ReadingState));
@@ -324,101 +419,66 @@ public sealed class AppState : INotifyPropertyChanged
         return -1;
     }
 
-    public bool HasPrevEntry(int fromPos) => fromPos > 0 || HasPrevChapter();
+    // --- Flat navigation (one continuous list across all chapters) ---
 
-    public void JumpToPrevEntry(int fromPos)
+    public bool HasPrevEntry(int flatIndex) => flatIndex > 0;
+
+    public void JumpToPrevEntry(int flatIndex)
     {
-        if (fromPos > 0)
-        {
-            SelectEntry(Entries[fromPos - 1].EntryIndex);
-        }
-        else if (PrevChapterNumber() is int prevChap && ActiveBook is not null)
-        {
-            var prevEntries = Db.GetChapterEntries(ActiveBook.Id, prevChap);
-            int lastIdx = prevEntries.LastOrDefault()?.EntryIndex ?? 0;
-            LoadChapter(prevChap, lastIdx);
-        }
+        if (flatIndex > 0) SelectFlatEntry(flatIndex - 1);
     }
 
-    public int? PrevAdhikaranaIndex(int fromPos)
+    public int? PrevAdhikaranaIndex(int flatIndex)
     {
-        if (fromPos <= 0 || fromPos >= Entries.Count) return null;
-        var curAdh = Entries[fromPos].Adhikarana;
-        for (int i = fromPos - 1; i >= 0; i--)
+        if (flatIndex <= 0 || flatIndex >= FlatEntries.Count) return null;
+        var curAdh = FlatEntries[flatIndex].Entry.Adhikarana;
+        for (int i = flatIndex - 1; i >= 0; i--)
         {
-            var adh = Entries[i].Adhikarana;
+            var adh = FlatEntries[i].Entry.Adhikarana;
             if (!string.IsNullOrEmpty(adh) && adh != curAdh)
             {
                 int start = i;
-                while (start > 0 && Entries[start - 1].Adhikarana == adh)
+                while (start > 0 && FlatEntries[start - 1].Entry.Adhikarana == adh)
                 {
                     start--;
                 }
-                return Entries[start].EntryIndex;
+                return start;
             }
         }
         return null;
     }
 
-    public bool HasPrevAdhikarana(int fromPos) => PrevAdhikaranaIndex(fromPos) is not null || HasPrevChapter();
+    public bool HasPrevAdhikarana(int flatIndex) => PrevAdhikaranaIndex(flatIndex) is not null;
 
-    public void JumpToPrevAdhikarana(int fromPos)
+    public void JumpToPrevAdhikarana(int flatIndex)
     {
-        if (PrevAdhikaranaIndex(fromPos) is int prevIdx)
-        {
-            SelectEntry(prevIdx);
-        }
-        else if (PrevChapterNumber() is int prevChap && ActiveBook is not null)
-        {
-            var prevEntries = Db.GetChapterEntries(ActiveBook.Id, prevChap);
-            int targetIdx = prevEntries.LastOrDefault(e => !string.IsNullOrEmpty(e.Adhikarana))?.EntryIndex
-                ?? prevEntries.LastOrDefault()?.EntryIndex
-                ?? 0;
-            LoadChapter(prevChap, targetIdx);
-        }
+        if (PrevAdhikaranaIndex(flatIndex) is int prevIdx) SelectFlatEntry(prevIdx);
     }
 
-    public bool HasNextEntry(int fromPos) => fromPos + 1 < Entries.Count || HasNextChapter();
+    public bool HasNextEntry(int flatIndex) => flatIndex >= 0 && flatIndex + 1 < FlatEntries.Count;
 
-    public void JumpToNextEntry(int fromPos)
+    public void JumpToNextEntry(int flatIndex)
     {
-        if (fromPos + 1 < Entries.Count)
-        {
-            SelectEntry(Entries[fromPos + 1].EntryIndex);
-        }
-        else if (NextChapterNumber() is int nextChap)
-        {
-            LoadChapter(nextChap, 0);
-        }
+        if (flatIndex + 1 < FlatEntries.Count) SelectFlatEntry(flatIndex + 1);
     }
 
-    public int? NextAdhikaranaIndex(int fromPos)
+    public int? NextAdhikaranaIndex(int flatIndex)
     {
-        if (fromPos < 0 || fromPos >= Entries.Count) return null;
-        var curAdh = Entries[fromPos].Adhikarana;
-        for (int i = fromPos + 1; i < Entries.Count; i++)
+        if (flatIndex < 0 || flatIndex >= FlatEntries.Count) return null;
+        var curAdh = FlatEntries[flatIndex].Entry.Adhikarana;
+        for (int i = flatIndex + 1; i < FlatEntries.Count; i++)
         {
-            var adh = Entries[i].Adhikarana;
-            if (!string.IsNullOrEmpty(adh) && adh != curAdh)
-            {
-                return Entries[i].EntryIndex;
-            }
+            var adh = FlatEntries[i].Entry.Adhikarana;
+            if (!string.IsNullOrEmpty(adh) && adh != curAdh) return i;
         }
         return null;
     }
 
-    public bool HasNextAdhikarana(int fromPos) => NextAdhikaranaIndex(fromPos) is not null || HasNextChapter();
+    public bool HasNextAdhikarana(int flatIndex) => NextAdhikaranaIndex(flatIndex) is not null;
 
-    public void JumpToNextAdhikarana(int fromPos)
+    public void JumpToNextAdhikarana(int flatIndex)
     {
-        if (NextAdhikaranaIndex(fromPos) is int nextIdx)
-        {
-            SelectEntry(nextIdx);
-        }
-        else if (NextChapterNumber() is int nextChap)
-        {
-            LoadChapter(nextChap, 0);
-        }
+        if (NextAdhikaranaIndex(flatIndex) is int nextIdx) SelectFlatEntry(nextIdx);
     }
 
     public bool HasNextSection()
@@ -440,11 +500,13 @@ public sealed class AppState : INotifyPropertyChanged
         int curIdx = IndexOfPada(ActivePada);
         if (curIdx >= 0 && curIdx + 1 < Padas.Count)
         {
-            SelectPada(Padas[curIdx + 1]);
+            var nextPada = Padas[curIdx + 1];
+            int localIdx = Toc.FirstOrDefault(t => t.SubSection == nextPada)?.EntryIndex ?? 0;
+            SelectFlatEntry(FlatIndexFor(ActiveChapterNum, localIdx));
         }
         else if (NextChapterNumber() is int nextChap)
         {
-            LoadChapter(nextChap, 0);
+            SelectFlatEntry(FlatIndexOfChapter(nextChap));
         }
     }
 
@@ -453,11 +515,13 @@ public sealed class AppState : INotifyPropertyChanged
         int curIdx = IndexOfPada(ActivePada);
         if (curIdx > 0)
         {
-            SelectPada(Padas[curIdx - 1]);
+            var prevPada = Padas[curIdx - 1];
+            int localIdx = Toc.FirstOrDefault(t => t.SubSection == prevPada)?.EntryIndex ?? 0;
+            SelectFlatEntry(FlatIndexFor(ActiveChapterNum, localIdx));
         }
         else if (PrevChapterNumber() is int prevChap)
         {
-            LoadChapter(prevChap, 0);
+            SelectFlatEntry(FlatIndexOfChapter(prevChap));
         }
     }
 
@@ -477,6 +541,8 @@ public sealed class AppState : INotifyPropertyChanged
         Toc = [];
         Padas = [];
         Chapters = [];
+        FlatEntries = [];
+        OnPropertyChanged(nameof(FlatEntries));
     }
 
     public void RunSearch()
@@ -499,13 +565,17 @@ public sealed class AppState : INotifyPropertyChanged
         OnPropertyChanged(nameof(SearchElapsedMs));
     }
 
-    public bool IsBookmarked(EntryRecord entry)
+    public bool IsBookmarked(EntryRecord entry) => IsBookmarked(ActiveChapterNum, entry);
+
+    public bool IsBookmarked(int chapterNumber, EntryRecord entry)
     {
         if (ActiveBook is null) return false;
-        return Bookmarks.Any(b => b.BookId == ActiveBook.Id && b.ChapterNumber == ActiveChapterNum && b.EntryIndex == entry.EntryIndex);
+        return Bookmarks.Any(b => b.BookId == ActiveBook.Id && b.ChapterNumber == chapterNumber && b.EntryIndex == entry.EntryIndex);
     }
 
-    public bool ToggleBookmark(EntryRecord entry)
+    public bool ToggleBookmark(EntryRecord entry) => ToggleBookmark(ActiveChapterNum, entry);
+
+    public bool ToggleBookmark(int chapterNumber, EntryRecord entry)
     {
         if (ActiveBook is null) return false;
         var moolaFlat = entry.Moola.Replace('\n', ' ');
@@ -514,7 +584,7 @@ public sealed class AppState : INotifyPropertyChanged
             BookId: ActiveBook.Id,
             BookTitleSa: ActiveBook.TitleSa,
             Collection: ActiveBook.Collection,
-            ChapterNumber: ActiveChapterNum,
+            ChapterNumber: chapterNumber,
             EntryIndex: entry.EntryIndex,
             EntryId: entry.EntryId,
             Heading: entry.Heading,
