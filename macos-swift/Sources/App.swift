@@ -1,6 +1,14 @@
 import SwiftUI
 import AppKit
 
+/// One row of the flat, whole-book reader list: a chapter's entry paired with
+/// the chapter it belongs to, so the reader can scroll across chapter
+/// boundaries without reloading a chapter at a time.
+struct FlatEntry: Equatable {
+    let chapterNumber: Int
+    let entry: EntryRecord
+}
+
 final class AppModel: ObservableObject {
     let db = AppDatabase()
 
@@ -19,10 +27,9 @@ final class AppModel: ObservableObject {
     @Published var padas: [String] = []
     @Published var activePada: String = ""
     @Published var toc: [TocItem] = []
-    @Published var entries: [EntryRecord] = []
+    @Published var flatEntries: [FlatEntry] = []
     @Published var activeEntryIndex: Int = 0
     @Published var scrollTargetIndex: Int?
-    @Published var pendingScrollEntryIndex: Int?
 
     @Published var showToc: Bool = true
     @Published var sideBySide: Bool = true
@@ -44,6 +51,7 @@ final class AppModel: ObservableObject {
     init() {
         let p = db.getPrefs()
         self.prefs = p
+        L10n.set(p.lang)
         self.catalog = db.getCatalog()
         self.bookmarks = db.getBookmarks()
         self.readingState = db.getReadingState()
@@ -54,23 +62,50 @@ final class AppModel: ObservableObject {
         db.savePrefs(prefs)
     }
 
+    func setLanguage(_ language: UILanguage) {
+        guard prefs.uiLanguage != language.rawValue else { return }
+        prefs.uiLanguage = language.rawValue
+        L10n.set(language)
+        savePrefs()
+        NotificationCenter.default.post(name: .uiLanguageChanged, object: nil)
+    }
+
     func openBook(_ bookId: String, chapter: Int? = nil, entryIndex: Int = 0) {
         guard let book = catalog.first(where: { $0.id == bookId }) else { return }
         activeBook = book
         showBookmarks = false
         chapters = db.getChapters(bookId: bookId)
         activeTeekaId = book.teekaOptions.first?.id ?? ""
+
+        // Load every chapter's entries once into one flat, continuous list so the
+        // reader can scroll across chapter boundaries without reloading.
+        var flat: [FlatEntry] = []
+        for ch in chapters {
+            for entry in db.getChapterEntries(bookId: bookId, chapterNumber: ch.number) {
+                flat.append(FlatEntry(chapterNumber: ch.number, entry: entry))
+            }
+        }
+        flatEntries = flat
+
         let targetChap = chapter ?? chapters.first?.number ?? 1
-        loadChapter(targetChap, entryIndex: entryIndex)
+        loadReadingPosition(chapter: targetChap, entryIndex: entryIndex, scroll: true)
     }
 
-    func loadChapter(_ chapterNumber: Int, entryIndex: Int = 0) {
-        guard let book = activeBook else { return }
-        activeChapterNum = chapterNumber
+    /// Move the reading position to a chapter/entry, refresh the sidebar, and
+    /// (for a real navigation) scroll the flat reader to it.
+    private func loadReadingPosition(chapter: Int, entryIndex: Int, scroll: Bool) {
+        refreshSidebar(chapterNumber: chapter, entryIndex: entryIndex, padaHint: nil)
         activeEntryIndex = entryIndex
-        toc = db.getChapterToc(bookId: book.id, chapterNumber: chapterNumber)
-        entries = db.getChapterEntries(bookId: book.id, chapterNumber: chapterNumber)
+        if scroll, let idx = flatIndexOfEntry(chapterNumber: chapter, entryIndex: entryIndex) {
+            requestScroll(to: idx)
+        }
+        saveReadingState(chapter: chapter, entryIndex: entryIndex)
+    }
 
+    /// Rebuild the chapter's toc + pada pills and pick the active pada.
+    private func refreshSidebar(chapterNumber: Int, entryIndex: Int, padaHint: String?) {
+        activeChapterNum = chapterNumber
+        toc = db.getChapterToc(bookId: activeBook?.id ?? "", chapterNumber: chapterNumber)
         var seenPadas: [String] = []
         for item in toc where !item.subSection.isEmpty {
             if !seenPadas.contains(item.subSection) {
@@ -78,36 +113,90 @@ final class AppModel: ObservableObject {
             }
         }
         padas = seenPadas
-        activePada = toc.first(where: { $0.entryIndex == entryIndex })?.subSection ?? seenPadas.first ?? ""
-        pendingScrollEntryIndex = entryIndex
-        scrollTargetIndex = entryIndex
+        if let hint = padaHint, !hint.isEmpty {
+            activePada = hint
+        } else {
+            activePada = toc.first(where: { $0.entryIndex == entryIndex })?.subSection ?? seenPadas.first ?? ""
+        }
+    }
 
-        let rs = ReadingState(bookId: book.id, chapterNumber: chapterNumber, entryIndex: entryIndex)
-        db.saveReadingState(rs)
-        readingState = rs
+    /// Flat index of a chapter-local (chapter, entryIndex) position.
+    func flatIndexOfEntry(chapterNumber: Int, entryIndex: Int) -> Int? {
+        flatEntries.firstIndex { $0.chapterNumber == chapterNumber && $0.entry.entryIndex == entryIndex }
+    }
+
+    private func firstFlatIndexOfChapter(_ chapterNumber: Int) -> Int? {
+        flatEntries.firstIndex { $0.chapterNumber == chapterNumber }
+    }
+
+    /// Ask the reader to scroll to a flat index. Forces the change notification
+    /// when re-selecting the current target so a jump is never swallowed.
+    private func requestScroll(to flatIndex: Int) {
+        guard flatIndex >= 0, flatIndex < flatEntries.count else { return }
+        if scrollTargetIndex == flatIndex {
+            scrollTargetIndex = nil
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.scrollTargetIndex == nil else { return }
+                self.scrollTargetIndex = flatIndex
+            }
+        } else {
+            scrollTargetIndex = flatIndex
+        }
+    }
+
+    private func saveReadingState(chapter: Int, entryIndex: Int) {
+        guard let book = activeBook else { return }
+        let rs = ReadingState(bookId: book.id, chapterNumber: chapter, entryIndex: entryIndex)
+        if readingState != rs {
+            db.saveReadingState(rs)
+            readingState = rs
+        }
+    }
+
+    /// Called by the reader as the user scrolls. Highlights the row at the top of
+    /// the viewport, refreshes the sidebar when the visible chapter changes, and
+    /// remembers the position — but never schedules a programmatic scroll.
+    func noteVisibleFlatIndex(_ flatIndex: Int) {
+        guard flatIndex >= 0, flatIndex < flatEntries.count else { return }
+        let row = flatEntries[flatIndex]
+
+        if activeEntryIndex != row.entry.entryIndex {
+            activeEntryIndex = row.entry.entryIndex
+        }
+
+        if row.chapterNumber != activeChapterNum {
+            refreshSidebar(chapterNumber: row.chapterNumber, entryIndex: row.entry.entryIndex, padaHint: row.entry.subSection)
+        } else if !row.entry.subSection.isEmpty, activePada != row.entry.subSection {
+            activePada = row.entry.subSection
+        }
+
+        saveReadingState(chapter: row.chapterNumber, entryIndex: row.entry.entryIndex)
+    }
+
+    /// Jump to the entry at `flatIndex` (every sidebar / arrow jump goes here).
+    func selectFlatEntry(_ flatIndex: Int) {
+        guard flatIndex >= 0, flatIndex < flatEntries.count else { return }
+        let row = flatEntries[flatIndex]
+        activeEntryIndex = row.entry.entryIndex
+        if row.chapterNumber != activeChapterNum {
+            refreshSidebar(chapterNumber: row.chapterNumber, entryIndex: row.entry.entryIndex, padaHint: row.entry.subSection)
+        } else if !row.entry.subSection.isEmpty {
+            activePada = row.entry.subSection
+        }
+        requestScroll(to: flatIndex)
+        saveReadingState(chapter: row.chapterNumber, entryIndex: row.entry.entryIndex)
+    }
+
+    func selectChapter(_ chapterNumber: Int) {
+        guard let idx = firstFlatIndexOfChapter(chapterNumber) else { return }
+        selectFlatEntry(idx)
     }
 
     func selectPada(_ pada: String) {
         activePada = pada
-        if let first = toc.first(where: { $0.subSection == pada }) {
-            pendingScrollEntryIndex = first.entryIndex
-            selectEntry(first.entryIndex)
-        }
-    }
-
-    func selectEntry(_ idx: Int) {
-        activeEntryIndex = idx
-        scrollTargetIndex = idx
-        if let item = toc.first(where: { $0.entryIndex == idx }), !item.subSection.isEmpty {
-            if activePada != item.subSection {
-                activePada = item.subSection
-                pendingScrollEntryIndex = idx
-            }
-        }
-        if let book = activeBook {
-            let rs = ReadingState(bookId: book.id, chapterNumber: activeChapterNum, entryIndex: idx)
-            db.saveReadingState(rs)
-            readingState = rs
+        if let first = toc.first(where: { $0.subSection == pada }),
+           let idx = flatIndexOfEntry(chapterNumber: activeChapterNum, entryIndex: first.entryIndex) {
+            selectFlatEntry(idx)
         }
     }
 
@@ -131,88 +220,74 @@ final class AppModel: ObservableObject {
         return chapters[idx - 1].number
     }
 
-    func hasPrevEntry(fromIndex: Int) -> Bool {
-        if fromIndex > 0 { return true }
-        return hasPrevChapter()
+    func hasPrevEntry(flatIndex: Int) -> Bool {
+        flatIndex > 0
     }
 
-    func jumpToPrevEntry(fromIndex: Int) {
-        if fromIndex > 0 {
-            selectEntry(entries[fromIndex - 1].entryIndex)
-        } else if let prevChap = prevChapterNumber() {
-            let prevEntries = db.getChapterEntries(bookId: activeBook?.id ?? "", chapterNumber: prevChap)
-            let lastIdx = prevEntries.last?.entryIndex ?? 0
-            loadChapter(prevChap, entryIndex: lastIdx)
-        }
+    func jumpToPrevEntry(flatIndex: Int) {
+        guard flatIndex > 0, flatIndex < flatEntries.count else { return }
+        selectFlatEntry(flatIndex - 1)
     }
 
-    func prevAdhikaranaIndex(fromIndex: Int) -> Int? {
-        guard fromIndex > 0, fromIndex < entries.count else { return nil }
-        let curAdh = entries[fromIndex].adhikarana
-        var i = fromIndex - 1
+    func prevAdhikaranaIndex(flatIndex: Int) -> Int? {
+        guard flatIndex > 0, flatIndex < flatEntries.count else { return nil }
+        let curAdh = flatEntries[flatIndex].entry.adhikarana
+        var i = flatIndex - 1
         while i >= 0 {
-            let adh = entries[i].adhikarana
+            let adh = flatEntries[i].entry.adhikarana
             if !adh.isEmpty && adh != curAdh {
-                // Find the first entry of that previous Adhikaranam
+                // Jump to the first entry of that previous Adhikaranam.
                 var start = i
-                while start > 0 && entries[start - 1].adhikarana == adh {
+                while start > 0 && flatEntries[start - 1].entry.adhikarana == adh {
                     start -= 1
                 }
-                return entries[start].entryIndex
+                return start
             }
             i -= 1
         }
         return nil
     }
 
-    func hasPrevAdhikarana(fromIndex: Int) -> Bool {
-        prevAdhikaranaIndex(fromIndex: fromIndex) != nil || hasPrevChapter()
+    func hasPrevAdhikarana(flatIndex: Int) -> Bool {
+        prevAdhikaranaIndex(flatIndex: flatIndex) != nil
     }
 
-    func jumpToPrevAdhikarana(fromIndex: Int) {
-        if let prevIdx = prevAdhikaranaIndex(fromIndex: fromIndex) {
-            selectEntry(prevIdx)
-        } else if let prevChap = prevChapterNumber() {
-            let prevEntries = db.getChapterEntries(bookId: activeBook?.id ?? "", chapterNumber: prevChap)
-            let targetIdx = prevEntries.last(where: { !$0.adhikarana.isEmpty })?.entryIndex ?? prevEntries.last?.entryIndex ?? 0
-            loadChapter(prevChap, entryIndex: targetIdx)
+    func jumpToPrevAdhikarana(flatIndex: Int) {
+        if let prevIdx = prevAdhikaranaIndex(flatIndex: flatIndex) {
+            selectFlatEntry(prevIdx)
         }
     }
 
-    func hasNextEntry(fromIndex: Int) -> Bool {
-        if fromIndex + 1 < entries.count { return true }
-        return hasNextChapter()
+    func hasNextEntry(flatIndex: Int) -> Bool {
+        flatIndex + 1 < flatEntries.count
     }
 
-    func jumpToNextEntry(fromIndex: Int) {
-        if fromIndex + 1 < entries.count {
-            selectEntry(entries[fromIndex + 1].entryIndex)
-        } else if let nextChap = nextChapterNumber() {
-            loadChapter(nextChap, entryIndex: 0)
-        }
+    func jumpToNextEntry(flatIndex: Int) {
+        guard flatIndex + 1 < flatEntries.count else { return }
+        selectFlatEntry(flatIndex + 1)
     }
 
-    func nextAdhikaranaIndex(fromIndex: Int) -> Int? {
-        guard fromIndex < entries.count else { return nil }
-        let curAdh = entries[fromIndex].adhikarana
-        for i in (fromIndex + 1)..<entries.count {
-            let adh = entries[i].adhikarana
+    func nextAdhikaranaIndex(flatIndex: Int) -> Int? {
+        guard flatIndex < flatEntries.count else { return nil }
+        let curAdh = flatEntries[flatIndex].entry.adhikarana
+        var i = flatIndex + 1
+        while i < flatEntries.count {
+            let adh = flatEntries[i].entry.adhikarana
             if !adh.isEmpty && adh != curAdh {
-                return entries[i].entryIndex
+                return i
             }
+            i += 1
         }
         return nil
     }
 
-    func hasNextAdhikarana(fromIndex: Int) -> Bool {
-        nextAdhikaranaIndex(fromIndex: fromIndex) != nil || hasNextChapter()
+    func hasNextAdhikarana(flatIndex: Int) -> Bool {
+        nextAdhikaranaIndex(flatIndex: flatIndex) != nil
     }
 
-    func jumpToNextAdhikarana(fromIndex: Int) {
-        if let nextIdx = nextAdhikaranaIndex(fromIndex: fromIndex) {
-            selectEntry(nextIdx)
-        } else if let nextChap = nextChapterNumber() {
-            loadChapter(nextChap, entryIndex: 0)
+    func jumpToNextAdhikarana(flatIndex: Int) {
+        if let nextIdx = nextAdhikaranaIndex(flatIndex: flatIndex) {
+            selectFlatEntry(nextIdx)
         }
     }
 
@@ -234,7 +309,7 @@ final class AppModel: ObservableObject {
         if let curIdx = padas.firstIndex(of: activePada), curIdx + 1 < padas.count {
             selectPada(padas[curIdx + 1])
         } else if let nextChap = nextChapterNumber() {
-            loadChapter(nextChap, entryIndex: 0)
+            selectChapter(nextChap)
         }
     }
 
@@ -242,13 +317,13 @@ final class AppModel: ObservableObject {
         if let curIdx = padas.firstIndex(of: activePada), curIdx > 0 {
             selectPada(padas[curIdx - 1])
         } else if let prevChap = prevChapterNumber() {
-            loadChapter(prevChap, entryIndex: 0)
+            selectChapter(prevChap)
         }
     }
 
     func closeBookToLibrary() {
         activeBook = nil
-        entries = []
+        flatEntries = []
         toc = []
         padas = []
         chapters = []
@@ -267,13 +342,13 @@ final class AppModel: ObservableObject {
         searchHits = hits
     }
 
-    func toggleBookmark(for entry: EntryRecord) {
+    func toggleBookmark(for entry: EntryRecord, chapterNumber: Int) {
         guard let book = activeBook else { return }
         let item = BookmarkItem(
             bookId: book.id,
             bookTitleSa: book.titleSa,
             collection: book.collection,
-            chapterNumber: activeChapterNum,
+            chapterNumber: chapterNumber,
             entryIndex: entry.entryIndex,
             entryId: entry.entryId,
             heading: entry.heading,
@@ -281,7 +356,7 @@ final class AppModel: ObservableObject {
         )
         let added = db.toggleBookmark(item)
         bookmarks = db.getBookmarks()
-        showToast(added ? "चिह्नितम्" : "चिह्नं निष्कासितम्")
+        showToast(added ? t("चिह्नितम्", "Bookmarked") : t("चिह्नं निष्कासितम्", "Bookmark removed"))
     }
 
     func copyWithCitation(_ entry: EntryRecord) {
@@ -339,6 +414,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var observers: [NSObjectProtocol] = []
     weak var model: AppModel?
     var openNewWindow: (() -> Void)?
+    var openUpdatesWindow: (() -> Void)?
+
+    @objc func showUpdatesWindow() {
+        NSApp.activate(ignoringOtherApps: true)
+        openUpdatesWindow?()
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
@@ -347,6 +428,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             nc.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) { [weak self] _ in
                 self?.pruneMainMenu()
                 DispatchQueue.main.async { self?.pruneMainMenu() }
+            }
+        )
+        observers.append(
+            nc.addObserver(forName: .uiLanguageChanged, object: nil, queue: .main) { [weak self] _ in
+                guard let self else { return }
+                self.builtLanguage = nil
+                self.pruneMainMenu()
+                self.schedulePrune()
+                self.applyWindowTitles()
             }
         )
         observers.append(
@@ -360,6 +450,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         )
         schedulePrune()
+        applyWindowTitles()
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
@@ -374,74 +465,76 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func schedulePrune() {
         pruneMainMenu()
+        applyWindowTitles()
         DispatchQueue.main.async { [weak self] in
             self?.pruneMainMenu()
+            self?.applyWindowTitles()
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-            self?.pruneMainMenu()
+        for delay in [0.1, 0.5, 1.5, 3.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                self?.pruneMainMenu()
+                self?.applyWindowTitles()
+            }
         }
     }
 
+    private func applyWindowTitles() {
+        let mainTitle = t("अद्वैतग्रन्थाः", "Advaita GranthaaH")
+        let updatesTitle = t("अद्यतनानि", "Updates")
+        for window in NSApp.windows {
+            let title = window.title
+            if title == "अद्वैतग्रन्थाः" || title == "Advaita GranthaaH" {
+                window.title = mainTitle
+            } else if title.contains("अद्यतन") || title == "Updates" {
+                window.title = updatesTitle
+            }
+        }
+    }
+
+    private var builtLanguage: UILanguage?
+
     private func pruneMainMenu() {
         guard let mainMenu = NSApp.mainMenu else { return }
-
-        if mainMenu.items.count == 5,
-           mainMenu.items[0].submenu?.identifier == NSUserInterfaceItemIdentifier("ag.app.menu"),
-           mainMenu.items[1].submenu?.identifier == NSUserInterfaceItemIdentifier("ag.file.menu"),
-           mainMenu.items[2].submenu?.identifier == NSUserInterfaceItemIdentifier("ag.edit.menu"),
-           mainMenu.items[3].title == "प्रदर्शनम् (Display)",
-           mainMenu.items[4].submenu?.identifier == NSUserInterfaceItemIdentifier("ag.window.menu") {
-            return
-        }
+        let lang = L10n.current
+        let force = builtLanguage != lang
+        builtLanguage = lang
 
         // Remove unnecessary top-level menus (View, Help, Format, etc.).
-        // Keep: App (index 0), File, Edit, अध्ययनम्, Window.
+        // Keep: App (index 0), File, Edit, Display, Window.
         let keepIdentifiers: Set<String> = [
             "com.apple.menu.application",
             "com.apple.menu.file",
             "com.apple.menu.edit",
-            "com.apple.menu.window"
+            "com.apple.menu.window",
+            "ag.app.menu",
+            "ag.file.menu",
+            "ag.edit.menu",
+            "ag.display.menu",
+            "ag.window.menu",
+            "ag.help.menu"
         ]
         for item in mainMenu.items.reversed() {
             let id = item.identifier?.rawValue ?? ""
             let title = item.title
-            if title.hasPrefix("प्रदर्शनम्") || item == mainMenu.items.first || keepIdentifiers.contains(id) {
-                continue
-            }
-            if ["File", "Edit", "Window", "सञ्चिका (File)", "सम्पादनम् (Edit)", "गवाक्षः (Window)"].contains(title) {
-                continue
-            }
+            if item == mainMenu.items.first { continue }
+            if keepIdentifiers.contains(id) { continue }
+            if title.hasPrefix("प्रदर्शनम्") || title == "Display" { continue }
+            if title == "Help" || title == "सहायता" { continue }
+            if ["File", "Edit", "Window", "सञ्चिका", "सम्पादनम्", "गवाक्षः"].contains(title) { continue }
+            if title.hasPrefix("सञ्चिका") || title.hasPrefix("सम्पादनम्") || title.hasPrefix("गवाक्षः") { continue }
             mainMenu.removeItem(item)
         }
 
-        // 1. App Menu (अद्वैतग्रन्थाः)
+        // 1. App menu
         if let appItem = mainMenu.items.first {
-            appItem.title = "अद्वैतग्रन्थाः"
+            appItem.title = t("अद्वैतग्रन्थाः", "Advaita GranthaaH")
             let agAppID = NSUserInterfaceItemIdentifier("ag.app.menu")
-            if appItem.submenu?.identifier != agAppID {
-                let cleanApp = NSMenu(title: "अद्वैतग्रन्थाः")
-                cleanApp.identifier = agAppID
-
-                let aboutItem = NSMenuItem(title: "अद्वैतग्रन्थाः विषये (About)", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
-                let hideItem = NSMenuItem(title: "अद्वैतग्रन्थाः गोपयतु (Hide)", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-                let hideOthersItem = NSMenuItem(title: "अन्यानि गोपयतु (Hide Others)", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
-                hideOthersItem.keyEquivalentModifierMask = [.command, .option]
-                let showAllItem = NSMenuItem(title: "सर्वाणि दर्शयतु (Show All)", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
-                let quitItem = NSMenuItem(title: "अद्वैतग्रन्थाः समापयतु (Quit)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-
-                cleanApp.addItem(aboutItem)
-                cleanApp.addItem(.separator())
-                cleanApp.addItem(hideItem)
-                cleanApp.addItem(hideOthersItem)
-                cleanApp.addItem(showAllItem)
-                cleanApp.addItem(.separator())
-                cleanApp.addItem(quitItem)
-
-                appItem.submenu = cleanApp
+            if force || appItem.submenu?.identifier != agAppID {
+                appItem.submenu = makeAppMenu()
             }
         }
 
-        // 2. File Menu (सञ्चिका (File))
+        // 2. File menu
         let agFileID = NSUserInterfaceItemIdentifier("ag.file.menu")
         let fileItem: NSMenuItem
         if let existingFile = mainMenu.items.first(where: {
@@ -449,75 +542,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }) {
             fileItem = existingFile
         } else {
-            fileItem = NSMenuItem(title: "सञ्चिका (File)", action: nil, keyEquivalent: "")
+            fileItem = NSMenuItem(title: t("सञ्चिका", "File"), action: nil, keyEquivalent: "")
             mainMenu.insertItem(fileItem, at: min(1, mainMenu.items.count))
         }
-        fileItem.title = "सञ्चिका (File)"
-        if fileItem.submenu?.identifier != agFileID {
-            let cleanFile = NSMenu(title: "सञ्चिका (File)")
-            cleanFile.identifier = agFileID
-
-            let newWinItem = NSMenuItem(title: "नूतनसन्दर्भगवाक्षः (New Window)", action: #selector(openNewWindowMenu(_:)), keyEquivalent: "n")
-            newWinItem.target = self
-            let closeItem = NSMenuItem(title: "गवाक्षं पिदधातु (Close)", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-
-            cleanFile.addItem(newWinItem)
-            cleanFile.addItem(closeItem)
-            fileItem.submenu = cleanFile
+        fileItem.title = t("सञ्चिका", "File")
+        if force || fileItem.submenu?.identifier != agFileID {
+            fileItem.submenu = makeFileMenu()
         }
 
-        // 3. Edit Menu (सम्पादनम् (Edit))
+        // 3. Edit menu
         if let editItem = mainMenu.items.first(where: {
             $0.identifier?.rawValue == "com.apple.menu.edit" || $0.title == "Edit" || $0.title.hasPrefix("सम्पादनम्")
         }) {
-            editItem.title = "सम्पादनम् (Edit)"
+            editItem.title = t("सम्पादनम्", "Edit")
             let agEditID = NSUserInterfaceItemIdentifier("ag.edit.menu")
-            if editItem.submenu?.identifier != agEditID {
-                let cleanEdit = NSMenu(title: "सम्पादनम् (Edit)")
-                cleanEdit.identifier = agEditID
-
-                let cut = NSMenuItem(title: "कर्तयतु (Cut)", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-                let copy = NSMenuItem(title: "प्रतिलिपिः (Copy)", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-                let paste = NSMenuItem(title: "आरोपयतु (Paste)", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-                let del = NSMenuItem(title: "मार्जयतु (Delete)", action: #selector(NSText.delete(_:)), keyEquivalent: "")
-                let selAll = NSMenuItem(title: "सर्वं चिनुतु (Select All)", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
-                let findItem = NSMenuItem(title: "अन्वेषणम् (Find)", action: #selector(openSearchMenu(_:)), keyEquivalent: "f")
-                findItem.target = self
-
-                cleanEdit.addItem(cut)
-                cleanEdit.addItem(copy)
-                cleanEdit.addItem(paste)
-                cleanEdit.addItem(del)
-                cleanEdit.addItem(selAll)
-                cleanEdit.addItem(.separator())
-                cleanEdit.addItem(findItem)
-                editItem.submenu = cleanEdit
+            if force || editItem.submenu?.identifier != agEditID {
+                editItem.submenu = makeEditMenu()
             }
         }
 
-        // 4. Window Menu (गवाक्षः (Window))
+        // 4. Display menu (the SwiftUI command menu is replaced so its items
+        // can be single-language too)
+        let displayItem: NSMenuItem
+        if let existingDisplay = mainMenu.items.first(where: {
+            $0.title.hasPrefix("प्रदर्शनम्") || $0.title == "Display"
+        }) {
+            displayItem = existingDisplay
+        } else {
+            displayItem = NSMenuItem(title: t("प्रदर्शनम्", "Display"), action: nil, keyEquivalent: "")
+            let beforeWindow = mainMenu.items.firstIndex(where: {
+                $0.title.hasPrefix("गवाक्षः") || $0.title == "Window"
+            }) ?? mainMenu.items.count
+            mainMenu.insertItem(displayItem, at: beforeWindow)
+        }
+        displayItem.title = t("प्रदर्शनम्", "Display")
+        let agDisplayID = NSUserInterfaceItemIdentifier("ag.display.menu")
+        if force || displayItem.submenu?.identifier != agDisplayID {
+            displayItem.submenu = makeDisplayMenu()
+        }
+        mainMenu.setSubmenu(displayItem.submenu, for: displayItem)
+
+        // 5. Window menu
         if let winItem = mainMenu.items.first(where: {
             $0.identifier?.rawValue == "com.apple.menu.window" || $0.title == "Window" || $0.title.hasPrefix("गवाक्षः")
         }) {
-            winItem.title = "गवाक्षः (Window)"
+            winItem.title = t("गवाक्षः", "Window")
             let agWinID = NSUserInterfaceItemIdentifier("ag.window.menu")
-            if winItem.submenu?.identifier != agWinID {
-                let cleanWin = NSMenu(title: "गवाक्षः (Window)")
-                cleanWin.identifier = agWinID
-
-                let minItem = NSMenuItem(title: "न्यूनतमम् (Minimize)", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
-                let zoomItem = NSMenuItem(title: "विस्तारः (Zoom)", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
-                let fsItem = NSMenuItem(title: "पूर्णपटलम् (Full Screen)", action: #selector(toggleKeyWindowFullScreen(_:)), keyEquivalent: "f")
-                fsItem.target = self
-                fsItem.keyEquivalentModifierMask = [.command, .control]
-                let frontItem = NSMenuItem(title: "सर्वाणि पुरतः (Bring All to Front)", action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: "")
-
-                cleanWin.addItem(minItem)
-                cleanWin.addItem(zoomItem)
-                cleanWin.addItem(fsItem)
-                cleanWin.addItem(.separator())
-                cleanWin.addItem(frontItem)
-
+            if force || winItem.submenu?.identifier != agWinID {
+                let cleanWin = makeWindowMenu()
                 winItem.submenu = cleanWin
                 cleanWin.delegate = self
                 NSApp.windowsMenu = cleanWin
@@ -525,6 +597,205 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 winItem.submenu?.delegate = self
             }
         }
+
+        // 6. Help menu (website + public repo)
+        let helpItem: NSMenuItem
+        if let existingHelp = mainMenu.items.first(where: { $0.title == "Help" || $0.title == "सहायता" }) {
+            helpItem = existingHelp
+        } else {
+            helpItem = NSMenuItem(title: t("सहायता", "Help"), action: nil, keyEquivalent: "")
+            mainMenu.addItem(helpItem)
+        }
+        helpItem.title = t("सहायता", "Help")
+        let agHelpID = NSUserInterfaceItemIdentifier("ag.help.menu")
+        if force || helpItem.submenu?.identifier != agHelpID {
+            helpItem.submenu = makeHelpMenu()
+        }
+    }
+
+    private func makeHelpMenu() -> NSMenu {
+        let menu = NSMenu(title: t("सहायता", "Help"))
+        menu.identifier = NSUserInterfaceItemIdentifier("ag.help.menu")
+
+        let website = NSMenuItem(title: t("जालस्थानम्", "Website"),
+                                 action: #selector(openWebsite), keyEquivalent: "")
+        website.target = self
+        let github = NSMenuItem(title: "GitHub", action: #selector(openGitHub), keyEquivalent: "")
+        github.target = self
+
+        menu.addItem(website)
+        menu.addItem(github)
+        return menu
+    }
+
+    @objc private func openWebsite() {
+        NSWorkspace.shared.open(URL(string: "https://advaita-granthaah.github.io/")!)
+    }
+
+    @objc private func openGitHub() {
+        NSWorkspace.shared.open(URL(string: "https://github.com/GranthaSangraha/Advaita-GranthaaH")!)
+    }
+
+    private func makeAppMenu() -> NSMenu {
+        let menu = NSMenu(title: t("अद्वैतग्रन्थाः", "Advaita GranthaaH"))
+        menu.identifier = NSUserInterfaceItemIdentifier("ag.app.menu")
+
+        let about = NSMenuItem(title: t("अद्वैतग्रन्थाः विषये", "About Advaita GranthaaH"),
+                               action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        let updates = NSMenuItem(title: t("अद्यतनानि…", "Updates…"), action: #selector(AppDelegate.showUpdatesWindow), keyEquivalent: ",")
+        updates.target = self
+        let hide = NSMenuItem(title: t("अद्वैतग्रन्थाः गोपयतु", "Hide Advaita GranthaaH"),
+                              action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        let hideOthers = NSMenuItem(title: t("अन्यानि गोपयतु", "Hide Others"),
+                                    action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
+        hideOthers.keyEquivalentModifierMask = [.command, .option]
+        let showAll = NSMenuItem(title: t("सर्वाणि दर्शयतु", "Show All"),
+                                 action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
+        let quit = NSMenuItem(title: t("अद्वैतग्रन्थाः समापयतु", "Quit Advaita GranthaaH"),
+                              action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+
+        menu.addItem(about)
+        menu.addItem(updates)
+        menu.addItem(.separator())
+        menu.addItem(hide)
+        menu.addItem(hideOthers)
+        menu.addItem(showAll)
+        menu.addItem(.separator())
+        menu.addItem(quit)
+        return menu
+    }
+
+    private func makeFileMenu() -> NSMenu {
+        let menu = NSMenu(title: t("सञ्चिका", "File"))
+        menu.identifier = NSUserInterfaceItemIdentifier("ag.file.menu")
+
+        let newWin = NSMenuItem(title: t("नूतनसन्दर्भगवाक्षः", "New Window"),
+                                action: #selector(openNewWindowMenu(_:)), keyEquivalent: "n")
+        newWin.target = self
+        let close = NSMenuItem(title: t("गवाक्षं पिदधातु", "Close Window"),
+                               action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+
+        menu.addItem(newWin)
+        menu.addItem(close)
+        return menu
+    }
+
+    private func makeEditMenu() -> NSMenu {
+        let menu = NSMenu(title: t("सम्पादनम्", "Edit"))
+        menu.identifier = NSUserInterfaceItemIdentifier("ag.edit.menu")
+
+        let cut = NSMenuItem(title: t("कर्तयतु", "Cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        let copy = NSMenuItem(title: t("प्रतिलिपिः", "Copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        let paste = NSMenuItem(title: t("आरोपयतु", "Paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        let delete = NSMenuItem(title: t("मार्जयतु", "Delete"), action: #selector(NSText.delete(_:)), keyEquivalent: "")
+        let selectAll = NSMenuItem(title: t("सर्वं चिनुतु", "Select All"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        let find = NSMenuItem(title: t("अन्वेषणम्", "Find"), action: #selector(openSearchMenu(_:)), keyEquivalent: "f")
+        find.target = self
+
+        menu.addItem(cut)
+        menu.addItem(copy)
+        menu.addItem(paste)
+        menu.addItem(delete)
+        menu.addItem(selectAll)
+        menu.addItem(.separator())
+        menu.addItem(find)
+        return menu
+    }
+
+    private func makeDisplayMenu() -> NSMenu {
+        let menu = NSMenu(title: t("प्रदर्शनम्", "Display"))
+        menu.identifier = NSUserInterfaceItemIdentifier("ag.display.menu")
+        let currentTheme = model?.prefs.themeMode ?? "system"
+
+        let themes: [(String, Selector, String, String)] = [
+            (t("स्वतः", "System"), #selector(menuThemeSystem), "system", ""),
+            (t("पत्रम्", "Sepia"), #selector(menuThemeSepia), "sepia", "1"),
+            (t("शुक्लम्", "Light"), #selector(menuThemeLight), "light", "2"),
+            (t("रात्रिः", "Dark"), #selector(menuThemeDark), "dark", "3"),
+        ]
+        for (title, action, mode, key) in themes {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            item.target = self
+            item.representedObject = mode
+            item.state = currentTheme == mode ? .on : .off
+            menu.addItem(item)
+        }
+
+        menu.addItem(.separator())
+        let bigger = NSMenuItem(title: t("अक्षरवृद्धिः", "Increase Text Size"), action: #selector(menuFontBigger), keyEquivalent: "=")
+        let smaller = NSMenuItem(title: t("अक्षरह्रासः", "Decrease Text Size"), action: #selector(menuFontSmaller), keyEquivalent: "-")
+        bigger.target = self
+        smaller.target = self
+        menu.addItem(bigger)
+        menu.addItem(smaller)
+
+        menu.addItem(.separator())
+        let languageItem = NSMenuItem(title: t("भाषा", "Language"), action: nil, keyEquivalent: "")
+        let languageMenu = NSMenu(title: t("भाषा", "Language"))
+        languageMenu.identifier = NSUserInterfaceItemIdentifier("ag.display.language")
+        let sa = NSMenuItem(title: UILanguage.sa.label, action: #selector(menuLanguageSanskrit), keyEquivalent: "")
+        sa.target = self
+        sa.representedObject = "sa"
+        sa.state = L10n.current == .sa ? .on : .off
+        let en = NSMenuItem(title: UILanguage.en.label, action: #selector(menuLanguageEnglish), keyEquivalent: "")
+        en.target = self
+        en.representedObject = "en"
+        en.state = L10n.current == .en ? .on : .off
+        languageMenu.addItem(sa)
+        languageMenu.addItem(en)
+        languageItem.submenu = languageMenu
+        menu.addItem(languageItem)
+
+        menu.delegate = self
+        return menu
+    }
+
+    @objc private func menuLanguageSanskrit() { model?.setLanguage(.sa) }
+    @objc private func menuLanguageEnglish() { model?.setLanguage(.en) }
+
+    private func makeWindowMenu() -> NSMenu {
+        let menu = NSMenu(title: t("गवाक्षः", "Window"))
+        menu.identifier = NSUserInterfaceItemIdentifier("ag.window.menu")
+
+        let minimize = NSMenuItem(title: t("न्यूनतमम्", "Minimize"),
+                                  action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        let zoom = NSMenuItem(title: t("विस्तारः", "Zoom"),
+                              action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
+        let full = NSMenuItem(title: t("पूर्णपटलम्", "Enter Full Screen"),
+                              action: #selector(toggleKeyWindowFullScreen(_:)), keyEquivalent: "f")
+        full.target = self
+        full.keyEquivalentModifierMask = [.command, .control]
+        let front = NSMenuItem(title: t("सर्वाणि पुरतः", "Bring All to Front"),
+                               action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: "")
+
+        menu.addItem(minimize)
+        menu.addItem(zoom)
+        menu.addItem(full)
+        menu.addItem(.separator())
+        menu.addItem(front)
+        return menu
+    }
+
+    @objc private func menuThemeSystem() { setTheme("system") }
+    @objc private func menuThemeSepia() { setTheme("sepia") }
+    @objc private func menuThemeLight() { setTheme("light") }
+    @objc private func menuThemeDark() { setTheme("dark") }
+
+    private func setTheme(_ mode: String) {
+        model?.prefs.themeMode = mode
+        model?.savePrefs()
+    }
+
+    @objc private func menuFontBigger() {
+        guard let model else { return }
+        model.prefs.fontSize = min(30, model.prefs.fontSize + 1)
+        model.savePrefs()
+    }
+
+    @objc private func menuFontSmaller() {
+        guard let model else { return }
+        model.prefs.fontSize = max(14, model.prefs.fontSize - 1)
+        model.savePrefs()
     }
 
     @objc private func openNewWindowMenu(_ sender: Any?) {
@@ -540,7 +811,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func menuWillOpen(_ menu: NSMenu) {
-        guard menu.identifier == NSUserInterfaceItemIdentifier("ag.window.menu") else { return }
+        let menuID = menu.identifier?.rawValue ?? ""
+
+        if menuID == "ag.display.menu" || menuID == "ag.display.language" {
+            let theme = model?.prefs.themeMode ?? "system"
+            for item in menu.items {
+                if let mode = item.representedObject as? String, menuID == "ag.display.menu" {
+                    item.state = theme == mode ? .on : .off
+                }
+                if let code = item.representedObject as? String, menuID == "ag.display.language" {
+                    item.state = code == L10n.current.rawValue ? .on : .off
+                }
+                if let sub = item.submenu, sub.identifier?.rawValue == "ag.display.language" {
+                    for langItem in sub.items {
+                        if let code = langItem.representedObject as? String {
+                            langItem.state = code == L10n.current.rawValue ? .on : .off
+                        }
+                    }
+                }
+            }
+            return
+        }
+
+        guard menuID == "ag.window.menu" else { return }
         let isFullScreen = NSApp.keyWindow?.styleMask.contains(.fullScreen) == true
         for item in menu.items.reversed() {
             if item.isSeparatorItem { continue }
@@ -548,23 +841,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 menu.removeItem(item)
                 continue
             }
-            let t = item.title
+            let title = item.title
             let action = item.action
-            if action == #selector(NSWindow.performMiniaturize(_:)) || t.hasPrefix("न्यूनतमम्") {
-                item.title = "न्यूनतमम् (Minimize)"
-            } else if action == #selector(NSWindow.performZoom(_:)) || t.hasPrefix("विस्तारः") {
-                item.title = "विस्तारः (Zoom)"
+            if action == #selector(NSWindow.performMiniaturize(_:)) || title.hasPrefix("न्यूनतमम्") || title == "Minimize" {
+                item.title = t("न्यूनतमम्", "Minimize")
+            } else if action == #selector(NSWindow.performZoom(_:)) || title.hasPrefix("विस्तारः") || title == "Zoom" {
+                item.title = t("विस्तारः", "Zoom")
             } else if action == #selector(toggleKeyWindowFullScreen(_:)) {
-                item.title = isFullScreen ? "पूर्णपटलात् बहिः (Exit Full Screen)" : "पूर्णपटलम् (Full Screen)"
-            } else if action == #selector(NSWindow.toggleFullScreen(_:)) || t.contains("Full Screen") {
+                item.title = isFullScreen ? t("पूर्णपटलात् बहिः", "Exit Full Screen") : t("पूर्णपटलम्", "Enter Full Screen")
+            } else if action == #selector(NSWindow.toggleFullScreen(_:)) || title.contains("Full Screen") {
                 menu.removeItem(item)
-            } else if action == #selector(NSApplication.arrangeInFront(_:)) || t.hasPrefix("सर्वाणि पुरतः") {
-                item.title = "सर्वाणि पुरतः (Bring All to Front)"
-            } else if t == "Fill" || t == "Center" || t == "Remove Window from Set" || t.hasPrefix("Move ") || t.hasPrefix("Tile ") {
+            } else if action == #selector(NSApplication.arrangeInFront(_:)) || title.hasPrefix("सर्वाणि पुरतः") || title == "Bring All to Front" {
+                item.title = t("सर्वाणि पुरतः", "Bring All to Front")
+            } else if title == "Fill" || title == "Center" || title == "Remove Window from Set" || title.hasPrefix("Move ") || title.hasPrefix("Tile ") {
                 menu.removeItem(item)
             } else if action == NSSelectorFromString("makeKeyAndOrderFront:") || (action == nil && item.target == nil) {
                 continue
-            } else if action != nil && t != "अद्वैतग्रन्थाः" {
+            } else if action != nil && title != "अद्वैतग्रन्थाः" && title != "Advaita GranthaaH" {
                 menu.removeItem(item)
             }
         }
@@ -616,16 +909,19 @@ struct AdvaitaGranthaaHApp: App {
     // Keep as a plain reference (not @StateObject) so App.body/.commands never
     // re-evaluate and flash/rebuild NSApp.mainMenu on reading-state updates.
     private let model = AppModel()
+    @StateObject private var updateManager = UpdateManager()
     @Environment(\.openWindow) private var openWindow
 
     var body: some Scene {
-        WindowGroup("अद्वैतग्रन्थाः", id: "main") {
+        WindowGroup(t("अद्वैतग्रन्थाः", "Advaita GranthaaH"), id: "main") {
             RootView()
                 .environmentObject(model)
                 .frame(minWidth: 940, minHeight: 640)
                 .onAppear {
                     appDelegate.model = model
                     appDelegate.openNewWindow = { openWindow(id: "main") }
+                    appDelegate.openUpdatesWindow = { openWindow(id: "updates") }
+                    updateManager.autoCheckIfDue()
                 }
         }
         .defaultSize(width: 1320, height: 860)
@@ -633,37 +929,47 @@ struct AdvaitaGranthaaHApp: App {
             PrunedAppMenuCommands()
             PrunedEditViewHelpCommands()
             CommandGroup(replacing: .newItem) {
-                Button("नूतनसन्दर्भगवाक्षः (New Window)") {
+                Button(t("नूतनसन्दर्भगवाक्षः", "New Window")) {
                     openWindow(id: "main")
                 }
                 .keyboardShortcut("n", modifiers: .command)
             }
             CommandGroup(after: .textEditing) {
-                Button("अन्वेषणम् (Find)") {
+                Button(t("अन्वेषणम्", "Find")) {
                     model.showSearchSheet = true
                 }
                 .keyboardShortcut("f", modifiers: .command)
             }
-            CommandMenu("प्रदर्शनम् (Display)") {
-                Button("स्वतः") { model.prefs.themeMode = "system"; model.savePrefs() }
-                Button("पत्रम्") { model.prefs.themeMode = "sepia"; model.savePrefs() }
+            CommandMenu(t("प्रदर्शनम्", "Display")) {
+                Button(t("स्वतः", "System")) { model.prefs.themeMode = "system"; model.savePrefs() }
+                Button(t("पत्रम्", "Sepia")) { model.prefs.themeMode = "sepia"; model.savePrefs() }
                     .keyboardShortcut("1", modifiers: .command)
-                Button("शुक्लम्") { model.prefs.themeMode = "light"; model.savePrefs() }
+                Button(t("शुक्लम्", "Light")) { model.prefs.themeMode = "light"; model.savePrefs() }
                     .keyboardShortcut("2", modifiers: .command)
-                Button("रात्रिः") { model.prefs.themeMode = "dark"; model.savePrefs() }
+                Button(t("रात्रिः", "Dark")) { model.prefs.themeMode = "dark"; model.savePrefs() }
                     .keyboardShortcut("3", modifiers: .command)
                 Divider()
-                Button("अक्षरवृद्धिः") {
+                Button(t("अक्षरवृद्धिः", "Increase Text Size")) {
                     model.prefs.fontSize = min(30, model.prefs.fontSize + 1)
                     model.savePrefs()
                 }
                 .keyboardShortcut("=", modifiers: .command)
-                Button("अक्षरह्रासः") {
+                Button(t("अक्षरह्रासः", "Decrease Text Size")) {
                     model.prefs.fontSize = max(14, model.prefs.fontSize - 1)
                     model.savePrefs()
                 }
                 .keyboardShortcut("-", modifiers: .command)
             }
         }
+        Window(t("अद्यतनानि", "Updates"), id: "updates") {
+            UpdateSettingsPane(
+                updates: updateManager,
+                mode: model.prefs.themeMode,
+                warmth: model.prefs.sepiaWarmth
+            )
+            .environmentObject(model)
+        }
+        .windowResizability(.contentSize)
+        .defaultPosition(.center)
     }
 }

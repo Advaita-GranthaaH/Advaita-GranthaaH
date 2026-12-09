@@ -13,6 +13,26 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 
+/** Screen orientation lock used while a book is open. */
+enum class OrientationLock(val code: String) {
+    AUTO("auto"),
+    PORTRAIT("portrait"),
+    LANDSCAPE("landscape");
+
+    companion object {
+        fun fromCode(code: String?): OrientationLock =
+            entries.firstOrNull { it.code == code } ?: AUTO
+    }
+}
+
+const val DEFAULT_SEPIA_WARMTH = 0.15f
+
+data class LastReadPosition(
+    val bookId: String,
+    val chapterNumber: Int,
+    val entryId: String?
+)
+
 class OfflineRepository(private val context: Context) {
 
     private val prefs = context.getSharedPreferences("prasthana_prefs", Context.MODE_PRIVATE)
@@ -156,7 +176,7 @@ class OfflineRepository(private val context: Context) {
     fun getFontSize(): Float = prefs.getFloat("font_size", 18f)
     fun saveFontSize(size: Float) = prefs.edit().putFloat("font_size", size).apply()
 
-    fun getSepiaWarmth(): Float = prefs.getFloat("sepia_warmth", 0.15f).coerceIn(0f, 1f)
+    fun getSepiaWarmth(): Float = prefs.getFloat("sepia_warmth", DEFAULT_SEPIA_WARMTH).coerceIn(0f, 1f)
     fun saveSepiaWarmth(warmth: Float) = prefs.edit().putFloat("sepia_warmth", warmth.coerceIn(0f, 1f)).apply()
 
     fun getLineSpacing(): Float = prefs.getFloat("line_spacing", 1.55f).coerceIn(1.3f, 2.0f)
@@ -169,20 +189,71 @@ class OfflineRepository(private val context: Context) {
 
     fun saveTheme(theme: ReadingTheme) = prefs.edit().putString("theme", theme.name).apply()
 
+    fun getUiLanguage(): String = prefs.getString("ui_language", "sa") ?: "sa"
+
+    fun saveUiLanguage(code: String) =
+        prefs.edit().putString("ui_language", if (code == "en") "en" else "sa").apply()
+
+    // Reader immersion / navigation preferences. Every key has a safe default so
+    // upgrading users keep the previous (non-immersive) behaviour.
+    fun getHideTopBar(): Boolean = prefs.getBoolean("reader_hide_top_bar", false)
+    fun saveHideTopBar(hide: Boolean) = prefs.edit().putBoolean("reader_hide_top_bar", hide).apply()
+
+    fun getAutoHideSeconds(): Int {
+        val value = prefs.getInt("reader_auto_hide_seconds", 0)
+        return if (value == 3 || value == 5) value else 0
+    }
+
+    fun saveAutoHideSeconds(seconds: Int) =
+        prefs.edit().putInt("reader_auto_hide_seconds", if (seconds == 3 || seconds == 5) seconds else 0).apply()
+
+    fun getTapZonesEnabled(): Boolean = prefs.getBoolean("reader_tap_zones", true)
+    fun saveTapZonesEnabled(enabled: Boolean) =
+        prefs.edit().putBoolean("reader_tap_zones", enabled).apply()
+
+    fun getPageAnimation(): Boolean = prefs.getBoolean("reader_page_animation", false)
+    fun savePageAnimation(enabled: Boolean) =
+        prefs.edit().putBoolean("reader_page_animation", enabled).apply()
+
+    fun getVolumeKeysEnabled(): Boolean = prefs.getBoolean("reader_volume_keys", false)
+    fun saveVolumeKeysEnabled(enabled: Boolean) =
+        prefs.edit().putBoolean("reader_volume_keys", enabled).apply()
+
+    fun getKeepScreenOn(): Boolean = prefs.getBoolean("reader_keep_screen_on", false)
+    fun saveKeepScreenOn(enabled: Boolean) =
+        prefs.edit().putBoolean("reader_keep_screen_on", enabled).apply()
+
+    fun getOrientationLock(): OrientationLock =
+        OrientationLock.fromCode(prefs.getString("reader_orientation", OrientationLock.AUTO.code))
+
+    fun saveOrientationLock(mode: OrientationLock) =
+        prefs.edit().putString("reader_orientation", mode.code).apply()
+
+    /** Window brightness in 0f..1f, or -1f to follow the system setting. */
+    fun getBrightness(): Float = prefs.getFloat("reader_brightness", -1f).coerceIn(-1f, 1f)
+    fun saveBrightness(brightness: Float) =
+        prefs.edit().putFloat("reader_brightness", brightness.coerceIn(-1f, 1f)).apply()
+
     fun hasCompletedOnboarding(): Boolean = prefs.getBoolean("onboarding_completed", false)
     fun markOnboardingCompleted() = prefs.edit().putBoolean("onboarding_completed", true).apply()
 
-    fun saveLastRead(bookId: String, chapterNumber: Int) {
-        prefs.edit()
+    fun saveLastRead(bookId: String, chapterNumber: Int, entryId: String? = null) {
+        val editor = prefs.edit()
             .putString("last_book", bookId)
             .putInt("last_chapter", chapterNumber)
-            .apply()
+        if (entryId.isNullOrBlank()) {
+            editor.remove("last_entry")
+        } else {
+            editor.putString("last_entry", entryId)
+        }
+        editor.apply()
     }
 
-    fun getLastRead(): Pair<String, Int>? {
+    fun getLastRead(): LastReadPosition? {
         val id = prefs.getString("last_book", null) ?: return null
         val ch = prefs.getInt("last_chapter", 1)
-        return id to ch
+        val entry = prefs.getString("last_entry", null)
+        return LastReadPosition(id, ch, entry)
     }
 
     fun getBookmarks(): List<BookmarkItem> {

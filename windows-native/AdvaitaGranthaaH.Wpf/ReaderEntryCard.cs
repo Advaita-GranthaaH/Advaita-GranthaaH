@@ -83,11 +83,11 @@ internal sealed class ReaderCardContext
     public required Action JumpPrevSection { get; init; }
     public required Action JumpNextSection { get; init; }
 
-    private readonly Dictionary<(int EntryIndex, string Key), IReadOnlyList<ProseSlice>> _sliceCache = new();
+    private readonly Dictionary<(int FlatIndex, string Key), IReadOnlyList<ProseSlice>> _sliceCache = new();
 
-    public IReadOnlyList<ProseSlice> GetSlices(int entryIndex, string key, string text)
+    public IReadOnlyList<ProseSlice> GetSlices(int flatIndex, string key, string text)
     {
-        var cacheKey = (entryIndex, key);
+        var cacheKey = (flatIndex, key);
         if (_sliceCache.TryGetValue(cacheKey, out var cached)) return cached;
         var built = ProseSlicer.Slice(text, maxCharsPerSlice: 1600);
         _sliceCache[cacheKey] = built;
@@ -131,11 +131,14 @@ internal static class ProseSlicer
 internal interface IReaderEntryRow
 {
     int EntryIndex { get; }
+    int FlatIndex { get; }
 }
 
 internal sealed record ReaderEntryHeaderRow(
     EntryRecord Entry,
+    int ChapterNumber,
     int Position,
+    int FlatIndex,
     BookSummary Book,
     bool HasBodyRows,
     ReaderCardContext Context) : IReaderEntryRow
@@ -145,6 +148,7 @@ internal sealed record ReaderEntryHeaderRow(
 
 internal sealed record ReaderProseSliceRow(
     int EntryIndex,
+    int FlatIndex,
     bool IsBhashya,
     string HeaderTitle,
     ProseSlice Slice,
@@ -155,6 +159,7 @@ internal sealed record ReaderProseSliceRow(
 
 internal sealed record ReaderSplitSliceRow(
     int EntryIndex,
+    int FlatIndex,
     string BhashyaTitle,
     ProseSlice? BhashyaSlice,
     bool IsFirstBhashya,
@@ -167,7 +172,14 @@ internal sealed record ReaderSplitSliceRow(
 
 internal sealed record ReaderEntryFooterRow(
     int EntryIndex,
+    int FlatIndex,
     ReaderCardContext Context) : IReaderEntryRow;
+
+/// <summary>A divider row that marks the start of a chapter in the continuous list.</summary>
+internal sealed record ReaderChapterHeaderRow(
+    int ChapterNumber,
+    string Title,
+    ReaderCardContext Context);
 
 internal sealed record ReaderNavFooterItem(
     BookSummary Book,
@@ -175,6 +187,7 @@ internal sealed record ReaderNavFooterItem(
 
 internal sealed record ReaderTocItem(
     TocItem Item,
+    int FlatIndex,
     ReaderCardContext Context);
 
 internal sealed class ReaderEntryHeaderCard : Border
@@ -289,7 +302,7 @@ internal sealed class ReaderEntryHeaderCard : Border
             };
             adhPanel.Children.Add(_adhikaranaText);
 
-            if (state.HasPrevAdhikarana(item.Position))
+            if (state.HasPrevAdhikarana(item.FlatIndex))
             {
                 _adhikaranaUpText = new TextBlock
                 {
@@ -301,12 +314,12 @@ internal sealed class ReaderEntryHeaderCard : Border
                     Margin = new Thickness(4, 0, 0, 0)
                 };
                 var up = UiHelpers.CreatePlainButton(_adhikaranaUpText);
-                var pos = item.Position;
+                var pos = item.FlatIndex;
                 up.Click += (_, _) => ctx.NavigateInReader(() => state.JumpToPrevAdhikarana(pos));
                 adhPanel.Children.Add(up);
             }
 
-            if (state.HasNextAdhikarana(item.Position))
+            if (state.HasNextAdhikarana(item.FlatIndex))
             {
                 _adhikaranaDownText = new TextBlock
                 {
@@ -318,7 +331,7 @@ internal sealed class ReaderEntryHeaderCard : Border
                     Margin = new Thickness(4, 0, 0, 0)
                 };
                 var dn = UiHelpers.CreatePlainButton(_adhikaranaDownText);
-                var pos = item.Position;
+                var pos = item.FlatIndex;
                 dn.Click += (_, _) => ctx.NavigateInReader(() => state.JumpToNextAdhikarana(pos));
                 adhPanel.Children.Add(dn);
             }
@@ -346,20 +359,20 @@ internal sealed class ReaderEntryHeaderCard : Border
         };
         leftMeta.Children.Add(_headingText);
 
-        if (state.HasPrevEntry(item.Position))
+        if (state.HasPrevEntry(item.FlatIndex))
         {
             _prevEntryBtn = UiHelpers.CreatePillButton("↑", pal, active: true, fontSize: 12, weight: FontWeights.Bold, padding: new Thickness(5, 1, 5, 1), cornerRadius: new CornerRadius(4));
             _prevEntryBtn.Margin = new Thickness(2, 0, 2, 0);
-            var pos = item.Position;
+            var pos = item.FlatIndex;
             _prevEntryBtn.Click += (_, _) => ctx.NavigateInReader(() => state.JumpToPrevEntry(pos));
             leftMeta.Children.Add(_prevEntryBtn);
         }
 
-        if (state.HasNextEntry(item.Position))
+        if (state.HasNextEntry(item.FlatIndex))
         {
             _nextEntryBtn = UiHelpers.CreatePillButton("↓", pal, active: true, fontSize: 12, weight: FontWeights.Bold, padding: new Thickness(5, 1, 5, 1), cornerRadius: new CornerRadius(4));
             _nextEntryBtn.Margin = new Thickness(2, 0, 2, 0);
-            var pos = item.Position;
+            var pos = item.FlatIndex;
             _nextEntryBtn.Click += (_, _) => ctx.NavigateInReader(() => state.JumpToNextEntry(pos));
             leftMeta.Children.Add(_nextEntryBtn);
         }
@@ -368,21 +381,22 @@ internal sealed class ReaderEntryHeaderCard : Border
         hdrDock.Children.Add(leftMeta);
 
         var rightActions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        _copyBtn = UiHelpers.CreatePillButton("⧉ प्रतिलिपिः", pal, active: false, fontSize: 12, weight: FontWeights.SemiBold);
+        _copyBtn = UiHelpers.CreatePillButton(L.T("⧉ प्रतिलिपिः", "⧉ Copy"), pal, active: false, fontSize: 12, weight: FontWeights.SemiBold);
         _copyBtn.Margin = new Thickness(0, 0, 6, 0);
+        _copyBtn.ToolTip = L.T("उद्धरणसहितं प्रतिलिपिं करोतु", "Copy with citation");
         _copyBtn.Click += (_, _) =>
         {
             Clipboard.SetText(state.FormatCitationText(entry));
-            ctx.ShowToast($"प्रतिलिखितम् — {book.TitleSa}");
+            ctx.ShowToast(L.T($"प्रतिलिखितम् — {book.TitleSa}", $"Copied — {book.TitleSa}"));
         };
         rightActions.Children.Add(_copyBtn);
 
-        bool isBookmarked = state.IsBookmarked(entry);
+        bool isBookmarked = state.IsBookmarked(item.ChapterNumber, entry);
         _bmBtn = UiHelpers.CreatePillButton(isBookmarked ? "★" : "☆", pal, active: isBookmarked, fontSize: 14, weight: FontWeights.Bold);
         _bmBtn.Click += (_, _) =>
         {
-            bool added = state.ToggleBookmark(entry);
-            ctx.ShowToast(added ? "चिह्नितम्" : "चिह्नं निष्कासितम्");
+            bool added = state.ToggleBookmark(item.ChapterNumber, entry);
+            ctx.ShowToast(added ? L.T("चिह्नितम्", "Bookmarked") : L.T("चिह्नं निष्कासितम्", "Bookmark removed"));
             if (_bmBtn is not null)
             {
                 UiHelpers.UpdatePillButton(_bmBtn, added ? "★" : "☆", ctx.Style.Palette, active: added);
@@ -427,7 +441,7 @@ internal sealed class ReaderEntryHeaderCard : Border
         if (_item is null) return;
         var style = _item.Context.Style;
         var pal = style.Palette;
-        bool isActive = _item.Entry.EntryIndex == style.ActiveEntryIndex;
+        bool isActive = _item.FlatIndex == style.ActiveEntryIndex;
         double b = isActive ? 2 : 1;
         BorderBrush = isActive ? pal.Accent : pal.Border;
         BorderThickness = _item.HasBodyRows ? new Thickness(b, b, b, 0) : new Thickness(b);
@@ -452,7 +466,7 @@ internal sealed class ReaderEntryHeaderCard : Border
         if (_copyBtn is not null) UiHelpers.UpdatePillButton(_copyBtn, null, pal, active: false);
         if (_bmBtn is not null)
         {
-            bool isBookmarked = _item.Context.State.IsBookmarked(_item.Entry);
+            bool isBookmarked = _item.Context.State.IsBookmarked(_item.ChapterNumber, _item.Entry);
             UiHelpers.UpdatePillButton(_bmBtn, isBookmarked ? "★" : "☆", pal, active: isBookmarked);
         }
         if (_moolaDivider is not null) _moolaDivider.Background = pal.Border;
@@ -620,7 +634,7 @@ internal sealed class ReaderProseSliceCard : Border
         if (_item is null) return;
         var style = _item.Context.Style;
         var pal = style.Palette;
-        bool isActive = _item.EntryIndex == style.ActiveEntryIndex;
+        bool isActive = _item.FlatIndex == style.ActiveEntryIndex;
         double b = isActive ? 2 : 1;
         BorderBrush = isActive ? pal.Accent : pal.Border;
         BorderThickness = new Thickness(b, 0, b, 0);
@@ -753,7 +767,7 @@ internal sealed class ReaderSplitSliceCard : Border
         if (_item is null) return;
         var style = _item.Context.Style;
         var pal = style.Palette;
-        bool isActive = _item.EntryIndex == style.ActiveEntryIndex;
+        bool isActive = _item.FlatIndex == style.ActiveEntryIndex;
         double b = isActive ? 2 : 1;
         BorderBrush = isActive ? pal.Accent : pal.Border;
         BorderThickness = new Thickness(b, 0, b, 0);
@@ -830,7 +844,7 @@ internal sealed class ReaderEntryFooterCard : Border
         if (_item is null) return;
         var style = _item.Context.Style;
         var pal = style.Palette;
-        bool isActive = _item.EntryIndex == style.ActiveEntryIndex;
+        bool isActive = _item.FlatIndex == style.ActiveEntryIndex;
         double b = isActive ? 2 : 1;
         Background = pal.Card;
         BorderBrush = isActive ? pal.Accent : pal.Border;
@@ -901,8 +915,8 @@ internal sealed class ReaderNavFooterCard : DockPanel
         if (state.HasPrevSection())
         {
             var label = state.Padas.Count > 1
-                ? (book.Id == "brahmasutra" ? "← पूर्वः पादः" : "← पूर्वः विभागः")
-                : "← पूर्वः";
+                ? (book.Id == "brahmasutra" ? L.T("← पूर्वः पादः", "← Previous pada") : L.T("← पूर्वः विभागः", "← Previous section"))
+                : L.T("← पूर्वः", "← Previous");
             _prevBtn = UiHelpers.CreatePillButton(label, pal, active: false, fontSize: 13, weight: FontWeights.Bold);
             _prevBtn.Click += (_, _) => ctx.JumpPrevSection();
             SetDock(_prevBtn, Dock.Left);
@@ -912,8 +926,8 @@ internal sealed class ReaderNavFooterCard : DockPanel
         if (state.HasNextSection())
         {
             var label = state.Padas.Count > 1
-                ? (book.Id == "brahmasutra" ? "अग्रिमः पादः →" : "अग्रिमः विभागः →")
-                : "अग्रिमः →";
+                ? (book.Id == "brahmasutra" ? L.T("अग्रिमः पादः →", "Next pada →") : L.T("अग्रिमः विभागः →", "Next section →"))
+                : L.T("अग्रिमः →", "Next →");
             _nextBtn = UiHelpers.CreatePillButton(label, pal, active: true, solid: true, fontSize: 13, weight: FontWeights.Bold);
             _nextBtn.Click += (_, _) => ctx.JumpNextSection();
             SetDock(_nextBtn, Dock.Right);
@@ -930,8 +944,101 @@ internal sealed class ReaderNavFooterCard : DockPanel
     }
 }
 
+internal sealed class ReaderChapterHeaderCard : Border
+{
+    private ReaderChapterHeaderRow? _item;
+    private ReaderStyleState? _subscribedStyle;
+    private TextBlock? _titleText;
+    private TextBlock? _labelText;
+
+    public ReaderChapterHeaderCard()
+    {
+        CornerRadius = new CornerRadius(14);
+        BorderThickness = new Thickness(1);
+        Padding = new Thickness(18, 14, 18, 14);
+        Margin = new Thickness(20, 26, 20, 10);
+
+        DataContextChanged += OnDataContextChanged;
+        Loaded += (_, _) => EnsureSubscribed();
+        Unloaded += (_, _) => Unsubscribe();
+    }
+
+    private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (ReferenceEquals(_item, e.NewValue)) return;
+        Unsubscribe();
+        _item = e.NewValue as ReaderChapterHeaderRow;
+        if (_item is null)
+        {
+            Child = null;
+            return;
+        }
+        BuildForItem(_item);
+        if (IsLoaded) EnsureSubscribed();
+    }
+
+    private void EnsureSubscribed()
+    {
+        if (_item is null) return;
+        var style = _item.Context.Style;
+        if (ReferenceEquals(_subscribedStyle, style)) return;
+        Unsubscribe();
+        _subscribedStyle = style;
+        style.AppearanceChanged += ApplyAppearance;
+        ApplyAppearance();
+    }
+
+    private void Unsubscribe()
+    {
+        if (_subscribedStyle is null) return;
+        _subscribedStyle.AppearanceChanged -= ApplyAppearance;
+        _subscribedStyle = null;
+    }
+
+    private void BuildForItem(ReaderChapterHeaderRow item)
+    {
+        var stack = new StackPanel { Orientation = Orientation.Vertical };
+
+        _labelText = new TextBlock
+        {
+            Text = $"{L.T("अध्यायः", "Chapter")} {L.Num(item.ChapterNumber)}",
+            FontFamily = UiHelpers.DevaFont,
+            FontSize = 11.5,
+            FontWeight = FontWeights.SemiBold
+        };
+        stack.Children.Add(_labelText);
+
+        if (!string.IsNullOrEmpty(item.Title))
+        {
+            _titleText = new TextBlock
+            {
+                Text = item.Title,
+                FontFamily = UiHelpers.DevaFont,
+                FontSize = 17,
+                FontWeight = FontWeights.Bold,
+                Margin = new Thickness(0, 3, 0, 0)
+            };
+            stack.Children.Add(_titleText);
+        }
+
+        Child = stack;
+        ApplyAppearance();
+    }
+
+    private void ApplyAppearance()
+    {
+        if (_item is null) return;
+        var pal = _item.Context.Style.Palette;
+        Background = pal.AccentSoft;
+        BorderBrush = pal.Accent;
+        if (_labelText is not null) _labelText.Foreground = pal.Muted;
+        if (_titleText is not null) _titleText.Foreground = pal.Accent;
+    }
+}
+
 internal sealed class ReaderItemTemplateSelector : DataTemplateSelector
 {
+    private static readonly DataTemplate ChapterTemplate = CreateTemplate(typeof(ReaderChapterHeaderCard));
     private static readonly DataTemplate HeaderTemplate = CreateTemplate(typeof(ReaderEntryHeaderCard));
     private static readonly DataTemplate ProseTemplate = CreateTemplate(typeof(ReaderProseSliceCard));
     private static readonly DataTemplate SplitTemplate = CreateTemplate(typeof(ReaderSplitSliceCard));
@@ -946,6 +1053,7 @@ internal sealed class ReaderItemTemplateSelector : DataTemplateSelector
 
     public override DataTemplate SelectTemplate(object item, DependencyObject container) => item switch
     {
+        ReaderChapterHeaderRow => ChapterTemplate,
         ReaderEntryHeaderRow => HeaderTemplate,
         ReaderProseSliceRow => ProseTemplate,
         ReaderSplitSliceRow => SplitTemplate,
@@ -977,9 +1085,8 @@ internal sealed class ReaderTocCard : Border
         _btn.Click += (_, _) =>
         {
             if (_tocItem is null) return;
-            var idx = _tocItem.Item.EntryIndex;
-            _tocItem.Context.State.SelectEntry(idx);
-            _tocItem.Context.Style.SetActiveEntryIndex(idx);
+            var flat = _tocItem.FlatIndex;
+            _tocItem.Context.NavigateInReader(() => _tocItem.Context.State.SelectFlatEntry(flat));
         };
         Child = _btn;
 
@@ -1081,7 +1188,7 @@ internal sealed class ReaderTocCard : Border
         if (_tocItem is null) return;
         var style = _tocItem.Context.Style;
         var pal = style.Palette;
-        bool active = _tocItem.Item.EntryIndex == style.ActiveEntryIndex;
+        bool active = _tocItem.FlatIndex == style.ActiveEntryIndex;
         Background = active ? pal.AccentSoft : pal.Bg;
         BorderBrush = active ? pal.Accent : pal.Border;
     }

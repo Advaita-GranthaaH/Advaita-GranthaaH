@@ -188,6 +188,17 @@ jobs:
           echo "dmg_sha256=${SHA256}" >> "$GITHUB_OUTPUT"
           echo "macOS DMG SHA-256: ${SHA256}"
 
+      - name: Generate SHA256SUMS.txt
+        run: |
+          cd release-assets
+          sha256sum *.dmg *.apk *.exe 2>/dev/null > SHA256SUMS.txt || true
+          if [ ! -s SHA256SUMS.txt ]; then
+            echo "No expected release assets found" >&2
+            exit 1
+          fi
+          echo "SHA256SUMS.txt:"
+          cat SHA256SUMS.txt
+
       - name: Publish Unified GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

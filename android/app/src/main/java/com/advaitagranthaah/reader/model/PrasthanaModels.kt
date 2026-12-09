@@ -25,6 +25,13 @@ data class CatalogItem(
         }
         return if (count == 1) s else p
     }
+
+    fun divisionForCountEn(count: Int = chapterCount): String {
+        val (s, p) = englishDivisionTerms(divisionSingular())
+        return if (count == 1) s else p
+    }
+
+    fun divisionSingularEn(): String = englishDivisionTerms(divisionSingular()).first
 }
 
 data class TeekaOption(
@@ -48,6 +55,27 @@ data class ScriptureBook(
 ) {
     fun divisionSingular(): String =
         chapterUnitSa.ifBlank { defaultDivisionPair(id, collection).first }
+
+    fun divisionSingularEn(): String = englishDivisionTerms(divisionSingular()).first
+
+    fun divisionForCountEn(count: Int = chapters.size): String {
+        val (s, p) = englishDivisionTerms(divisionSingular())
+        return if (count == 1) s else p
+    }
+}
+
+fun englishDivisionTerms(saSingular: String): Pair<String, String> = when (saSingular) {
+    "अध्यायः" -> "chapter" to "chapters"
+    "विभागः" -> "part" to "parts"
+    "खण्डः" -> "section" to "sections"
+    "प्रश्नः" -> "question" to "questions"
+    "मुण्डकम्" -> "mundaka" to "mundakas"
+    "प्रकरणम्" -> "section" to "sections"
+    "वल्ली" -> "valli" to "vallis"
+    "परिच्छेदः" -> "chapter" to "chapters"
+    "सूत्रम्" -> "sutra" to "sutras"
+    "स्तोत्रम्" -> "hymn" to "hymns"
+    else -> "section" to "sections"
 }
 
 fun defaultDivisionPair(bookId: String, collection: String): Pair<String, String> = when {

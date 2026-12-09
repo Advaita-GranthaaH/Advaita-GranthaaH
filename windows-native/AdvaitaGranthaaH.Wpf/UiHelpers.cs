@@ -112,6 +112,112 @@ internal static class UiHelpers
         return btn;
     }
 
+    public static Button CreateFooterButton(
+        UIElement content,
+        string tooltip,
+        bool active,
+        WpfPalette pal,
+        Action action)
+    {
+        var border = new Border
+        {
+            Background = active ? pal.AccentSoft : pal.Bg,
+            BorderBrush = active ? pal.Accent : pal.Border,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(6, 4, 6, 4),
+            MinWidth = 30,
+            MinHeight = 28,
+            Child = content
+        };
+        var btn = CreatePlainButton(border);
+        btn.ToolTip = tooltip;
+        ToolTipService.SetShowDuration(btn, 8000);
+        btn.Click += (_, _) => action();
+        return btn;
+    }
+
+    /// <summary>One segment of the bordered View group in the reader toolbar.</summary>
+    public static Button CreateGroupToggle(string text, WpfPalette pal, bool active, Action action)
+    {
+        var tb = new TextBlock
+        {
+            Text = text,
+            FontFamily = DevaFont,
+            FontSize = 12.5,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = active ? pal.Accent : pal.Text,
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+        var border = new Border
+        {
+            Background = active ? pal.AccentSoft : Brushes.Transparent,
+            Padding = new Thickness(10, 0, 10, 0),
+            Child = tb
+        };
+        var btn = CreatePlainButton(border);
+        btn.Click += (_, _) => action();
+        return btn;
+    }
+
+    public static void UpdateGroupToggle(Button btn, WpfPalette pal, bool active)
+    {
+        if (btn.Content is not Border border || border.Child is not TextBlock tb) return;
+        border.Background = active ? pal.AccentSoft : Brushes.Transparent;
+        tb.Foreground = active ? pal.Accent : pal.Text;
+    }
+
+    public static Viewbox CreateGlobeIcon(Brush stroke, double size = 13)
+    {
+        var canvas = new Canvas { Width = 24, Height = 24 };
+        canvas.Children.Add(new Ellipse
+        {
+            Width = 18,
+            Height = 18,
+            Stroke = stroke,
+            StrokeThickness = 1.6,
+            Fill = Brushes.Transparent
+        });
+        Canvas.SetLeft(canvas.Children[0], 3);
+        Canvas.SetTop(canvas.Children[0], 3);
+
+        var meridian = new Ellipse
+        {
+            Width = 8,
+            Height = 18,
+            Stroke = stroke,
+            StrokeThickness = 1.6,
+            Fill = Brushes.Transparent
+        };
+        Canvas.SetLeft(meridian, 8);
+        Canvas.SetTop(meridian, 3);
+        canvas.Children.Add(meridian);
+
+        canvas.Children.Add(new Line { X1 = 3, Y1 = 12, X2 = 21, Y2 = 12, Stroke = stroke, StrokeThickness = 1.6 });
+
+        return new Viewbox { Width = size, Height = size, Child = canvas };
+    }
+
+    /// <summary>The public GitHub mark, drawn as a filled path so no icon font is required.</summary>
+    public static Viewbox CreateGitHubMark(Brush fill, double size = 14)
+    {
+        var path = new System.Windows.Shapes.Path
+        {
+            Data = Geometry.Parse(
+                "M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 " +
+                "0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53 " +
+                ".63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07 " +
+                "-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 " +
+                "0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82 " +
+                ".44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95 " +
+                ".29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"),
+            Fill = fill,
+            Stretch = Stretch.Uniform
+        };
+        return new Viewbox { Width = size, Height = size, Child = path };
+    }
+
     public static FrameworkElement CreateSelectableDevaText(
         string text,
         double fontSize,

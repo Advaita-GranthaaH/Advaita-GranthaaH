@@ -14,7 +14,7 @@ public partial class App : Application
         {
             MessageBox.Show(
                 exArgs.Exception.Message,
-                "अद्वैतग्रन्थाः — त्रुटिः",
+                L.T("अद्वैतग्रन्थाः — त्रुटिः", "Advaita GranthaaH — Error"),
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
             exArgs.Handled = true;
@@ -35,7 +35,7 @@ public partial class App : Application
         {
             MessageBox.Show(
                 ex.Message,
-                "अद्वैतग्रन्थाः — आरम्भत्रुटिः",
+                L.T("अद्वैतग्रन्थाः — आरम्भत्रुटिः", "Advaita GranthaaH — Startup error"),
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
             Shutdown(1);

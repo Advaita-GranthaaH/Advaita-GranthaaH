@@ -1,0 +1,70 @@
+{
+  "id": "shiva_panchakshara",
+  "collection": "stotra",
+  "category": "stotra",
+  "titleSa": "शिवपञ्चाक्षरस्तोत्रम्",
+  "titleEn": "Shiva Panchakshara Stotram",
+  "authorSa": "श्रीशङ्करभगवत्पूज्यपादाः",
+  "proseLabelSa": "मूलपाठः",
+  "teekaNameSa": "",
+  "teekaOptions": [],
+  "chapters": [
+    {
+      "number": 1,
+      "titleSa": "शिवपञ्चाक्षरस्तोत्रम्",
+      "titleEn": "Stotram",
+      "entries": [
+        {
+          "id": "1.1",
+          "heading": "श्लोकः १",
+          "subSection": "",
+          "adhikarana": "",
+          "moola": "नागेन्द्रहाराय त्रिलोचनाय भस्माङ्गरागाय महेश्वराय ।\nनित्याय शुद्धाय दिगम्बराय तस्मै नकाराय नमः शिवाय ॥ १ ॥",
+          "bhashya": "",
+          "teeka": "",
+          "teekas": {}
+        },
+        {
+          "id": "1.2",
+          "heading": "श्लोकः २",
+          "subSection": "",
+          "adhikarana": "",
+          "moola": "मन्दाकिनीसलिलचन्दनचर्चिताय नन्दीश्वरप्रमथनाथमहेश्वराय ।\nमन्दारमुख्यबहुपुष्पसुपूजिताय तस्मै मकाराय नमः शिवाय ॥ २॥",
+          "bhashya": "",
+          "teeka": "",
+          "teekas": {}
+        },
+        {
+          "id": "1.3",
+          "heading": "श्लोकः ३",
+          "subSection": "",
+          "adhikarana": "",
+          "moola": "शिवाय गौरीवदनारविन्द-सूर्याय दक्षाध्वरनाशकाय ।\nश्रीनीलकण्ठाय वृषध्वजाय तस्मै शिकाराय नमः शिवाय ॥ ३ ॥",
+          "bhashya": "",
+          "teeka": "",
+          "teekas": {}
+        },
+        {
+          "id": "1.4",
+          "heading": "श्लोकः ४",
+          "subSection": "",
+          "adhikarana": "",
+          "moola": "वसिष्ठकुम्भोद्भवगौतमार्यमुनीन्द्रदेवार्चितशेखराय ।\nपन्द्रार्कवैश्वानरलोचनाय तस्मै वकाराय नमः शिवाय॥ ४ ॥",
+          "bhashya": "",
+          "teeka": "",
+          "teekas": {}
+        },
+        {
+          "id": "1.5",
+          "heading": "श्लोकः ५",
+          "subSection": "",
+          "adhikarana": "",
+          "moola": "यक्षस्वरूपाय जटाधराय पिनाकहस्ताय सनातनाय ।\nदिव्याय देवाय दिगम्बराय तस्मै यकाराय नमः शिवाय ॥ ५ ॥",
+          "bhashya": "",
+          "teeka": "",
+          "teekas": {}
+        }
+      ]
+    }
+  ]
+}

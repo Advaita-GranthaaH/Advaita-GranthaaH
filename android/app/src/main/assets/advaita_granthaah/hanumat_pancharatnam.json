@@ -1,0 +1,80 @@
+{
+  "id": "hanumat_pancharatnam",
+  "collection": "stotra",
+  "category": "stotra",
+  "titleSa": "हनुमत्पञ्चरत्नम्",
+  "titleEn": "Hanumat Pancharatnam",
+  "authorSa": "श्रीशङ्करभगवत्पूज्यपादाः",
+  "proseLabelSa": "मूलपाठः",
+  "teekaNameSa": "",
+  "teekaOptions": [],
+  "chapters": [
+    {
+      "number": 1,
+      "titleSa": "हनुमत्पञ्चरत्नम्",
+      "titleEn": "Stotram",
+      "entries": [
+        {
+          "id": "1.1",
+          "heading": "श्लोकः १",
+          "subSection": "",
+          "adhikarana": "",
+          "moola": "वीताखिलविषयेच्छं जातानन्दाश्रुपुलकमत्यच्छम् ।\nसीतापतिदूताद्यं वातात्मजमद्य भावये हृद्यम् ॥ १॥",
+          "bhashya": "",
+          "teeka": "",
+          "teekas": {}
+        },
+        {
+          "id": "1.2",
+          "heading": "श्लोकः २",
+          "subSection": "",
+          "adhikarana": "",
+          "moola": "तरुणारुणमुखकमलं करुणारसपूरपूरितापाङ्गम् ।\nसंजीवनमाशासे मञ्जुलमहिमानमञ्जनाभाग्यम् ॥ २॥",
+          "bhashya": "",
+          "teeka": "",
+          "teekas": {}
+        },
+        {
+          "id": "1.3",
+          "heading": "श्लोकः ३",
+          "subSection": "",
+          "adhikarana": "",
+          "moola": "शम्बरवैरिशरातिगमम्बुजदलविपुललोचनोदारम् ।\nकम्बुगलमनिलदिष्टं बिम्बज्वलितोष्ठमेकमवलम्बे ॥ ३॥",
+          "bhashya": "",
+          "teeka": "",
+          "teekas": {}
+        },
+        {
+          "id": "1.4",
+          "heading": "श्लोकः ४",
+          "subSection": "",
+          "adhikarana": "",
+          "moola": "दूरीकृतसीतार्तिः प्रकटीकृतरामवैभवस्फूर्तिः ।\nदारितदशमुखकीर्तिः पुरतो मम भातु हनुमतो मूर्तिः ॥ ४॥",
+          "bhashya": "",
+          "teeka": "",
+          "teekas": {}
+        },
+        {
+          "id": "1.5",
+          "heading": "श्लोकः ५",
+          "subSection": "",
+          "adhikarana": "",
+          "moola": "वानरनिकराध्यक्षं दानवकुलकुमुदरविकरसदृक्षम् ।\nदीनजनावनदीक्षं पवनतपःपाकपुञ्जमद्राक्षम् ॥ ५॥",
+          "bhashya": "",
+          "teeka": "",
+          "teekas": {}
+        },
+        {
+          "id": "1.6",
+          "heading": "श्लोकः ६",
+          "subSection": "",
+          "adhikarana": "",
+          "moola": "एतत्पवनसुतस्य स्तोत्रं यः पठति पञ्चरत्नाख्यम् ।\nचिरमिह निखिलान्भोगान्भुङ्क्त्वा श्रीरामभक्तिभाग्भवति ॥",
+          "bhashya": "",
+          "teeka": "",
+          "teekas": {}
+        }
+      ]
+    }
+  ]
+}

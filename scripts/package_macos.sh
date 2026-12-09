@@ -3,6 +3,14 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VERSION="$(tr -d '[:space:]' < "$ROOT_DIR/VERSION")"
+# Optional override used by the local end-to-end update test, e.g.
+#   VERSION_OVERRIDE=1.0.37 ./scripts/package_macos.sh --universal --dmg
+[[ -n "${VERSION_OVERRIDE:-}" ]] && VERSION="$VERSION_OVERRIDE"
+
+# App identity for the public/beta build.
+APP_NAME="Advaita GranthaaH"
+BUNDLE_ID="org.advaita.granthaah.desktop"
+VERSION_DISPLAY="${VERSION}"
 
 UNIVERSAL=false
 CREATE_DMG=false
@@ -21,23 +29,38 @@ for arg in "$@"; do
   esac
 done
 
-echo "Building Advaita GranthaaH v$VERSION (universal=$UNIVERSAL)..."
+echo "Building ${APP_NAME} v${VERSION_DISPLAY} (universal=$UNIVERSAL)..."
 
 if [ "$UNIVERSAL" = true ]; then
   swift build --package-path "$ROOT_DIR/macos-swift" -c release --arch arm64 --arch x86_64
-  BIN_PATH="$ROOT_DIR/macos-swift/.build/apple/Products/Release/AdvaitaGranthaaH"
+  BIN_PATH=""
+  for candidate in \
+    "$ROOT_DIR/macos-swift/.build/apple/Products/Release/AdvaitaGranthaaH" \
+    "$ROOT_DIR/macos-swift/.build/out/Products/Release/AdvaitaGranthaaH"; do
+    if [ -f "$candidate" ]; then
+      BIN_PATH="$candidate"
+      break
+    fi
+  done
+  if [ -z "$BIN_PATH" ]; then
+    BIN_PATH="$(find "$ROOT_DIR/macos-swift/.build" -path '*Products/Release/AdvaitaGranthaaH' -type f | head -n 1)"
+  fi
+  if [ -z "$BIN_PATH" ]; then
+    echo "Universal binary not found under macos-swift/.build" >&2
+    exit 1
+  fi
 else
   swift build --package-path "$ROOT_DIR/macos-swift" -c release
   BIN_PATH="$ROOT_DIR/macos-swift/.build/release/AdvaitaGranthaaH"
 fi
 
 DIST_DIR="$ROOT_DIR/dist"
-APP_DIR="$DIST_DIR/Advaita GranthaaH.app"
+APP_DIR="$DIST_DIR/${APP_NAME}.app"
 
 rm -rf "$APP_DIR"
 mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
 
-cp "$BIN_PATH" "$APP_DIR/Contents/MacOS/Advaita GranthaaH"
+cp "$BIN_PATH" "$APP_DIR/Contents/MacOS/${APP_NAME}"
 cp "$ROOT_DIR/resources/corpus.sqlite" "$APP_DIR/Contents/Resources/corpus.sqlite"
 cp "$ROOT_DIR/resources/AppIcon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
 
@@ -47,13 +70,13 @@ cat > "$APP_DIR/Contents/Info.plist" << EOF
 <plist version="1.0">
 <dict>
   <key>CFBundleName</key>
-  <string>Advaita GranthaaH</string>
+  <string>${APP_NAME}</string>
   <key>CFBundleDisplayName</key>
-  <string>Advaita GranthaaH</string>
+  <string>${APP_NAME}</string>
   <key>CFBundleIdentifier</key>
-  <string>org.advaita.granthaah.desktop</string>
+  <string>${BUNDLE_ID}</string>
   <key>CFBundleExecutable</key>
-  <string>Advaita GranthaaH</string>
+  <string>${APP_NAME}</string>
   <key>CFBundleIconFile</key>
   <string>AppIcon</string>
   <key>CFBundlePackageType</key>
@@ -61,7 +84,7 @@ cat > "$APP_DIR/Contents/Info.plist" << EOF
   <key>CFBundleVersion</key>
   <string>$VERSION</string>
   <key>CFBundleShortVersionString</key>
-  <string>$VERSION</string>
+  <string>${VERSION_DISPLAY}</string>
   <key>NSHighResolutionCapable</key>
   <true/>
 </dict>
@@ -69,13 +92,13 @@ cat > "$APP_DIR/Contents/Info.plist" << EOF
 EOF
 
 codesign --force --deep --sign - "$APP_DIR"
-echo "Packaged: $APP_DIR (v$VERSION)"
+echo "Packaged: $APP_DIR (v$VERSION_DISPLAY)"
 
 if [ "$INSTALL_APP" = true ]; then
-  pkill -x "Advaita GranthaaH" 2>/dev/null || true
-  rm -rf "/Applications/Advaita GranthaaH.app"
-  cp -R "$APP_DIR" "/Applications/Advaita GranthaaH.app"
-  echo "Installed: /Applications/Advaita GranthaaH.app (v$VERSION)"
+  pkill -x "$APP_NAME" 2>/dev/null || true
+  rm -rf "/Applications/${APP_NAME}.app"
+  cp -R "$APP_DIR" "/Applications/${APP_NAME}.app"
+  echo "Installed: /Applications/${APP_NAME}.app (v$VERSION_DISPLAY)"
 fi
 
 if [ "$CREATE_DMG" = true ]; then
@@ -84,7 +107,7 @@ if [ "$CREATE_DMG" = true ]; then
   else
     ARCH_LABEL="$(uname -m)"
   fi
-  DMG_NAME="Advaita.GranthaaH_${VERSION}_${ARCH_LABEL}.dmg"
+  DMG_NAME="Advaita.GranthaaH_${VERSION_DISPLAY}_${ARCH_LABEL}.dmg"
   DMG_PATH="$DIST_DIR/$DMG_NAME"
   DMG_STAGE="$DIST_DIR/dmg-staging"
 
@@ -93,7 +116,7 @@ if [ "$CREATE_DMG" = true ]; then
   cp -R "$APP_DIR" "$DMG_STAGE/"
   ln -s /Applications "$DMG_STAGE/Applications"
 
-  hdiutil create -volname "Advaita GranthaaH" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_PATH"
+  hdiutil create -volname "$APP_NAME" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_PATH"
   rm -rf "$DMG_STAGE"
   echo "Created DMG: $DMG_PATH"
 fi

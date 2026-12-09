@@ -6,6 +6,7 @@ public sealed record BookSummary(
     string Id,
     string Collection,
     string TitleSa,
+    string TitleEn,
     string AuthorSa,
     string ProseLabelSa,
     IReadOnlyList<TeekaOption> TeekaOptions,
@@ -66,4 +67,5 @@ public sealed class UserPrefs
     public double FontSize { get; set; } = 19.0;
     public double LineSpacing { get; set; } = 6.0;
     public bool TourCompleted { get; set; }
+    public string UiLanguage { get; set; } = "sa"; // "sa" | "en"
 }
