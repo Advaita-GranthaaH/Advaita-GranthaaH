@@ -1,6 +1,14 @@
 import SwiftUI
 import AppKit
 
+/// One row of the flat, whole-book reader list: a chapter's entry paired with
+/// the chapter it belongs to, so the reader can scroll across chapter
+/// boundaries without reloading a chapter at a time.
+struct FlatEntry: Equatable {
+    let chapterNumber: Int
+    let entry: EntryRecord
+}
+
 final class AppModel: ObservableObject {
     let db = AppDatabase()
 
@@ -19,10 +27,9 @@ final class AppModel: ObservableObject {
     @Published var padas: [String] = []
     @Published var activePada: String = ""
     @Published var toc: [TocItem] = []
-    @Published var entries: [EntryRecord] = []
+    @Published var flatEntries: [FlatEntry] = []
     @Published var activeEntryIndex: Int = 0
     @Published var scrollTargetIndex: Int?
-    @Published var pendingScrollEntryIndex: Int?
 
     @Published var showToc: Bool = true
     @Published var sideBySide: Bool = true
@@ -69,17 +76,36 @@ final class AppModel: ObservableObject {
         showBookmarks = false
         chapters = db.getChapters(bookId: bookId)
         activeTeekaId = book.teekaOptions.first?.id ?? ""
+
+        // Load every chapter's entries once into one flat, continuous list so the
+        // reader can scroll across chapter boundaries without reloading.
+        var flat: [FlatEntry] = []
+        for ch in chapters {
+            for entry in db.getChapterEntries(bookId: bookId, chapterNumber: ch.number) {
+                flat.append(FlatEntry(chapterNumber: ch.number, entry: entry))
+            }
+        }
+        flatEntries = flat
+
         let targetChap = chapter ?? chapters.first?.number ?? 1
-        loadChapter(targetChap, entryIndex: entryIndex)
+        loadReadingPosition(chapter: targetChap, entryIndex: entryIndex, scroll: true)
     }
 
-    func loadChapter(_ chapterNumber: Int, entryIndex: Int = 0) {
-        guard let book = activeBook else { return }
-        activeChapterNum = chapterNumber
+    /// Move the reading position to a chapter/entry, refresh the sidebar, and
+    /// (for a real navigation) scroll the flat reader to it.
+    private func loadReadingPosition(chapter: Int, entryIndex: Int, scroll: Bool) {
+        refreshSidebar(chapterNumber: chapter, entryIndex: entryIndex, padaHint: nil)
         activeEntryIndex = entryIndex
-        toc = db.getChapterToc(bookId: book.id, chapterNumber: chapterNumber)
-        entries = db.getChapterEntries(bookId: book.id, chapterNumber: chapterNumber)
+        if scroll, let idx = flatIndexOfEntry(chapterNumber: chapter, entryIndex: entryIndex) {
+            requestScroll(to: idx)
+        }
+        saveReadingState(chapter: chapter, entryIndex: entryIndex)
+    }
 
+    /// Rebuild the chapter's toc + pada pills and pick the active pada.
+    private func refreshSidebar(chapterNumber: Int, entryIndex: Int, padaHint: String?) {
+        activeChapterNum = chapterNumber
+        toc = db.getChapterToc(bookId: activeBook?.id ?? "", chapterNumber: chapterNumber)
         var seenPadas: [String] = []
         for item in toc where !item.subSection.isEmpty {
             if !seenPadas.contains(item.subSection) {
@@ -87,63 +113,90 @@ final class AppModel: ObservableObject {
             }
         }
         padas = seenPadas
-        activePada = toc.first(where: { $0.entryIndex == entryIndex })?.subSection ?? seenPadas.first ?? ""
-        pendingScrollEntryIndex = entryIndex
-        scrollTargetIndex = entryIndex
+        if let hint = padaHint, !hint.isEmpty {
+            activePada = hint
+        } else {
+            activePada = toc.first(where: { $0.entryIndex == entryIndex })?.subSection ?? seenPadas.first ?? ""
+        }
+    }
 
-        let rs = ReadingState(bookId: book.id, chapterNumber: chapterNumber, entryIndex: entryIndex)
-        db.saveReadingState(rs)
-        readingState = rs
+    /// Flat index of a chapter-local (chapter, entryIndex) position.
+    func flatIndexOfEntry(chapterNumber: Int, entryIndex: Int) -> Int? {
+        flatEntries.firstIndex { $0.chapterNumber == chapterNumber && $0.entry.entryIndex == entryIndex }
+    }
+
+    private func firstFlatIndexOfChapter(_ chapterNumber: Int) -> Int? {
+        flatEntries.firstIndex { $0.chapterNumber == chapterNumber }
+    }
+
+    /// Ask the reader to scroll to a flat index. Forces the change notification
+    /// when re-selecting the current target so a jump is never swallowed.
+    private func requestScroll(to flatIndex: Int) {
+        guard flatIndex >= 0, flatIndex < flatEntries.count else { return }
+        if scrollTargetIndex == flatIndex {
+            scrollTargetIndex = nil
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.scrollTargetIndex == nil else { return }
+                self.scrollTargetIndex = flatIndex
+            }
+        } else {
+            scrollTargetIndex = flatIndex
+        }
+    }
+
+    private func saveReadingState(chapter: Int, entryIndex: Int) {
+        guard let book = activeBook else { return }
+        let rs = ReadingState(bookId: book.id, chapterNumber: chapter, entryIndex: entryIndex)
+        if readingState != rs {
+            db.saveReadingState(rs)
+            readingState = rs
+        }
+    }
+
+    /// Called by the reader as the user scrolls. Highlights the row at the top of
+    /// the viewport, refreshes the sidebar when the visible chapter changes, and
+    /// remembers the position — but never schedules a programmatic scroll.
+    func noteVisibleFlatIndex(_ flatIndex: Int) {
+        guard flatIndex >= 0, flatIndex < flatEntries.count else { return }
+        let row = flatEntries[flatIndex]
+
+        if activeEntryIndex != row.entry.entryIndex {
+            activeEntryIndex = row.entry.entryIndex
+        }
+
+        if row.chapterNumber != activeChapterNum {
+            refreshSidebar(chapterNumber: row.chapterNumber, entryIndex: row.entry.entryIndex, padaHint: row.entry.subSection)
+        } else if !row.entry.subSection.isEmpty, activePada != row.entry.subSection {
+            activePada = row.entry.subSection
+        }
+
+        saveReadingState(chapter: row.chapterNumber, entryIndex: row.entry.entryIndex)
+    }
+
+    /// Jump to the entry at `flatIndex` (every sidebar / arrow jump goes here).
+    func selectFlatEntry(_ flatIndex: Int) {
+        guard flatIndex >= 0, flatIndex < flatEntries.count else { return }
+        let row = flatEntries[flatIndex]
+        activeEntryIndex = row.entry.entryIndex
+        if row.chapterNumber != activeChapterNum {
+            refreshSidebar(chapterNumber: row.chapterNumber, entryIndex: row.entry.entryIndex, padaHint: row.entry.subSection)
+        } else if !row.entry.subSection.isEmpty {
+            activePada = row.entry.subSection
+        }
+        requestScroll(to: flatIndex)
+        saveReadingState(chapter: row.chapterNumber, entryIndex: row.entry.entryIndex)
+    }
+
+    func selectChapter(_ chapterNumber: Int) {
+        guard let idx = firstFlatIndexOfChapter(chapterNumber) else { return }
+        selectFlatEntry(idx)
     }
 
     func selectPada(_ pada: String) {
         activePada = pada
-        if let first = toc.first(where: { $0.subSection == pada }) {
-            pendingScrollEntryIndex = first.entryIndex
-            selectEntry(first.entryIndex)
-        }
-    }
-
-    func selectEntry(_ idx: Int) {
-        activeEntryIndex = idx
-        scrollTargetIndex = idx
-        if let item = toc.first(where: { $0.entryIndex == idx }), !item.subSection.isEmpty {
-            if activePada != item.subSection {
-                activePada = item.subSection
-                pendingScrollEntryIndex = idx
-            }
-        }
-        if let book = activeBook {
-            let rs = ReadingState(bookId: book.id, chapterNumber: activeChapterNum, entryIndex: idx)
-            db.saveReadingState(rs)
-            readingState = rs
-        }
-    }
-
-    /// Called by the reader as the user scrolls. Moves the sidebar highlight and
-    /// the active pada to whatever entry is at the top of the viewport, and
-    /// remembers the position, without scheduling any programmatic scroll (so it
-    /// never fights the user).
-    func noteVisibleEntry(_ idx: Int) {
-        guard entries.contains(where: { $0.entryIndex == idx }) else { return }
-
-        var changed = false
-        if activeEntryIndex != idx {
-            activeEntryIndex = idx
-            changed = true
-        }
-        if let item = toc.first(where: { $0.entryIndex == idx }),
-           !item.subSection.isEmpty,
-           activePada != item.subSection {
-            activePada = item.subSection
-            changed = true
-        }
-
-        guard changed, let book = activeBook else { return }
-        let rs = ReadingState(bookId: book.id, chapterNumber: activeChapterNum, entryIndex: idx)
-        if readingState != rs {
-            db.saveReadingState(rs)
-            readingState = rs
+        if let first = toc.first(where: { $0.subSection == pada }),
+           let idx = flatIndexOfEntry(chapterNumber: activeChapterNum, entryIndex: first.entryIndex) {
+            selectFlatEntry(idx)
         }
     }
 
@@ -167,88 +220,74 @@ final class AppModel: ObservableObject {
         return chapters[idx - 1].number
     }
 
-    func hasPrevEntry(fromIndex: Int) -> Bool {
-        if fromIndex > 0 { return true }
-        return hasPrevChapter()
+    func hasPrevEntry(flatIndex: Int) -> Bool {
+        flatIndex > 0
     }
 
-    func jumpToPrevEntry(fromIndex: Int) {
-        if fromIndex > 0 {
-            selectEntry(entries[fromIndex - 1].entryIndex)
-        } else if let prevChap = prevChapterNumber() {
-            let prevEntries = db.getChapterEntries(bookId: activeBook?.id ?? "", chapterNumber: prevChap)
-            let lastIdx = prevEntries.last?.entryIndex ?? 0
-            loadChapter(prevChap, entryIndex: lastIdx)
-        }
+    func jumpToPrevEntry(flatIndex: Int) {
+        guard flatIndex > 0, flatIndex < flatEntries.count else { return }
+        selectFlatEntry(flatIndex - 1)
     }
 
-    func prevAdhikaranaIndex(fromIndex: Int) -> Int? {
-        guard fromIndex > 0, fromIndex < entries.count else { return nil }
-        let curAdh = entries[fromIndex].adhikarana
-        var i = fromIndex - 1
+    func prevAdhikaranaIndex(flatIndex: Int) -> Int? {
+        guard flatIndex > 0, flatIndex < flatEntries.count else { return nil }
+        let curAdh = flatEntries[flatIndex].entry.adhikarana
+        var i = flatIndex - 1
         while i >= 0 {
-            let adh = entries[i].adhikarana
+            let adh = flatEntries[i].entry.adhikarana
             if !adh.isEmpty && adh != curAdh {
-                // Find the first entry of that previous Adhikaranam
+                // Jump to the first entry of that previous Adhikaranam.
                 var start = i
-                while start > 0 && entries[start - 1].adhikarana == adh {
+                while start > 0 && flatEntries[start - 1].entry.adhikarana == adh {
                     start -= 1
                 }
-                return entries[start].entryIndex
+                return start
             }
             i -= 1
         }
         return nil
     }
 
-    func hasPrevAdhikarana(fromIndex: Int) -> Bool {
-        prevAdhikaranaIndex(fromIndex: fromIndex) != nil || hasPrevChapter()
+    func hasPrevAdhikarana(flatIndex: Int) -> Bool {
+        prevAdhikaranaIndex(flatIndex: flatIndex) != nil
     }
 
-    func jumpToPrevAdhikarana(fromIndex: Int) {
-        if let prevIdx = prevAdhikaranaIndex(fromIndex: fromIndex) {
-            selectEntry(prevIdx)
-        } else if let prevChap = prevChapterNumber() {
-            let prevEntries = db.getChapterEntries(bookId: activeBook?.id ?? "", chapterNumber: prevChap)
-            let targetIdx = prevEntries.last(where: { !$0.adhikarana.isEmpty })?.entryIndex ?? prevEntries.last?.entryIndex ?? 0
-            loadChapter(prevChap, entryIndex: targetIdx)
+    func jumpToPrevAdhikarana(flatIndex: Int) {
+        if let prevIdx = prevAdhikaranaIndex(flatIndex: flatIndex) {
+            selectFlatEntry(prevIdx)
         }
     }
 
-    func hasNextEntry(fromIndex: Int) -> Bool {
-        if fromIndex + 1 < entries.count { return true }
-        return hasNextChapter()
+    func hasNextEntry(flatIndex: Int) -> Bool {
+        flatIndex + 1 < flatEntries.count
     }
 
-    func jumpToNextEntry(fromIndex: Int) {
-        if fromIndex + 1 < entries.count {
-            selectEntry(entries[fromIndex + 1].entryIndex)
-        } else if let nextChap = nextChapterNumber() {
-            loadChapter(nextChap, entryIndex: 0)
-        }
+    func jumpToNextEntry(flatIndex: Int) {
+        guard flatIndex + 1 < flatEntries.count else { return }
+        selectFlatEntry(flatIndex + 1)
     }
 
-    func nextAdhikaranaIndex(fromIndex: Int) -> Int? {
-        guard fromIndex < entries.count else { return nil }
-        let curAdh = entries[fromIndex].adhikarana
-        for i in (fromIndex + 1)..<entries.count {
-            let adh = entries[i].adhikarana
+    func nextAdhikaranaIndex(flatIndex: Int) -> Int? {
+        guard flatIndex < flatEntries.count else { return nil }
+        let curAdh = flatEntries[flatIndex].entry.adhikarana
+        var i = flatIndex + 1
+        while i < flatEntries.count {
+            let adh = flatEntries[i].entry.adhikarana
             if !adh.isEmpty && adh != curAdh {
-                return entries[i].entryIndex
+                return i
             }
+            i += 1
         }
         return nil
     }
 
-    func hasNextAdhikarana(fromIndex: Int) -> Bool {
-        nextAdhikaranaIndex(fromIndex: fromIndex) != nil || hasNextChapter()
+    func hasNextAdhikarana(flatIndex: Int) -> Bool {
+        nextAdhikaranaIndex(flatIndex: flatIndex) != nil
     }
 
-    func jumpToNextAdhikarana(fromIndex: Int) {
-        if let nextIdx = nextAdhikaranaIndex(fromIndex: fromIndex) {
-            selectEntry(nextIdx)
-        } else if let nextChap = nextChapterNumber() {
-            loadChapter(nextChap, entryIndex: 0)
+    func jumpToNextAdhikarana(flatIndex: Int) {
+        if let nextIdx = nextAdhikaranaIndex(flatIndex: flatIndex) {
+            selectFlatEntry(nextIdx)
         }
     }
 
@@ -270,7 +309,7 @@ final class AppModel: ObservableObject {
         if let curIdx = padas.firstIndex(of: activePada), curIdx + 1 < padas.count {
             selectPada(padas[curIdx + 1])
         } else if let nextChap = nextChapterNumber() {
-            loadChapter(nextChap, entryIndex: 0)
+            selectChapter(nextChap)
         }
     }
 
@@ -278,13 +317,13 @@ final class AppModel: ObservableObject {
         if let curIdx = padas.firstIndex(of: activePada), curIdx > 0 {
             selectPada(padas[curIdx - 1])
         } else if let prevChap = prevChapterNumber() {
-            loadChapter(prevChap, entryIndex: 0)
+            selectChapter(prevChap)
         }
     }
 
     func closeBookToLibrary() {
         activeBook = nil
-        entries = []
+        flatEntries = []
         toc = []
         padas = []
         chapters = []
@@ -303,13 +342,13 @@ final class AppModel: ObservableObject {
         searchHits = hits
     }
 
-    func toggleBookmark(for entry: EntryRecord) {
+    func toggleBookmark(for entry: EntryRecord, chapterNumber: Int) {
         guard let book = activeBook else { return }
         let item = BookmarkItem(
             bookId: book.id,
             bookTitleSa: book.titleSa,
             collection: book.collection,
-            chapterNumber: activeChapterNum,
+            chapterNumber: chapterNumber,
             entryIndex: entry.entryIndex,
             entryId: entry.entryId,
             heading: entry.heading,

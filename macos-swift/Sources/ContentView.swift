@@ -508,17 +508,10 @@ struct BookCard: View {
 /// project avoids `@State` for the same reason); plain vars are enough since
 /// the view never needs to redraw from these values.
 private final class ReaderScrollTracker: ObservableObject {
-    var viewportHeight: CGFloat = 0
-    var lastTopEntryIndex: Int = -1
-    /// Baseline minY captured after a chapter/pada change; used to tell a real
-    /// user scroll apart from the initial layout / a programmatic jump.
-    var scrollBaselineY: CGFloat?
-    var hasScrolledContent = false
-    /// Set when an automatic chapter/pada advance fires, cleared when the
-    /// content changes, so a single boundary is crossed only once.
-    var autoAdvanceLocked = false
-    /// Ignore frame reports for a moment after a programmatic scroll (chapter
-    /// open, resume, sidebar jump) so it can't look like the user hit an edge.
+    var lastTopFlatIndex: Int = -1
+    /// Ignore frame reports for a short moment after a programmatic scroll
+    /// (book open, resume, sidebar jump) so it can't be mistaken for the user
+    /// scrolling.
     var suppressFrames = false
 }
 
@@ -538,104 +531,71 @@ struct ReaderView: View {
         return model.toc.filter { $0.subSection == model.activePada || $0.subSection.isEmpty }
     }
 
-    var visibleEntries: [(pos: Int, entry: EntryRecord)] {
-        // Always show the whole chapter. Filtering this list by `activePada`
-        // would re-filter the LazyVStack while scrolling (noteVisibleEntry
-        // updates activePada), making the content vanish / jump. The sidebar
-        // (`visibleToc`) may still filter by pada.
-        model.entries.enumerated().map { (pos: $0.offset, entry: $0.element) }
-    }
-
-    var bookmarkedIndices: Set<Int> {
+    /// Bookmarked (chapter, entryIndex) pairs for the open book, keyed so the
+    /// star follows the row's own chapter across the whole flat list.
+    var bookmarkedKeys: Set<String> {
         guard let book = model.activeBook else { return [] }
         return Set(
             model.bookmarks
-                .filter { $0.bookId == book.id && $0.chapterNumber == model.activeChapterNum }
-                .map(\.entryIndex)
+                .filter { $0.bookId == book.id }
+                .map { "\($0.chapterNumber)-\($0.entryIndex)" }
         )
     }
 
-    /// Forget scroll tracking when the rendered content changes (chapter or
-    /// book), so the new content's first layout is never mistaken for a scroll.
-    private func resetScrollTracking() {
-        tracker.autoAdvanceLocked = false
-        tracker.hasScrolledContent = false
-        tracker.lastTopEntryIndex = -1
-        tracker.scrollBaselineY = nil
-    }
-
-    /// Like `resetScrollTracking`, but also ignores the frames produced by a
-    /// programmatic scroll for a short moment.
+    /// Ignore the frames produced by a programmatic scroll for a short moment,
+    /// so a jump is never reported as the user scrolling.
     private func suppressScrollFollowing() {
-        resetScrollTracking()
+        tracker.lastTopFlatIndex = -1
         tracker.suppressFrames = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
             tracker.suppressFrames = false
         }
     }
 
-    /// Analyse the frames reported by the visible entry cards.
+    /// Analyse the frames reported by the visible entry cards: highlight the row
+    /// at the top edge of the viewport and let the sidebar follow it. There is no
+    /// edge / threshold auto-advance — the next chapter simply follows below.
     private func handleEntryFrames(_ frames: [Int: CGRect]) {
-        guard !tracker.suppressFrames else {
-            tracker.scrollBaselineY = nil
-            return
-        }
-        guard tracker.viewportHeight > 1, !frames.isEmpty else { return }
+        guard !tracker.suppressFrames, !frames.isEmpty else { return }
         let ordered = frames.sorted { $0.value.minY < $1.value.minY }
-        guard let first = ordered.first, let last = ordered.last else { return }
+        guard let first = ordered.first else { return }
 
-        // Capture a baseline for this content; a real scroll moves the top of
-        // the content away from it. This ignores the initial layout and any
-        // jump caused by a programmatic scroll.
-        if tracker.scrollBaselineY == nil {
-            tracker.scrollBaselineY = first.value.minY
-        } else if let baseline = tracker.scrollBaselineY,
-                  abs(first.value.minY - baseline) > 12 {
-            tracker.hasScrolledContent = true
-        }
-
-        // Highlight the entry at the top edge of the viewport (throttled to
+        // Highlight the row at the top edge of the viewport (throttled to
         // changes only, and never re-entrantly from within the same frame).
         let top = ordered.first(where: { $0.value.maxY > 1 }) ?? first
-        if top.key != tracker.lastTopEntryIndex {
-            tracker.lastTopEntryIndex = top.key
-            if top.key != model.activeEntryIndex {
-                DispatchQueue.main.async { model.noteVisibleEntry(top.key) }
-            }
+        if top.key != tracker.lastTopFlatIndex {
+            tracker.lastTopFlatIndex = top.key
+            DispatchQueue.main.async { model.noteVisibleFlatIndex(top.key) }
         }
-
-        guard tracker.hasScrolledContent, !tracker.autoAdvanceLocked else { return }
-
-        // Content end: only after the user deliberately pulls past the natural
-        // bottom (the last card ~56 pt above the viewport edge), so the final
-        // mantra can still be scrolled to and read. The whole chapter is
-        // rendered, so crossing the end means the next chapter.
-        if last.value.maxY <= tracker.viewportHeight - 56, first.value.minY < -2 {
-            tracker.autoAdvanceLocked = true
-            if let next = model.nextChapterNumber(), model.hasNextChapter() {
-                DispatchQueue.main.async {
-                    model.loadChapter(next, entryIndex: 0)
-                }
-            }
-        } else if first.value.minY > 20, top.key == first.key, canRetreat {
-            // Pulled past the top of the content (rubber-band overscroll).
-            tracker.autoAdvanceLocked = true
-            DispatchQueue.main.async {
-                model.jumpToPrevEntry(fromIndex: 0)
-            }
-        }
-    }
-
-    /// Is there a chapter before the current position that the top edge can
-    /// scroll back to?
-    private var canRetreat: Bool {
-        model.hasPrevChapter()
     }
 
     var body: some View {
         if let book = model.activeBook {
             readerBody(book: book)
         }
+    }
+
+    /// Chapter header shown once at the first row of each chapter in the flat
+    /// list (chapter title + which division it is).
+    @ViewBuilder
+    private func chapterHeaderRow(book: BookSummary, chapterNumber: Int) -> some View {
+        let chTitle = model.chapters.first(where: { $0.number == chapterNumber })?.titleSa ?? ""
+        VStack(alignment: .leading, spacing: 3) {
+            Text("\(num(chapterNumber)). \(chTitle)")
+                .font(devaFont(17, weight: .bold))
+                .foregroundColor(pal.accent)
+            Text(SanskritFormat.formatDivisionItem(
+                bookId: book.id,
+                collection: book.collection,
+                number: chapterNumber,
+                english: lang == .en
+            ))
+            .font(uiFont(12, weight: .semibold))
+            .foregroundColor(pal.muted)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 4)
+        .padding(.bottom, 2)
     }
 
     @ViewBuilder
@@ -707,7 +667,7 @@ struct ReaderView: View {
                                 ForEach(model.chapters) { ch in
                                     let active = ch.number == model.activeChapterNum
                                     Button {
-                                        model.loadChapter(ch.number)
+                                        model.selectChapter(ch.number)
                                     } label: {
                                         Text(num(ch.number))
                                             .font(uiFont(13, weight: .bold))
@@ -761,7 +721,9 @@ struct ReaderView: View {
                                 ForEach(visibleToc) { item in
                                     let active = item.entryIndex == model.activeEntryIndex
                                     Button {
-                                        model.selectEntry(item.entryIndex)
+                                        if let fi = model.flatIndexOfEntry(chapterNumber: model.activeChapterNum, entryIndex: item.entryIndex) {
+                                            model.selectFlatEntry(fi)
+                                        }
                                     } label: {
                                         VStack(alignment: .leading, spacing: 2) {
                                             if !item.adhikarana.isEmpty {
@@ -872,134 +834,114 @@ struct ReaderView: View {
                     }
 
                     ScrollViewReader { proxy in
-                        let currentBookmarks = bookmarkedIndices
+                        let currentBookmarks = bookmarkedKeys
                         ScrollView {
                             LazyVStack(spacing: 16) {
-                                ForEach(visibleEntries, id: \.entry.id) { item in
-                                    let entry = item.entry
-                                    let entryPos = item.pos
-                                    EntryCardView(
-                                        entry: entry,
-                                        book: book,
-                                        pal: pal,
-                                        lang: lang,
-                                        isActive: entry.entryIndex == model.activeEntryIndex,
-                                        isBookmarked: currentBookmarks.contains(entry.entryIndex),
-                                        showMoola: model.showMoola,
-                                        showBhashya: model.showBhashya,
-                                        showTeeka: model.showTeeka,
-                                        sideBySide: model.sideBySide,
-                                        activeTeekaId: model.activeTeekaId,
-                                        fontSize: model.prefs.fontSize,
-                                        lineSpacing: model.prefs.lineSpacing,
-                                        hasPrevAdh: model.hasPrevAdhikarana(fromIndex: entryPos),
-                                        hasNextAdh: model.hasNextAdhikarana(fromIndex: entryPos),
-                                        hasPrevEntry: model.hasPrevEntry(fromIndex: entryPos),
-                                        hasNextEntry: model.hasNextEntry(fromIndex: entryPos),
-                                        onPrevAdh: { model.jumpToPrevAdhikarana(fromIndex: entryPos) },
-                                        onNextAdh: { model.jumpToNextAdhikarana(fromIndex: entryPos) },
-                                        onPrevEntry: { model.jumpToPrevEntry(fromIndex: entryPos) },
-                                        onNextEntry: { model.jumpToNextEntry(fromIndex: entryPos) },
-                                        onCopy: { model.copyWithCitation(entry) },
-                                        onToggleBookmark: { model.toggleBookmark(for: entry) }
-                                    )
-                                    .background(
-                                        GeometryReader { geo in
-                                            Color.clear.preference(
-                                                key: ReaderEntryFramesKey.self,
-                                                value: [entry.entryIndex: geo.frame(in: .named(readerScrollSpace))]
-                                            )
+                                ForEach(Array(model.flatEntries.enumerated()), id: \.offset) { flatIndex, row in
+                                    let entry = row.entry
+                                    Group {
+                                        // Chapter header, only at the first row of a chapter.
+                                        if flatIndex == 0 || model.flatEntries[flatIndex - 1].chapterNumber != row.chapterNumber {
+                                            chapterHeaderRow(book: book, chapterNumber: row.chapterNumber)
                                         }
-                                    )
-                                    .id(entry.entryIndex)
-                                }
 
-                                // Bottom Prev / Next Bar (steps through padas/sections first, then chapters)
-                                HStack {
-                                    if model.hasPrevSection() {
-                                        Button { model.jumpToPrevSection() } label: {
-                                            Text(model.padas.count > 1
-                                                 ? (book.id == "brahmasutra" ? t("← पूर्वः पादः", "← Previous pada") : t("← पूर्वः विभागः", "← Previous section"))
-                                                 : t("← पूर्वः", "← Previous"))
-                                                .font(uiFont(13, weight: .bold))
-                                        }
-                                        .buttonStyle(PillButtonStyle(active: false, pal: pal))
+                                        EntryCardView(
+                                            entry: entry,
+                                            book: book,
+                                            pal: pal,
+                                            lang: lang,
+                                            isActive: row.chapterNumber == model.activeChapterNum && entry.entryIndex == model.activeEntryIndex,
+                                            isBookmarked: currentBookmarks.contains("\(row.chapterNumber)-\(entry.entryIndex)"),
+                                            showMoola: model.showMoola,
+                                            showBhashya: model.showBhashya,
+                                            showTeeka: model.showTeeka,
+                                            sideBySide: model.sideBySide,
+                                            activeTeekaId: model.activeTeekaId,
+                                            fontSize: model.prefs.fontSize,
+                                            lineSpacing: model.prefs.lineSpacing,
+                                            hasPrevAdh: model.hasPrevAdhikarana(flatIndex: flatIndex),
+                                            hasNextAdh: model.hasNextAdhikarana(flatIndex: flatIndex),
+                                            hasPrevEntry: model.hasPrevEntry(flatIndex: flatIndex),
+                                            hasNextEntry: model.hasNextEntry(flatIndex: flatIndex),
+                                            onPrevAdh: { model.jumpToPrevAdhikarana(flatIndex: flatIndex) },
+                                            onNextAdh: { model.jumpToNextAdhikarana(flatIndex: flatIndex) },
+                                            onPrevEntry: { model.jumpToPrevEntry(flatIndex: flatIndex) },
+                                            onNextEntry: { model.jumpToNextEntry(flatIndex: flatIndex) },
+                                            onCopy: { model.copyWithCitation(entry) },
+                                            onToggleBookmark: { model.toggleBookmark(for: entry, chapterNumber: row.chapterNumber) }
+                                        )
+                                        .background(
+                                            GeometryReader { geo in
+                                                Color.clear.preference(
+                                                    key: ReaderEntryFramesKey.self,
+                                                    value: [flatIndex: geo.frame(in: .named(readerScrollSpace))]
+                                                )
+                                            }
+                                        )
                                     }
-                                    Spacer()
-                                    if model.hasNextSection() {
-                                        Button { model.jumpToNextSection() } label: {
-                                            Text(model.padas.count > 1
-                                                 ? (book.id == "brahmasutra" ? t("अग्रिमः पादः →", "Next pada →") : t("अग्रिमः विभागः →", "Next section →"))
-                                                 : t("अग्रिमः →", "Next →"))
-                                                .font(uiFont(13, weight: .bold))
-                                        }
-                                        .buttonStyle(PillButtonStyle(active: true, pal: pal, solid: true))
-                                    }
+                                    .id(flatIndex)
                                 }
-                                .padding(.top, 8)
                             }
                             .padding(20)
                             .frame(maxWidth: .infinity)
                         }
                         .coordinateSpace(name: readerScrollSpace)
-                        .background(
-                            GeometryReader { geo in
-                                Color.clear
-                                    .onAppear { tracker.viewportHeight = geo.size.height }
-                                    .onChange(of: geo.size.height) { h in
-                                        tracker.viewportHeight = h
-                                        // A resize can make the content end visible
-                                        // without scrolling; don't treat it as one.
-                                        resetScrollTracking()
-                                    }
-                            }
-                        )
                         .onPreferenceChange(ReaderEntryFramesKey.self) { frames in
                             handleEntryFrames(frames)
                         }
                         .onChange(of: model.scrollTargetIndex) { target in
-                            if let target {
+                            if let target, target >= 0, target < model.flatEntries.count {
                                 suppressScrollFollowing()
                                 proxy.scrollTo(target, anchor: .top)
-                                if model.pendingScrollEntryIndex != nil {
-                                    model.pendingScrollEntryIndex = nil
-                                }
                             }
                         }
-                        .onChange(of: model.activePada) { _ in
-                            if let pending = model.pendingScrollEntryIndex {
-                                suppressScrollFollowing()
-                                DispatchQueue.main.async {
-                                    proxy.scrollTo(pending, anchor: .top)
-                                    if model.pendingScrollEntryIndex != nil {
-                                        model.pendingScrollEntryIndex = nil
-                                    }
-                                }
-                            }
-                        }
-                        .onChange(of: model.entries) { _ in
+                        .onChange(of: model.flatEntries) { _ in
+                            // A new book replaced the content: jump to the saved
+                            // position without reporting it as a scroll.
                             suppressScrollFollowing()
-                            if let pending = model.pendingScrollEntryIndex {
+                            if let target = model.scrollTargetIndex {
                                 DispatchQueue.main.async {
-                                    proxy.scrollTo(pending, anchor: .top)
-                                    if model.pendingScrollEntryIndex != nil {
-                                        model.pendingScrollEntryIndex = nil
-                                    }
+                                    proxy.scrollTo(target, anchor: .top)
                                 }
                             }
                         }
                         .onAppear {
-                            if let pending = model.pendingScrollEntryIndex ?? model.scrollTargetIndex {
+                            if let target = model.scrollTargetIndex {
                                 suppressScrollFollowing()
                                 DispatchQueue.main.async {
-                                    proxy.scrollTo(pending, anchor: .top)
-                                    if model.pendingScrollEntryIndex != nil {
-                                        model.pendingScrollEntryIndex = nil
-                                    }
+                                    proxy.scrollTo(target, anchor: .top)
                                 }
                             }
                         }
                     }
+
+                    // Fixed reader footer (steps through padas/sections first,
+                    // then chapters) — always visible below the flat reader.
+                    HStack {
+                        if model.hasPrevSection() {
+                            Button { model.jumpToPrevSection() } label: {
+                                Text(model.padas.count > 1
+                                     ? (book.id == "brahmasutra" ? t("← पूर्वः पादः", "← Previous pada") : t("← पूर्वः विभागः", "← Previous section"))
+                                     : t("← पूर्वः", "← Previous"))
+                                    .font(uiFont(13, weight: .bold))
+                            }
+                            .buttonStyle(PillButtonStyle(active: false, pal: pal))
+                        }
+                        Spacer()
+                        if model.hasNextSection() {
+                            Button { model.jumpToNextSection() } label: {
+                                Text(model.padas.count > 1
+                                     ? (book.id == "brahmasutra" ? t("अग्रिमः पादः →", "Next pada →") : t("अग्रिमः विभागः →", "Next section →"))
+                                     : t("अग्रिमः →", "Next →"))
+                                    .font(uiFont(13, weight: .bold))
+                            }
+                            .buttonStyle(PillButtonStyle(active: true, pal: pal, solid: true))
+                        }
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 8)
+                    .background(pal.card)
+                    .overlay(Rectangle().frame(height: 1).foregroundColor(pal.border), alignment: .top)
                 }
             }
         }
