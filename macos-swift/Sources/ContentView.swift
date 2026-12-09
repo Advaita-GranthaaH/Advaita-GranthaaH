@@ -617,7 +617,7 @@ struct ReaderView: View {
                     model.loadChapter(next, entryIndex: 0)
                 }
             }
-        } else if first.value.minY > 48, top.key == first.key, canRetreat {
+        } else if first.value.minY > 20, top.key == first.key, canRetreat {
             // Pulled past the top of the content (rubber-band overscroll).
             tracker.autoAdvanceLocked = true
             DispatchQueue.main.async {
