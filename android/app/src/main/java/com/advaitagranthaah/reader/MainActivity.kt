@@ -33,7 +33,7 @@ import com.advaitagranthaah.reader.data.OrientationLock
 import com.advaitagranthaah.reader.model.ReadingTheme
 import com.advaitagranthaah.reader.model.ScriptureBook
 import com.advaitagranthaah.reader.ui.GranthaTypography
-import com.advaitagranthaah.reader.ui.HomeScreen
+import com.advaitagranthaah.reader.ui.LibraryScreen
 import com.advaitagranthaah.reader.ui.LocalUiLanguage
 import com.advaitagranthaah.reader.ui.ReaderScreen
 import com.advaitagranthaah.reader.ui.UiLanguage
@@ -184,7 +184,7 @@ class MainActivity : ComponentActivity() {
                     }
 
                     if (currentBook == null) {
-                        HomeScreen(
+                        LibraryScreen(
                             catalog = catalog,
                             bookmarks = bookmarks,
                             lastRead = lastRead,

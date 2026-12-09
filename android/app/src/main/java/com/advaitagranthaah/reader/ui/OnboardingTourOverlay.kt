@@ -71,7 +71,7 @@ private val tourSteps = listOf(
         titleSa = "वर्ण-विन्यासः",
         descSa = "स्वतः, पत्रम्, शुक्लम्, रात्रिः च इति पठन-वर्णम् अत्र परिवर्तयतु।",
         titleEn = "Appearance",
-        descEn = "Switch between System, Sepia, Light and Dark reading themes here.",
+        descEn = "Switch between Auto, Sepia, Light and Dark reading themes here.",
         cornerRadiusDp = 22f,
         paddingDp = 4f
     ),
