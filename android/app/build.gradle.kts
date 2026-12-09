@@ -47,13 +47,13 @@ android {
                 "proguard-rules.pro"
             )
         }
-        // Debug installs beside the stable app instead of replacing it: its own
-        // application id, its own name under the icon, and a name that says
-        // which build it is.
+        // Debug is the alpha of the next version: its own application id and
+        // name under the icon, so it installs beside the stable app instead of
+        // replacing it.
         debug {
-            applicationIdSuffix = ".redesign"
-            versionNameSuffix = "-redesign"
-            manifestPlaceholders["appLabel"] = "Advaita GranthaaH Redesign"
+            applicationIdSuffix = ".alpha"
+            versionNameSuffix = "-alpha"
+            manifestPlaceholders["appLabel"] = "Advaita GranthaaH Alpha"
         }
         create("beta") {
             initWith(getByName("release"))

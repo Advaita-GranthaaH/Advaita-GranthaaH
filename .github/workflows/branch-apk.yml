@@ -73,7 +73,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/apk"
           cp app/build/outputs/apk/debug/*.apk \
-             "$RUNNER_TEMP/apk/AdvaitaGranthaaH-${VER}-redesign-${SLUG}.apk"
+             "$RUNNER_TEMP/apk/AdvaitaGranthaaH-${VER}-alpha-${SLUG}.apk"
           ls -l "$RUNNER_TEMP/apk"
 
       - uses: actions/upload-artifact@v7
