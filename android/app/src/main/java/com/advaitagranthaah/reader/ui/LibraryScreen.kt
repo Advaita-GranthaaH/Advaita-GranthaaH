@@ -4,7 +4,9 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -502,11 +504,14 @@ private fun CategoryChips(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
             .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        // The same chip the reader uses, so a selected filter is primary-on-page
+        // in both screens instead of Material's low-contrast default fill.
         (listOf("all") + categories).forEach { cat ->
-            FilterChip(
+            AppFilterChip(
                 selected = selected == cat,
                 onClick = { onSelect(cat) },
                 label = {
@@ -659,7 +664,7 @@ private fun GranthaRow(
                 if (item.teekaNames.isNotEmpty()) {
                     Spacer(Modifier.width(8.dp))
                     Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
                         shape = MaterialTheme.shapes.small
                     ) {
                         Text(
@@ -669,7 +674,8 @@ private fun GranthaRow(
                                 "+${item.teekaNames.size} commentaries"
                             ),
                             style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                         )
                     }
