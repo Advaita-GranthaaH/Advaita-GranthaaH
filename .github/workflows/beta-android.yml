@@ -13,6 +13,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: beta-android-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-beta-apk:
     runs-on: ubuntu-latest
@@ -68,7 +72,7 @@ jobs:
           export APP_VERSION_NAME="$VERSION"
           export APP_VERSION_CODE=$(( MAJOR * 10000 + MINOR * 100 + PATCH ))
 
-          gradle assembleBeta --no-daemon
+          gradle assembleBeta
           TARGET="AdvaitaGranthaaH-Offline-v${VERSION}-beta.apk"
           BUILT=$(find app/build/outputs/apk/beta -maxdepth 1 -name '*.apk' | head -n1)
           if [ -z "$BUILT" ]; then
