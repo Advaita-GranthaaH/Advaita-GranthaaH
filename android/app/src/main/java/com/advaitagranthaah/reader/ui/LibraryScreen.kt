@@ -4,12 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -17,7 +12,6 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
@@ -25,7 +19,6 @@ import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -48,7 +41,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.advaitagranthaah.reader.data.DEFAULT_SEPIA_WARMTH
 import com.advaitagranthaah.reader.data.LastReadPosition
 import com.advaitagranthaah.reader.data.OrientationLock
 import com.advaitagranthaah.reader.model.BookmarkItem
@@ -350,7 +342,7 @@ fun LibraryScreen(
     }
 
     if (showDisplay) {
-        DisplaySheet(
+        ReadingSettingsSheet(
             lang = lang,
             uiLanguage = uiLanguage,
             onUiLanguageChanged = onUiLanguageChanged,
@@ -867,202 +859,5 @@ private fun EmptyState(text: String) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
-    }
-}
-
-/**
- * Display controls: the four reading modes (Auto, Sepia, Light, Dark), sepia
- * warmth when Sepia is chosen, and text size and spacing. Mirrors the reader's
- * settings so a choice made in the library carries into a book.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun DisplaySheet(
-    lang: UiLanguage,
-    uiLanguage: UiLanguage,
-    onUiLanguageChanged: (UiLanguage) -> Unit,
-    readingTheme: ReadingTheme,
-    onThemeChanged: (ReadingTheme) -> Unit,
-    sepiaWarmth: Float,
-    onSepiaWarmthChanged: (Float) -> Unit,
-    fontSize: Float,
-    onFontSizeChanged: (Float) -> Unit,
-    lineSpacing: Float,
-    onLineSpacingChanged: (Float) -> Unit,
-    tapZonesEnabled: Boolean,
-    onTapZonesEnabledChanged: (Boolean) -> Unit,
-    pageAnimationEnabled: Boolean,
-    onPageAnimationEnabledChanged: (Boolean) -> Unit,
-    volumeKeysEnabled: Boolean,
-    onVolumeKeysEnabledChanged: (Boolean) -> Unit,
-    keepScreenOn: Boolean,
-    onKeepScreenOnChanged: (Boolean) -> Unit,
-    hideTopBar: Boolean,
-    onHideTopBarChanged: (Boolean) -> Unit,
-    autoHideSeconds: Int,
-    onAutoHideSecondsChanged: (Int) -> Unit,
-    orientationLock: OrientationLock,
-    onOrientationLockChanged: (OrientationLock) -> Unit,
-    brightness: Float,
-    onBrightnessChanged: (Float) -> Unit,
-    onDismiss: () -> Unit
-) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 4.dp)
-        ) {
-            Text(
-                t(lang, "वर्ण-विन्यासः", "Appearance"),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-
-            Spacer(Modifier.height(12.dp))
-            Text(t(lang, "वर्णः", "Mode"), style = MaterialTheme.typography.labelLarge)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                // Auto follows the system, then the three fixed modes.
-                listOf(ReadingTheme.SYSTEM, ReadingTheme.SEPIA, ReadingTheme.LIGHT, ReadingTheme.DARK)
-                    .forEach { theme ->
-                        FilterChip(
-                            selected = readingTheme == theme,
-                            onClick = { onThemeChanged(theme) },
-                            label = { Text(themeLabel(lang, theme)) }
-                        )
-                    }
-            }
-
-            if (readingTheme == ReadingTheme.SEPIA) {
-                Spacer(Modifier.height(12.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        t(
-                            lang,
-                            "पत्र-च्छाया : ${(sepiaWarmth * 100).toInt()}%",
-                            "Sepia warmth: ${(sepiaWarmth * 100).toInt()}%"
-                        ),
-                        style = MaterialTheme.typography.labelLarge
-                    )
-                    Spacer(Modifier.weight(1f))
-                    IconButton(
-                        onClick = { onSepiaWarmthChanged(DEFAULT_SEPIA_WARMTH) },
-                        enabled = sepiaWarmth != DEFAULT_SEPIA_WARMTH
-                    ) {
-                        Icon(
-                            Icons.Default.Refresh,
-                            contentDescription = t(
-                                lang,
-                                "पत्र-च्छायां १५% इति पुनःस्थापय",
-                                "Reset sepia warmth to 15%"
-                            )
-                        )
-                    }
-                }
-                Slider(
-                    value = sepiaWarmth,
-                    onValueChange = onSepiaWarmthChanged,
-                    valueRange = 0f..1f
-                )
-            }
-
-            Spacer(Modifier.height(12.dp))
-            Text(
-                t(lang, "अक्षर-परिमाणम् : ${fontSize.toInt()}", "Text size: ${fontSize.toInt()}"),
-                style = MaterialTheme.typography.labelLarge
-            )
-            Slider(value = fontSize, onValueChange = onFontSizeChanged, valueRange = 14f..28f)
-
-            Text(
-                t(lang, "पङ्क्ति-अन्तरालः : ${"%.2f".format(lineSpacing)}", "Line spacing: ${"%.2f".format(lineSpacing)}"),
-                style = MaterialTheme.typography.labelLarge
-            )
-            Slider(value = lineSpacing, onValueChange = onLineSpacingChanged, valueRange = 1.3f..2.0f)
-
-            Spacer(Modifier.height(8.dp))
-            Text(t(lang, "पठनम्", "Reading"), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-            SwitchRow(t(lang, "स्पर्श-क्षेत्राणि", "Tap zones"), tapZonesEnabled, onTapZonesEnabledChanged)
-            SwitchRow(t(lang, "पृष्ठ-परिवर्तन-चलनम्", "Animate page turns"), pageAnimationEnabled, onPageAnimationEnabledChanged)
-            SwitchRow(t(lang, "शब्द-कुञ्जिकाः", "Volume keys"), volumeKeysEnabled, onVolumeKeysEnabledChanged)
-            SwitchRow(t(lang, "नेत्रं जागरयतु", "Keep screen on"), keepScreenOn, onKeepScreenOnChanged)
-            SwitchRow(t(lang, "शीर्ष-पट्टिकां लोपय", "Hide top bar"), hideTopBar, onHideTopBarChanged)
-
-            Spacer(Modifier.height(8.dp))
-            Text(t(lang, "स्वतः-लोपः", "Auto-hide bars"), style = MaterialTheme.typography.labelLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(0, 3, 5).forEach { seconds ->
-                    FilterChip(
-                        selected = autoHideSeconds == seconds,
-                        onClick = { onAutoHideSecondsChanged(seconds) },
-                        label = { Text(autoHideLabel(lang, seconds)) }
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-            Text(t(lang, "दिशा", "Orientation"), style = MaterialTheme.typography.labelLarge)
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OrientationLock.entries.forEach { mode ->
-                    FilterChip(
-                        selected = orientationLock == mode,
-                        onClick = { onOrientationLockChanged(mode) },
-                        label = { Text(orientationLabel(lang, mode)) }
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-            SwitchRow(
-                t(lang, "व्यवस्था-दीप्तिः", "System brightness"),
-                brightness < 0f
-            ) { useSystem -> onBrightnessChanged(if (useSystem) -1f else 0.15f) }
-            if (brightness >= 0f) {
-                Slider(
-                    value = brightness.coerceIn(0.05f, 1f),
-                    onValueChange = onBrightnessChanged,
-                    valueRange = 0.05f..1f
-                )
-            }
-
-            Spacer(Modifier.height(8.dp))
-            Text(t(lang, "भाषा", "Language"), style = MaterialTheme.typography.labelLarge)
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                UiLanguage.entries.forEach { choice ->
-                    FilterChip(
-                        selected = uiLanguage == choice,
-                        onClick = { onUiLanguageChanged(choice) },
-                        label = { Text(choice.label) }
-                    )
-                }
-            }
-            Spacer(Modifier.height(24.dp))
-        }
-    }
-}
-
-@Composable
-private fun SwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
-            .heightIn(min = 48.dp)
-            .padding(vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
