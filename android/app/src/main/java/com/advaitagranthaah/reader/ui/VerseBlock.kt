@@ -9,6 +9,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.ExpandLess
@@ -54,6 +56,14 @@ internal fun VerseBlock(
     sectionUnitEn: String?,
     divisionUnitSa: String,
     divisionUnitEn: String,
+    hasPrevAdhikarana: Boolean,
+    hasNextAdhikarana: Boolean,
+    hasPrevVerse: Boolean,
+    hasNextVerse: Boolean,
+    onJumpPrevAdhikarana: () -> Unit,
+    onJumpNextAdhikarana: () -> Unit,
+    onJumpPrevVerse: () -> Unit,
+    onJumpNextVerse: () -> Unit,
     onToggleCollapse: () -> Unit,
     onCopy: (CopyMode) -> Unit,
     onSave: (CopyMode) -> Unit,
@@ -64,40 +74,85 @@ internal fun VerseBlock(
     val sheetColor = MaterialTheme.colorScheme.surface
 
     Column(modifier = Modifier.fillMaxWidth()) {
+        // Adhikarana name with its own jump arrows, as on macOS and Windows.
+        if (entry.adhikarana.isNotBlank()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    color = accentColor.copy(alpha = 0.10f),
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .combinedClickable(
+                            onClick = { onCopy(CopyMode.VISIBLE) },
+                            onLongClick = { showActions = true }
+                        )
+                ) {
+                    Text(
+                        text = highlightQueryText(entry.adhikarana, highlightQuery),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = accentColor,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+                if (hasPrevAdhikarana) {
+                    JumpArrow(
+                        up = true,
+                        description = t(lang, "पूर्वाधिकरणम्", "Previous adhikarana"),
+                        tint = accentColor,
+                        onClick = onJumpPrevAdhikarana
+                    )
+                }
+                if (hasNextAdhikarana) {
+                    JumpArrow(
+                        up = false,
+                        description = t(lang, "उत्तराधिकरणम्", "Next adhikarana"),
+                        tint = accentColor,
+                        onClick = onJumpNextAdhikarana
+                    )
+                }
+            }
+            Spacer(Modifier.height(2.dp))
+        }
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
-                color = accentColor.copy(alpha = 0.10f),
-                shape = MaterialTheme.shapes.small,
+            Text(
+                text = highlightQueryText(entry.heading, highlightQuery),
+                style = MaterialTheme.typography.labelLarge,
+                color = accentColor,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .weight(1f, fill = false)
                     .combinedClickable(
                         onClick = { onCopy(CopyMode.VISIBLE) },
                         onLongClick = { showActions = true }
                     )
-            ) {
-                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                    if (entry.adhikarana.isNotBlank()) {
-                        Text(
-                            text = highlightQueryText(entry.adhikarana, highlightQuery),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = accentColor,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Text(
-                        text = highlightQueryText(entry.heading, highlightQuery),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = accentColor,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+            )
+            if (hasPrevVerse) {
+                JumpArrow(
+                    up = true,
+                    description = t(lang, "पूर्वमन्त्रः", "Previous verse"),
+                    tint = textColor.copy(alpha = 0.7f),
+                    onClick = onJumpPrevVerse
+                )
+            }
+            if (hasNextVerse) {
+                JumpArrow(
+                    up = false,
+                    description = t(lang, "उत्तरमन्त्रः", "Next verse"),
+                    tint = textColor.copy(alpha = 0.7f),
+                    onClick = onJumpNextVerse
+                )
             }
             IconButton(
                 onClick = onToggleBookmark,
@@ -424,5 +479,28 @@ private fun VerseActionRow(
                 modifier = Modifier.size(18.dp)
             )
         }
+    }
+}
+
+
+/**
+ * The small arrow beside a mantra: it steps to the neighbouring verse or
+ * adhikarana without leaving the page. Kept under the touch minimum on
+ * purpose, like the macOS and Windows reader, so the row stays one line.
+ */
+@Composable
+private fun JumpArrow(
+    up: Boolean,
+    description: String,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    IconButton(onClick = onClick, modifier = Modifier.size(32.dp)) {
+        Icon(
+            imageVector = if (up) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward,
+            contentDescription = description,
+            tint = tint,
+            modifier = Modifier.size(18.dp)
+        )
     }
 }

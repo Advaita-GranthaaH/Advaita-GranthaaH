@@ -121,6 +121,11 @@ fun LibraryScreen(
     var showOnboarding by rememberSaveable { mutableStateOf(initialShowOnboarding) }
     val searchFocus = remember { FocusRequester() }
     var searchFocusTick by remember { mutableIntStateOf(0) }
+    val appVersion = remember {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull().orEmpty()
+    }
 
     // Tour anchors, measured in root coordinates like the overlay expects.
     val tourTargets = remember { mutableStateMapOf<TourTargetId, Rect>() }
@@ -202,16 +207,15 @@ fun LibraryScreen(
                     }
                 },
                 actions = {
-                    if (!isBookmarksTab && !isSearchTab) {
-                        IconButton(
-                            onClick = { showDisplay = true },
-                            modifier = Modifier.tourTarget(TourTargetId.THEME)
-                        ) {
-                            Icon(
-                                Icons.Default.Palette,
-                                contentDescription = t(lang, "प्रदर्शनम्", "Display")
-                            )
-                        }
+                    // Display is global, so it stays reachable from every tab.
+                    IconButton(
+                        onClick = { showDisplay = true },
+                        modifier = Modifier.tourTarget(TourTargetId.THEME)
+                    ) {
+                        Icon(
+                            Icons.Default.Palette,
+                            contentDescription = t(lang, "प्रदर्शनम्", "Display")
+                        )
                     }
                     Box {
                         IconButton(onClick = { showOverflow = true }) {
@@ -379,14 +383,25 @@ fun LibraryScreen(
             onDismissRequest = { showAbout = false },
             title = { Text("अद्वैतग्रन्थाः", fontWeight = FontWeight.Bold) },
             text = {
-                Text(
-                    t(
-                        lang,
-                        "अद्यतनानि जालचालकेन उद्घाट्यन्ते। स्थापनाय अनुमतयः न आवश्यक्यः।",
-                        "Updates open in your browser. This app requests no network permission."
-                    ),
-                    style = MaterialTheme.typography.bodySmall
-                )
+                Column {
+                    if (appVersion.isNotBlank()) {
+                        Text(
+                            t(lang, "संस्करणम् : $appVersion", "Version: $appVersion"),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    Text(
+                        t(
+                            lang,
+                            "अद्यतनानि जालचालकेन उद्घाट्यन्ते। स्थापनाय अनुमतयः न आवश्यक्यः।",
+                            "Updates open in your browser. This app requests no network permission."
+                        ),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             },
             confirmButton = {
                 TextButton(onClick = { showAbout = false }) {
@@ -646,7 +661,11 @@ private fun GranthaRow(
             if (item.teekaNames.isNotEmpty()) {
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "+${item.teekaNames.size}",
+                    text = t(
+                        lang,
+                        "+${localizedDigits(lang, item.teekaNames.size)} टीकाः",
+                        "+${item.teekaNames.size} commentaries"
+                    ),
                     style = MaterialTheme.typography.labelMedium,
                     color = identity.accent,
                     fontWeight = FontWeight.Bold

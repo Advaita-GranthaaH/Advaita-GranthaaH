@@ -393,6 +393,39 @@ fun ReaderScreen(
         }
     }
 
+    // First verse of every adhikarana run, so the arrows beside a mantra can
+    // step between adhikaranas without scanning the book on each row.
+    val adhikaranaStarts = remember(flatEntries) {
+        flatEntries.indices.filter { i ->
+            val adh = flatEntries[i].entry.adhikarana
+            adh.isNotBlank() && (i == 0 || flatEntries[i - 1].entry.adhikarana != adh)
+        }
+    }
+
+    fun jumpToPrevAdhikaranam(fromIndex: Int) {
+        val pos = adhikaranaStarts.binarySearch(fromIndex)
+            .let { if (it >= 0) it else -(it + 1) - 1 }
+        val target = adhikaranaStarts.getOrNull(pos - 1) ?: return
+        scope.launch { listState.scrollToItem(target) }
+    }
+
+    fun jumpToNextAdhikaranam(fromIndex: Int) {
+        val pos = adhikaranaStarts.binarySearch(fromIndex)
+            .let { if (it >= 0) it else -(it + 1) - 1 }
+        val target = adhikaranaStarts.getOrNull(pos + 1) ?: return
+        scope.launch { listState.scrollToItem(target) }
+    }
+
+    fun jumpToPrevVerse(fromIndex: Int) {
+        if (fromIndex > 0) scope.launch { listState.scrollToItem(fromIndex - 1) }
+    }
+
+    fun jumpToNextVerse(fromIndex: Int) {
+        if (fromIndex < flatEntries.lastIndex) {
+            scope.launch { listState.scrollToItem(fromIndex + 1) }
+        }
+    }
+
     val canPageBackward by remember {
         derivedStateOf { listState.canScrollBackward }
     }
@@ -1112,6 +1145,12 @@ fun ReaderScreen(
                             }
                             val isCollapsed = entry.id in collapsedEntries
 
+                            // Arrows appear only where a jump would go somewhere.
+                            val adhPos = adhikaranaStarts.binarySearch(index)
+                                .let { if (it >= 0) it else -(it + 1) - 1 }
+                            val hasPrevAdh = adhPos > 0
+                            val hasNextAdh = adhikaranaStarts.getOrNull(adhPos + 1) != null
+
                             // Chapter header row, rendered only at the first entry
                             // of each chapter.
                             if (index == 0 || flatEntries[index - 1].chapterNumber != itemChapter) {
@@ -1167,6 +1206,14 @@ fun ReaderScreen(
                                 },
                                 divisionUnitSa = book.divisionSingular(),
                                 divisionUnitEn = divisionMenuUnitEn(book.divisionSingular()),
+                                hasPrevAdhikarana = hasPrevAdh,
+                                hasNextAdhikarana = hasNextAdh,
+                                hasPrevVerse = index > 0,
+                                hasNextVerse = index < flatEntries.lastIndex,
+                                onJumpPrevAdhikarana = { jumpToPrevAdhikaranam(index) },
+                                onJumpNextAdhikarana = { jumpToNextAdhikaranam(index) },
+                                onJumpPrevVerse = { jumpToPrevVerse(index) },
+                                onJumpNextVerse = { jumpToNextVerse(index) },
                                 onToggleCollapse = {
                                     collapsedEntries = if (isCollapsed) {
                                         collapsedEntries - entry.id
