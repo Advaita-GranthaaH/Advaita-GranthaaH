@@ -8,6 +8,17 @@
 
 ---
 
+## What's new in v1.0.37
+
+- **Continuous reading** — one uninterruptible stream across chapters on macOS, Windows and Android; the sidebar/TOC and highlight follow the scroll.
+- **Android Phase 1 reading UI** — immersive bars, tap zones, opt-in volume-key paging, brightness and orientation control, a reader bookmark sheet.
+- **Copy & save** — short press copies the visible text; long press gives whole mantra, mantra + commentary, the whole pada/brahmana or the whole adhyaya/khanda; oversized text offers a smaller scope or **Save as .txt**.
+- **Continue at the exact verse** — reopening resumes the mantra you left.
+- **Windows parity** — language switch, continuous scroll and sidebar follow, matching macOS.
+- **macOS in-app updater** — stable-channel updates verified by SHA-256.
+
+---
+
 ## UI Demo Video
 
 https://github.com/user-attachments/assets/f23a0cd2-3745-4d30-9113-bb0a47c70e52
