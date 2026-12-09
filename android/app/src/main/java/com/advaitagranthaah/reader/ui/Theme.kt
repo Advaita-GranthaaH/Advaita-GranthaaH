@@ -6,6 +6,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -193,6 +194,17 @@ fun granthaColorScheme(theme: ReadingTheme, sepiaWarmth: Float): ColorScheme = w
         outline = Color(0xFF5A534A)
     )
 }
+
+/**
+ * A collection's accent, lifted on a dark page so a glyph or a count stays
+ * legible. The accents themselves are ink colours, chosen for paper.
+ */
+fun readableAccent(accent: Color, scheme: ColorScheme): Color =
+    if (scheme.background.luminance() < 0.5f) {
+        lerp(accent, Color.White, 0.55f)
+    } else {
+        accent
+    }
 
 /** One spacing scale for bars, sheets and lists. */
 object GranthaSpacing {

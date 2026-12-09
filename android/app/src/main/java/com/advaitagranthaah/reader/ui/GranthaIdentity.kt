@@ -14,9 +14,11 @@ data class GranthaIdentity(
     val labelEn: String
 )
 
+// One distinct syllable per collection: Prasthana and Prakarana both begin
+// with प्र, so the glyphs are the syllable that tells them apart at a glance.
 private val Prasthana = GranthaIdentity(Color(0xFF8B4513), "प्र", "प्रस्थानत्रयी", "Prasthanatrayi")
-private val Prakarana = GranthaIdentity(Color(0xFF6D4C41), "प्रक", "प्रकरणग्रन्थाः", "Prakarana Granthas")
-private val Stotra = GranthaIdentity(Color(0xFF9C6B1E), "स्तो", "स्तोत्राणि", "Stotras")
+private val Prakarana = GranthaIdentity(Color(0xFF6D4C41), "क", "प्रकरणग्रन्थाः", "Prakarana Granthas")
+private val Stotra = GranthaIdentity(Color(0xFF9C6B1E), "स्त", "स्तोत्राणि", "Stotras")
 private val Shishya = GranthaIdentity(Color(0xFF5D4037), "शि", "शिष्यग्रन्थाः", "Disciple Works")
 private val Unknown = GranthaIdentity(Color(0xFF7B3F00), "ग्र", "ग्रन्थाः", "Texts")
 

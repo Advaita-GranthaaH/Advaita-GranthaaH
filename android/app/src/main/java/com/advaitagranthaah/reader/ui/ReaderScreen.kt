@@ -1411,7 +1411,9 @@ private fun ReaderBookmarksSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = cardColor,
-        contentColor = textColor
+        contentColor = textColor,
+        // Half expanded left a dim band across the page, so it opens whole.
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ) {
         Column(
             modifier = Modifier
@@ -1679,7 +1681,10 @@ fun ReadingSettingsSheet(
     layers: ReaderLayersState? = null,
     onLayersChanged: ((ReaderLayersState) -> Unit)? = null
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

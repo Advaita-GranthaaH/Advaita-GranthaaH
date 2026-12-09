@@ -4,8 +4,10 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -13,6 +15,7 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Save
@@ -22,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -154,6 +158,29 @@ internal fun VerseBlock(
                     onClick = onJumpNextVerse
                 )
             }
+            // Copy the visible text with a tap, the whole range on a long press,
+            // as the cosmic reader's own copy button does.
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .combinedClickable(
+                        onClick = { onCopy(CopyMode.VISIBLE) },
+                        onLongClick = { showActions = true }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.ContentCopy,
+                    contentDescription = t(
+                        lang,
+                        "प्रतिलिपिः (दीर्घस्पर्शेन मन्त्रः, टीका च)",
+                        "Copy (long press for mantra and commentary)"
+                    ),
+                    tint = textColor.copy(alpha = 0.7f),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
             IconButton(
                 onClick = onToggleBookmark,
                 modifier = Modifier.size(GranthaSpacing.minTouch)
@@ -195,6 +222,11 @@ internal fun VerseBlock(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 2.dp)
+                    // A long press anywhere on the mantra opens its actions;
+                    // a tap still reaches the page's tap zones.
+                    .pointerInput(Unit) {
+                        detectTapGestures(onLongPress = { showActions = true })
+                    }
             )
             Spacer(Modifier.height(8.dp))
             HorizontalDivider(color = accentColor.copy(alpha = 0.22f))
@@ -343,10 +375,12 @@ private fun VerseActionsSheet(
     onToggleBookmark: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    // Half expanded left a dim band across the page, so it opens whole.
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = sheetColor,
-        contentColor = textColor
+        contentColor = textColor,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ) {
         Column(
             modifier = Modifier

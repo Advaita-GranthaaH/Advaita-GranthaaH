@@ -36,11 +36,13 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.advaitagranthaah.reader.R
 import com.advaitagranthaah.reader.data.LastReadPosition
 import com.advaitagranthaah.reader.data.OrientationLock
 import com.advaitagranthaah.reader.model.BookmarkItem
@@ -232,7 +234,13 @@ fun LibraryScreen(
                             )
                             DropdownMenuItem(
                                 text = { Text(t(lang, "स्वागत-परिचयः", "Welcome")) },
-                                leadingIcon = { Icon(Icons.Default.Info, contentDescription = null) },
+                                leadingIcon = {
+                                    Icon(
+                                        painterResource(R.drawable.ic_namaste),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                },
                                 onClick = { showOverflow = false; showOnboarding = true }
                             )
                             DropdownMenuItem(
@@ -247,7 +255,13 @@ fun LibraryScreen(
                             )
                             DropdownMenuItem(
                                 text = { Text("GitHub") },
-                                leadingIcon = { Icon(Icons.Default.MenuBook, contentDescription = null) },
+                                leadingIcon = {
+                                    Icon(
+                                        painterResource(R.drawable.ic_github),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                },
                                 onClick = { showOverflow = false; openUrl(GITHUB_URL) }
                             )
                         }
@@ -541,7 +555,10 @@ private fun LibraryList(
                 Text(
                     text = t(lang, categoryLabelSa(category), categoryLabelEn(category)),
                     style = MaterialTheme.typography.labelLarge,
-                    color = identityFor(rows.first().collection).accent,
+                    color = readableAccent(
+                        identityFor(rows.first().collection).accent,
+                        MaterialTheme.colorScheme
+                    ),
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -564,6 +581,7 @@ private fun LibraryList(
 @Composable
 private fun ContinueCard(lang: UiLanguage, item: CatalogItem, chapter: Int, onClick: () -> Unit) {
     val identity = identityFor(item.collection)
+    val accent = readableAccent(identity.accent, MaterialTheme.colorScheme)
     ElevatedCard(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
@@ -579,7 +597,7 @@ private fun ContinueCard(lang: UiLanguage, item: CatalogItem, chapter: Int, onCl
                 Text(
                     text = t(lang, "अनुवर्त्यताम्", "Continue reading"),
                     style = MaterialTheme.typography.labelMedium,
-                    color = identity.accent,
+                    color = accent,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
@@ -599,7 +617,7 @@ private fun ContinueCard(lang: UiLanguage, item: CatalogItem, chapter: Int, onCl
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
-                    .background(identity.accent),
+                    .background(accent),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -620,6 +638,7 @@ private fun GranthaRow(
     modifier: Modifier = Modifier
 ) {
     val identity = identityFor(item.collection)
+    val accent = readableAccent(identity.accent, MaterialTheme.colorScheme)
     ElevatedCard(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
@@ -667,7 +686,7 @@ private fun GranthaRow(
                         "+${item.teekaNames.size} commentaries"
                     ),
                     style = MaterialTheme.typography.labelMedium,
-                    color = identity.accent,
+                    color = accent,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -677,18 +696,20 @@ private fun GranthaRow(
 
 @Composable
 private fun GranthaGlyph(identity: GranthaIdentity) {
+    val accent = readableAccent(identity.accent, MaterialTheme.colorScheme)
     Box(
         modifier = Modifier
             .size(44.dp)
             .clip(MaterialTheme.shapes.medium)
-            .background(identity.accent.copy(alpha = 0.12f)),
+            .background(accent.copy(alpha = 0.16f)),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = identity.glyph,
-            style = MaterialTheme.typography.titleMedium,
-            color = identity.accent,
-            fontWeight = FontWeight.Bold
+            style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
+            color = accent,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
         )
     }
 }
@@ -735,7 +756,7 @@ private fun BookmarksList(
                         Text(
                             text = "${bm.bookTitleSa} · ${bm.heading}",
                             style = MaterialTheme.typography.labelLarge,
-                            color = identity.accent,
+                            color = readableAccent(identity.accent, MaterialTheme.colorScheme),
                             fontWeight = FontWeight.Bold,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
