@@ -8,6 +8,10 @@ name: Beta Android APK
 on:
   push:
     branches: [ beta ]
+    # Docs-only pushes (README/CHANGELOG) must not start (and therefore cancel)
+    # an APK build. Code pushes still trigger normally.
+    paths-ignore:
+      - '**.md'
   workflow_dispatch:
 
 permissions:
