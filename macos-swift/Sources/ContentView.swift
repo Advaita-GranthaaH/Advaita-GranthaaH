@@ -606,17 +606,18 @@ struct ReaderView: View {
 
         guard tracker.hasScrolledContent, !tracker.autoAdvanceLocked else { return }
 
-        // Content end: the last card's bottom is inside the viewport while the
-        // top of the content has scrolled away. The whole chapter is rendered,
-        // so crossing the end means the next chapter.
-        if last.value.maxY <= tracker.viewportHeight, first.value.minY < -2 {
+        // Content end: only after the user deliberately pulls past the natural
+        // bottom (the last card ~56 pt above the viewport edge), so the final
+        // mantra can still be scrolled to and read. The whole chapter is
+        // rendered, so crossing the end means the next chapter.
+        if last.value.maxY <= tracker.viewportHeight - 56, first.value.minY < -2 {
             tracker.autoAdvanceLocked = true
             if let next = model.nextChapterNumber(), model.hasNextChapter() {
                 DispatchQueue.main.async {
                     model.loadChapter(next, entryIndex: 0)
                 }
             }
-        } else if first.value.minY > 8, top.key == first.key, canRetreat {
+        } else if first.value.minY > 48, top.key == first.key, canRetreat {
             // Pulled past the top of the content (rubber-band overscroll).
             tracker.autoAdvanceLocked = true
             DispatchQueue.main.async {

@@ -119,12 +119,10 @@ private val BRAHMANA_BOOK_IDS = setOf("brihadaranyaka", "chandogya", "aitareya")
 private class PageOverscrollTracker {
     var accumulated = 0f
     var direction = 0
-    var triggered = false
 
     fun reset() {
         accumulated = 0f
         direction = 0
-        triggered = false
     }
 }
 
@@ -161,7 +159,7 @@ private fun wholeSa(unitSa: String): String = when {
     else -> "पूर्णः $unitSa"
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun ReaderScreen(
     book: ScriptureBook,
@@ -249,6 +247,8 @@ fun ReaderScreen(
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
     var oversizedCopy by remember { mutableStateOf<OversizedCopy?>(null) }
+    var showNextJumpMenu by remember { mutableStateOf(false) }
+    var showPrevJumpMenu by remember { mutableStateOf(false) }
     var pendingSaveText by remember { mutableStateOf<String?>(null) }
     val saveTextLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/plain")
@@ -417,6 +417,29 @@ fun ReaderScreen(
         }
     }
 
+    fun jumpToChapter(forward: Boolean) {
+        val index = book.chapters.indexOfFirst { it.number == currentChapterNum }
+        if (forward) {
+            val next = book.chapters.getOrNull(index + 1) ?: return
+            pendingScrollEntryId = next.entries.firstOrNull()?.id
+            currentChapterNum = next.number
+        } else {
+            val prev = book.chapters.getOrNull(index - 1) ?: return
+            pendingScrollEntryId = prev.entries.lastOrNull()?.id
+            currentChapterNum = prev.number
+        }
+    }
+
+    fun jumpToSubSection(forward: Boolean) {
+        val target = subSections.getOrNull(if (forward) activeSubIdx + 1 else activeSubIdx - 1)
+        if (target != null) {
+            val idx = entries.indexOfFirst { it.id == target.second }
+            if (idx >= 0) scope.launch { listState.scrollToItem(idx) }
+        } else {
+            jumpToChapter(forward)
+        }
+    }
+
     val canPageBackward by remember {
         derivedStateOf { listState.canScrollBackward || currentChapterNum > 1 }
     }
@@ -441,15 +464,19 @@ fun ReaderScreen(
                 source: NestedScrollSource
             ): Offset {
                 if (source != NestedScrollSource.Drag || available.y == 0f) return Offset.Zero
-                if (overscrollTracker.triggered) return Offset.Zero
                 val direction = if (available.y < 0f) -1 else 1
+                val atEdge = if (direction < 0) !listState.canScrollForward else !listState.canScrollBackward
+                if (!atEdge) {
+                    overscrollTracker.reset()
+                    return Offset.Zero
+                }
                 if (overscrollTracker.direction != 0 && overscrollTracker.direction != direction) {
                     overscrollTracker.accumulated = 0f
                 }
                 overscrollTracker.direction = direction
                 overscrollTracker.accumulated += kotlin.math.abs(available.y)
                 if (overscrollTracker.accumulated >= overscrollThresholdPx) {
-                    overscrollTracker.triggered = true
+                    overscrollTracker.reset()
                     latestAdvancePage(direction < 0)
                 }
                 return Offset.Zero
@@ -866,13 +893,81 @@ fun ReaderScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                TextButton(onClick = { advancePage(false) }, enabled = canPageBackward) {
-                                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null)
-                                    Text(t(lang, "पूर्वः", "Previous"))
+                                Box {
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .combinedClickable(
+                                                enabled = canPageBackward,
+                                                onClick = { advancePage(false) },
+                                                onLongClick = { showPrevJumpMenu = true }
+                                            )
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(t(lang, "पूर्वः", "Previous"), color = MaterialTheme.colorScheme.primary)
+                                    }
+                                    DropdownMenu(expanded = showPrevJumpMenu, onDismissRequest = { showPrevJumpMenu = false }) {
+                                        DropdownMenuItem(
+                                            text = { Text(t(lang, "पूर्वः पृष्ठम्", "Previous page")) },
+                                            onClick = { showPrevJumpMenu = false; advancePage(false) }
+                                        )
+                                        if (subSections.size > 1) {
+                                            val unitSa = innerSectionUnitSa(book.id, subSections.firstOrNull()?.first ?: "")
+                                            val unitEn = innerSectionUnitEn(book.id, subSections.firstOrNull()?.first ?: "")
+                                            DropdownMenuItem(
+                                                text = { Text(t(lang, "पूर्वः $unitSa", "Previous $unitEn")) },
+                                                onClick = { showPrevJumpMenu = false; jumpToSubSection(false) }
+                                            )
+                                        }
+                                        DropdownMenuItem(
+                                            text = { Text(t(lang, "पूर्वः ${book.divisionSingular()}", "Previous ${divisionMenuUnitEn(book.divisionSingular())}")) },
+                                            onClick = { showPrevJumpMenu = false; jumpToChapter(false) }
+                                        )
+                                    }
                                 }
-                                TextButton(onClick = { advancePage(true) }, enabled = canPageForward) {
-                                    Text(t(lang, "अग्रिमः", "Next"))
-                                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                                Box {
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .combinedClickable(
+                                                enabled = canPageForward,
+                                                onClick = { advancePage(true) },
+                                                onLongClick = { showNextJumpMenu = true }
+                                            )
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(t(lang, "अग्रिमः", "Next"), color = MaterialTheme.colorScheme.primary)
+                                        Icon(
+                                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    DropdownMenu(expanded = showNextJumpMenu, onDismissRequest = { showNextJumpMenu = false }) {
+                                        DropdownMenuItem(
+                                            text = { Text(t(lang, "अग्रिमः पृष्ठम्", "Next page")) },
+                                            onClick = { showNextJumpMenu = false; advancePage(true) }
+                                        )
+                                        if (subSections.size > 1) {
+                                            val unitSa = innerSectionUnitSa(book.id, subSections.firstOrNull()?.first ?: "")
+                                            val unitEn = innerSectionUnitEn(book.id, subSections.firstOrNull()?.first ?: "")
+                                            DropdownMenuItem(
+                                                text = { Text(t(lang, "अग्रिमः $unitSa", "Next $unitEn")) },
+                                                onClick = { showNextJumpMenu = false; jumpToSubSection(true) }
+                                            )
+                                        }
+                                        DropdownMenuItem(
+                                            text = { Text(t(lang, "अग्रिमः ${book.divisionSingular()}", "Next ${divisionMenuUnitEn(book.divisionSingular())}")) },
+                                            onClick = { showNextJumpMenu = false; jumpToChapter(true) }
+                                        )
+                                    }
                                 }
                             }
                         }
