@@ -259,11 +259,8 @@ fun ReaderScreen(
         onChapterChanged(currentChapterNum)
     }
 
-    val isSystemDark = isSystemInDarkTheme()
-    val effectiveTheme = when (readingTheme) {
-        ReadingTheme.SYSTEM -> if (isSystemDark) ReadingTheme.DARK else ReadingTheme.LIGHT
-        else -> readingTheme
-    }
+    // Auto follows the device's light or dark mode; see Theme.kt.
+    val effectiveTheme = resolveReadingTheme(readingTheme, isSystemInDarkTheme())
     // One palette for the page, the chrome and the library; see Theme.kt.
     val palette = readingPalette(effectiveTheme, sepiaWarmth)
     val bgColor = palette.page

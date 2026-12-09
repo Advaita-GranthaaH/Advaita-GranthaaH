@@ -114,6 +114,20 @@ fun readingPalette(theme: ReadingTheme, sepiaWarmth: Float): ReadingPalette {
 }
 
 /**
+ * Auto follows the device: this is the only place that decides, so the page,
+ * the chrome and the starting window cannot disagree. Everything else takes an
+ * already-resolved theme, because [granthaColorScheme] reads SYSTEM as light.
+ */
+fun resolveReadingTheme(theme: ReadingTheme, systemIsDark: Boolean): ReadingTheme =
+    if (theme != ReadingTheme.SYSTEM) {
+        theme
+    } else if (systemIsDark) {
+        ReadingTheme.DARK
+    } else {
+        ReadingTheme.LIGHT
+    }
+
+/**
  * Material colour scheme for a reading theme. Kept here rather than in the
  * activity so the reader, the sheet and the library share one definition.
  */

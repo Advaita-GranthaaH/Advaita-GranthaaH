@@ -39,6 +39,7 @@ import com.advaitagranthaah.reader.ui.LocalUiLanguage
 import com.advaitagranthaah.reader.ui.ReaderScreen
 import com.advaitagranthaah.reader.ui.UiLanguage
 import com.advaitagranthaah.reader.ui.granthaColorScheme
+import com.advaitagranthaah.reader.ui.resolveReadingTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -73,12 +74,9 @@ class MainActivity : ComponentActivity() {
         // Paint the window with the saved page colour before Compose's first
         // frame, so opening in Sepia or Dark does not flash a white window.
         val savedTheme = repo.getTheme()
-        val pageTheme = when {
-            savedTheme != ReadingTheme.SYSTEM -> savedTheme
-            (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                Configuration.UI_MODE_NIGHT_YES -> ReadingTheme.DARK
-            else -> ReadingTheme.LIGHT
-        }
+        val systemIsDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        val pageTheme = resolveReadingTheme(savedTheme, systemIsDark)
         window.setBackgroundDrawable(
             ColorDrawable(granthaColorScheme(pageTheme, repo.getSepiaWarmth()).background.toArgb())
         )
@@ -103,11 +101,8 @@ class MainActivity : ComponentActivity() {
             var autoHideSeconds by remember { mutableIntStateOf(repo.getAutoHideSeconds()) }
             var orientationLock by remember { mutableStateOf(repo.getOrientationLock()) }
             var brightness by remember { mutableFloatStateOf(repo.getBrightness()) }
-            val isSystemDark = isSystemInDarkTheme()
-            val effectiveTheme = when (readingTheme) {
-                ReadingTheme.SYSTEM -> if (isSystemDark) ReadingTheme.DARK else ReadingTheme.LIGHT
-                else -> readingTheme
-            }
+            // Auto (the default) follows the device's light or dark mode.
+            val effectiveTheme = resolveReadingTheme(readingTheme, isSystemInDarkTheme())
 
             val colorScheme = granthaColorScheme(effectiveTheme, sepiaWarmth)
 
