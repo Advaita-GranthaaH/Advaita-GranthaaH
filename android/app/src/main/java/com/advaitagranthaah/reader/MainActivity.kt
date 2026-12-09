@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.WindowManager
@@ -69,6 +71,19 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val repo = OfflineRepository(applicationContext)
 
+        // Paint the window with the saved page colour before Compose's first
+        // frame, so opening in Sepia or Dark does not flash a white window.
+        val savedTheme = repo.getTheme()
+        val pageTheme = when {
+            savedTheme != ReadingTheme.SYSTEM -> savedTheme
+            (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES -> ReadingTheme.DARK
+            else -> ReadingTheme.LIGHT
+        }
+        window.setBackgroundDrawable(
+            ColorDrawable(granthaColorScheme(pageTheme, repo.getSepiaWarmth()).background.toArgb())
+        )
+
         setContent {
             val scope = rememberCoroutineScope()
             val catalog = remember { repo.loadCatalog() }
@@ -101,6 +116,11 @@ class MainActivity : ComponentActivity() {
             if (!view.isInEditMode) {
                 SideEffect {
                     val window = view.context.findActivity()?.window ?: return@SideEffect
+                    // The window stays behind the sheets and in the recents
+                    // thumbnail, so it follows the page colour, not the chrome.
+                    window.setBackgroundDrawable(
+                        ColorDrawable(colorScheme.background.toArgb())
+                    )
                     @Suppress("DEPRECATION")
                     window.statusBarColor = colorScheme.surface.toArgb()
                     @Suppress("DEPRECATION")

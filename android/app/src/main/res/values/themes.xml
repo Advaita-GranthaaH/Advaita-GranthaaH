@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.PrasthanaTrayi" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.PrasthanaTrayi" parent="android:Theme.Material.Light.NoActionBar">
+        <!-- The starting window uses this until the activity paints the saved
+             reading palette, so it must not be a bare white. -->
+        <item name="android:windowBackground">@color/grantha_page_light</item>
+    </style>
 </resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Page colours for the window before Compose's first frame, matching the
+         light and dark palettes in Theme.kt. -->
+    <color name="grantha_page_light">#FFF8F9FA</color>
+    <color name="grantha_page_dark">#FF121212</color>
+</resources>
