@@ -47,13 +47,15 @@ android {
                 "proguard-rules.pro"
             )
         }
-        // Debug is the alpha of the next version: its own application id and
-        // name under the icon, so it installs beside the stable app instead of
-        // replacing it.
-        debug {
+        // Alpha is the next version, built the way a release is — minified and
+        // shrunk, so its size on a phone is the real size — but signed with
+        // the debug key, so it installs beside the stable app with no keystore.
+        create("alpha") {
+            initWith(getByName("release"))
             applicationIdSuffix = ".alpha"
             versionNameSuffix = "-alpha"
             manifestPlaceholders["appLabel"] = "Advaita GranthaaH Alpha"
+            signingConfig = signingConfigs.getByName("debug")
         }
         create("beta") {
             initWith(getByName("release"))

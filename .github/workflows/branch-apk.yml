@@ -66,12 +66,12 @@ jobs:
           echo "name=$V" >> "$GITHUB_OUTPUT"
           echo "code=$(( MAJOR * 10000 + MINOR * 100 + PATCH ))" >> "$GITHUB_OUTPUT"
 
-      - name: Build Debug APK
+      - name: Build Alpha APK
         working-directory: android
         env:
           APP_VERSION_NAME: ${{ steps.ver.outputs.name }}
           APP_VERSION_CODE: ${{ steps.ver.outputs.code }}
-        run: gradle assembleDebug --no-daemon
+        run: gradle assembleAlpha --no-daemon
 
       - name: Collect APK
         working-directory: android
@@ -79,7 +79,7 @@ jobs:
           VER: ${{ steps.ver.outputs.name }}
         run: |
           mkdir -p "$RUNNER_TEMP/apk"
-          cp app/build/outputs/apk/debug/*.apk \
+          cp app/build/outputs/apk/alpha/*.apk \
              "$RUNNER_TEMP/apk/AdvaitaGranthaaH-${VER}-alpha.apk"
           ls -l "$RUNNER_TEMP/apk"
 
