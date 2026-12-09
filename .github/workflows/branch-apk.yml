@@ -3,10 +3,20 @@ name: Branch Android APK
 # Builds a debug APK for any work-in-progress branch so the redesign can be
 # installed without a local Android SDK. `main` and `beta` are deliberately
 # excluded: main is covered by CI Checks and releases, beta by Beta Android APK.
+#
+# Only a change that can alter the APK starts a build. Documentation, the
+# macOS and Windows trees, images and git housekeeping cannot, so they do not
+# spend a runner. workflow_dispatch still runs on demand.
 
 on:
   push:
     branches-ignore: [ main, beta ]
+    paths:
+      - 'android/**'
+      - 'VERSION'
+      - 'resources/corpus.sqlite'
+      - 'scripts/export_corpus_json.py'
+      - '.github/workflows/branch-apk.yml'
   workflow_dispatch:
 
 permissions:
