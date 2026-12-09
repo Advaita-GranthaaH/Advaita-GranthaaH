@@ -1,0 +1,67 @@
+name: Branch Android APK
+
+# Builds a debug APK for any work-in-progress branch so the redesign can be
+# installed without a local Android SDK. `main` and `beta` are deliberately
+# excluded: main is covered by CI Checks and releases, beta by Beta Android APK.
+
+on:
+  push:
+    branches-ignore: [ main, beta ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: branch-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-debug-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Verify bundled corpus
+        run: |
+          python3 - <<'PY'
+          import json, os
+          d = "android/app/src/main/assets/advaita_granthaah"
+          catalog = json.load(open(os.path.join(d, "catalog.json"), encoding="utf-8"))
+          assert len(catalog) >= 40, f"Expected >=40 texts, got {len(catalog)}"
+          total = 0
+          for item in catalog:
+              path = os.path.join(d, item["file"])
+              assert os.path.exists(path), f"Missing corpus file: {path}"
+              chapters = json.load(open(path, encoding="utf-8"))["chapters"]
+              total += sum(len(ch["entries"]) for ch in chapters)
+          assert total > 0
+          print(f"Verified corpus: {len(catalog)} texts, {total} entries")
+          PY
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.9.3'
+
+      - name: Build Debug APK
+        working-directory: android
+        run: gradle assembleDebug --no-daemon
+
+      - name: Collect APK
+        working-directory: android
+        run: |
+          mkdir -p "$RUNNER_TEMP/apk"
+          cp app/build/outputs/apk/debug/*.apk \
+             "$RUNNER_TEMP/apk/AdvaitaGranthaaH-${{ github.ref_name }}.apk"
+          ls -l "$RUNNER_TEMP/apk"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: debug-apk-${{ github.ref_name }}
+          path: ${{ runner.temp }}/apk/*.apk
+          retention-days: 14
