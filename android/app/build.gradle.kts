@@ -16,6 +16,9 @@ android {
         targetSdk = 35
         versionCode = appVersionCode
         versionName = appVersionName
+        // The launcher label comes through here so a side-by-side build can
+        // rename itself without a second app_name resource.
+        manifestPlaceholders["appLabel"] = "@string/app_name"
     }
 
     base {
@@ -44,10 +47,19 @@ android {
                 "proguard-rules.pro"
             )
         }
+        // Debug installs beside the stable app instead of replacing it: its own
+        // application id, its own name under the icon, and a name that says
+        // which build it is.
+        debug {
+            applicationIdSuffix = ".redesign"
+            versionNameSuffix = "-redesign"
+            manifestPlaceholders["appLabel"] = "Advaita GranthaaH Redesign"
+        }
         create("beta") {
             initWith(getByName("release"))
             applicationIdSuffix = ".beta"
             versionNameSuffix = "-beta"
+            manifestPlaceholders["appLabel"] = "Advaita GranthaaH Beta"
             resValue("string", "app_name", "Advaita GranthaaH Beta")
         }
     }

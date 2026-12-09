@@ -48,20 +48,36 @@ jobs:
         with:
           gradle-version: '9.9.3'
 
+      - name: Read version
+        id: ver
+        run: |
+          V=$(tr -d '[:space:]' < VERSION)
+          MAJOR=${V%%.*}; REST=${V#*.}; MINOR=${REST%%.*}; PATCH=${REST#*.}
+          echo "name=$V" >> "$GITHUB_OUTPUT"
+          echo "code=$(( MAJOR * 10000 + MINOR * 100 + PATCH ))" >> "$GITHUB_OUTPUT"
+          # A branch name may contain '/', which no file name can.
+          echo "slug=$(printf '%s' "$GITHUB_REF_NAME" | tr '/' '-')" >> "$GITHUB_OUTPUT"
+
       - name: Build Debug APK
         working-directory: android
+        env:
+          APP_VERSION_NAME: ${{ steps.ver.outputs.name }}
+          APP_VERSION_CODE: ${{ steps.ver.outputs.code }}
         run: gradle assembleDebug --no-daemon
 
       - name: Collect APK
         working-directory: android
+        env:
+          VER: ${{ steps.ver.outputs.name }}
+          SLUG: ${{ steps.ver.outputs.slug }}
         run: |
           mkdir -p "$RUNNER_TEMP/apk"
           cp app/build/outputs/apk/debug/*.apk \
-             "$RUNNER_TEMP/apk/AdvaitaGranthaaH-${{ github.ref_name }}.apk"
+             "$RUNNER_TEMP/apk/AdvaitaGranthaaH-${VER}-redesign-${SLUG}.apk"
           ls -l "$RUNNER_TEMP/apk"
 
       - uses: actions/upload-artifact@v7
         with:
-          name: debug-apk-${{ github.ref_name }}
+          name: apk-${{ steps.ver.outputs.slug }}
           path: ${{ runner.temp }}/apk/*.apk
           retention-days: 14
