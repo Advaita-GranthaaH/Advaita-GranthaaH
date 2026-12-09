@@ -1676,6 +1676,8 @@ fun ReadingSettingsSheet(
     onTapZonesEnabledChanged: (Boolean) -> Unit,
     hapticsEnabled: Boolean = true,
     onHapticsEnabledChanged: (Boolean) -> Unit = {},
+    readingFont: ReadingFont = ReadingFont.SYSTEM,
+    onReadingFontChanged: (ReadingFont) -> Unit = {},
     pageAnimationEnabled: Boolean = false,
     onPageAnimationEnabledChanged: (Boolean) -> Unit = {},
     volumeKeysEnabled: Boolean,
