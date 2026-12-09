@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.advaitagranthaah.reader.R
 import com.advaitagranthaah.reader.data.LastReadPosition
+import com.advaitagranthaah.reader.data.SEARCH_RESULT_CAP
 import com.advaitagranthaah.reader.data.OrientationLock
 import com.advaitagranthaah.reader.model.BookmarkItem
 import com.advaitagranthaah.reader.model.CatalogItem
@@ -874,12 +875,25 @@ private fun SearchPane(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        Text(
-                            text = t(lang, "${hits.size} फलानि", "${hits.size} results"),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Column {
+                            Text(
+                                text = t(lang, "${hits.size} फलानि", "${hits.size} results"),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                            if (hits.size >= SEARCH_RESULT_CAP) {
+                                Text(
+                                    text = t(
+                                        lang,
+                                        "प्रथमानि ${SEARCH_RESULT_CAP} फलानि दर्शितानि। अन्वेषणं सूक्ष्मं कुरुत।",
+                                        "The first ${SEARCH_RESULT_CAP} matches; narrow the search to see the rest."
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
                     items(
                         hits,

@@ -25,6 +25,9 @@ enum class OrientationLock(val code: String) {
     }
 }
 
+/** How many search hits one query returns before it stops scanning. */
+const val SEARCH_RESULT_CAP = 500
+
 const val DEFAULT_SEPIA_WARMTH = 0.15f
 const val DEFAULT_FONT_SIZE = 18f
 const val DEFAULT_LINE_SPACING = 1.55f
@@ -151,7 +154,11 @@ class OfflineRepository(private val context: Context) {
         }
     }
 
-    fun searchAllBooks(catalog: List<CatalogItem>, rawQuery: String, maxResults: Int = 80): List<GlobalSearchHit> {
+    fun searchAllBooks(
+        catalog: List<CatalogItem>,
+        rawQuery: String,
+        maxResults: Int = SEARCH_RESULT_CAP
+    ): List<GlobalSearchHit> {
         val query = rawQuery.trim()
         if (query.length < 2) return emptyList()
         val hits = ArrayList<GlobalSearchHit>(maxResults)
