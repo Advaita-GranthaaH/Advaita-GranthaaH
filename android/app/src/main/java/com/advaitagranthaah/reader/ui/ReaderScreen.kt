@@ -46,9 +46,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -58,7 +55,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.advaitagranthaah.reader.data.DEFAULT_SEPIA_WARMTH
@@ -114,17 +110,6 @@ private fun divisionMenuUnitEn(saUnit: String): String = when (saUnit) {
 }
 
 private val BRAHMANA_BOOK_IDS = setOf("brihadaranyaka", "chandogya", "aitareya")
-
-/** Mutable bookkeeping for the nested-scroll page boundary gesture. */
-private class PageOverscrollTracker {
-    var accumulated = 0f
-    var direction = 0
-
-    fun reset() {
-        accumulated = 0f
-        direction = 0
-    }
-}
 
 private fun innerSectionUnitSa(bookId: String, subSection: String): String = when {
     bookId == "brahmasutra" -> "पादः"
@@ -447,46 +432,26 @@ fun ReaderScreen(
         derivedStateOf { listState.canScrollForward || currentChapterNum < book.chapters.size }
     }
 
-    // Finger-scroll edge hand-off: once the chapter's list cannot scroll further,
-    // accumulate ~72 px of unconsumed drag before turning to the adjacent chapter.
-    val overscrollThresholdPx = with(LocalDensity.current) { 72.dp.toPx() }
-    val overscrollTracker = remember { PageOverscrollTracker() }
     val latestAdvancePage by rememberUpdatedState<(Boolean) -> Unit> { forward ->
         advancePage(forward)
     }
-    LaunchedEffect(currentChapterNum) { overscrollTracker.reset() }
 
-    val pageOverscrollConnection = remember(overscrollThresholdPx) {
-        object : NestedScrollConnection {
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource
-            ): Offset {
-                if (source != NestedScrollSource.Drag || available.y == 0f) return Offset.Zero
-                val direction = if (available.y < 0f) -1 else 1
-                val atEdge = if (direction < 0) !listState.canScrollForward else !listState.canScrollBackward
-                if (!atEdge) {
-                    overscrollTracker.reset()
-                    return Offset.Zero
-                }
-                if (overscrollTracker.direction != 0 && overscrollTracker.direction != direction) {
-                    overscrollTracker.accumulated = 0f
-                }
-                overscrollTracker.direction = direction
-                overscrollTracker.accumulated += kotlin.math.abs(available.y)
-                if (overscrollTracker.accumulated >= overscrollThresholdPx) {
-                    overscrollTracker.reset()
-                    latestAdvancePage(direction < 0)
-                }
-                return Offset.Zero
-            }
-
-            override suspend fun onPreFling(available: Velocity): Velocity {
-                overscrollTracker.reset()
-                return Velocity.Zero
-            }
+    // Finger-scroll edge hand-off. The platform overscroll effect can swallow
+    // the nested-scroll delta, so watch the drag state instead: if the user is
+    // still dragging after the list has reached an edge, cross to the adjacent
+    // chapter. A short debounce avoids firing on a drag that stops at the edge.
+    LaunchedEffect(currentChapterNum, entries) {
+        snapshotFlow {
+            listState.isScrollInProgress to (listState.canScrollForward to listState.canScrollBackward)
         }
+            .distinctUntilChanged()
+            .collectLatest { (scrolling, canScroll) ->
+                if (!scrolling) return@collectLatest
+                delay(220)
+                if (!listState.isScrollInProgress) return@collectLatest
+                if (!canScroll.first) latestAdvancePage(true)
+                else if (!canScroll.second) latestAdvancePage(false)
+            }
     }
 
     fun teekaContentFor(source: VerseEntry, opt: TeekaOption): String =
@@ -598,6 +563,16 @@ fun ReaderScreen(
                 t(lang, if (ok) "प्रतिलिपितम्" else "प्रतिलिपिः न जाता", if (ok) "Copied" else "Could not copy")
             )
         }
+    }
+
+    fun saveAsTxt(mode: CopyMode, source: VerseEntry, collapsed: Boolean) {
+        val text = textForMode(mode, source, collapsed)
+        if (text.isBlank()) return
+        pendingSaveText = text
+        val scopeEn = scopeLabels(mode, source).second
+        saveTextLauncher.launch(
+            (book.titleEn.ifBlank { book.id } + " - " + scopeEn + ".txt").replace('/', '-').replace(':', '-')
+        )
     }
 
     fun requestCopy(mode: CopyMode, source: VerseEntry, collapsed: Boolean) {
@@ -1139,7 +1114,6 @@ fun ReaderScreen(
                         modifier = Modifier
                             .widthIn(max = maxCardWidth)
                             .fillMaxSize()
-                            .nestedScroll(pageOverscrollConnection)
                     ) {
                         itemsIndexed(entries, key = { _, entry -> entry.id }) { index, entry ->
                             val isBookmarked = bookmarks.any {
@@ -1201,6 +1175,7 @@ fun ReaderScreen(
                                     }
                                 },
                                 onCopy = { mode -> requestCopy(mode, entry, isCollapsed) },
+                                onSave = { mode -> saveAsTxt(mode, entry, isCollapsed) },
                                 onToggleBookmark = {
                                     onToggleBookmark(
                                         BookmarkItem(
@@ -1643,10 +1618,12 @@ private fun VerseCard(
     onJumpNextVerse: () -> Unit,
     onToggleCollapse: () -> Unit,
     onCopy: (CopyMode) -> Unit,
+    onSave: (CopyMode) -> Unit,
     onToggleBookmark: () -> Unit
 ) {
     val lang = LocalUiLanguage.current
     var showCopyMenu by remember { mutableStateOf(false) }
+    var showSaveMenu by remember { mutableStateOf(false) }
     ElevatedCard(
         colors = CardDefaults.elevatedCardColors(containerColor = cardColor),
         modifier = Modifier.fillMaxWidth()
@@ -1807,6 +1784,43 @@ private fun VerseCard(
                                     showCopyMenu = false
                                     onCopy(CopyMode.DIVISION)
                                 }
+                            )
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                text = { Text(t(lang, "फ़ाइल रूपेण रक्षतु…", "Save as .txt…")) },
+                                onClick = {
+                                    showCopyMenu = false
+                                    showSaveMenu = true
+                                }
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showSaveMenu,
+                            onDismissRequest = { showSaveMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(t(lang, "दृश्यः पाठः", "Visible text")) },
+                                onClick = { showSaveMenu = false; onSave(CopyMode.VISIBLE) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(t(lang, "पूर्णः मन्त्रः", "Whole mantra")) },
+                                onClick = { showSaveMenu = false; onSave(CopyMode.MANTRA) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(t(lang, "मन्त्रः + टीका", "Mantra + selected commentary")) },
+                                onClick = { showSaveMenu = false; onSave(CopyMode.MANTRA_WITH_TEEKA) }
+                            )
+                            if (sectionUnitSa != null && sectionUnitEn != null) {
+                                val sectionSa = sectionUnitSa
+                                val sectionEn = sectionUnitEn
+                                DropdownMenuItem(
+                                    text = { Text(t(lang, wholeSa(sectionSa), "Whole $sectionEn")) },
+                                    onClick = { showSaveMenu = false; onSave(CopyMode.SECTION) }
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text(t(lang, wholeSa(divisionUnitSa), "Whole $divisionUnitEn")) },
+                                onClick = { showSaveMenu = false; onSave(CopyMode.DIVISION) }
                             )
                         }
                     }
