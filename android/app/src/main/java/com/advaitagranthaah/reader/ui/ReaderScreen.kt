@@ -3,9 +3,7 @@ package com.advaitagranthaah.reader.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -18,21 +16,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
@@ -44,9 +35,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -275,26 +264,12 @@ fun ReaderScreen(
         ReadingTheme.SYSTEM -> if (isSystemDark) ReadingTheme.DARK else ReadingTheme.LIGHT
         else -> readingTheme
     }
-    val (bgColor, cardColor, textColor, accentColor) = when (effectiveTheme) {
-        ReadingTheme.SEPIA -> listOf(
-            lerp(Color(0xFFF6EFE2), Color(0xFFD3BE97), sepiaWarmth),
-            lerp(Color(0xFFFCF8F0), Color(0xFFDFCCA8), sepiaWarmth),
-            Color(0xFF2B2118),
-            Color(0xFF8B4513)
-        )
-        ReadingTheme.SYSTEM, ReadingTheme.LIGHT -> listOf(
-            Color(0xFFF8F9FA),
-            Color(0xFFFFFFFF),
-            Color(0xFF1A1C1E),
-            Color(0xFF7B3F00)
-        )
-        ReadingTheme.DARK -> listOf(
-            Color(0xFF121212),
-            Color(0xFF1E1E1E),
-            Color(0xFFE6E1D6),
-            Color(0xFFE0A96D)
-        )
-    }
+    // One palette for the page, the chrome and the library; see Theme.kt.
+    val palette = readingPalette(effectiveTheme, sepiaWarmth)
+    val bgColor = palette.page
+    val cardColor = palette.surface
+    val textColor = palette.text
+    val accentColor = palette.accent
 
     val entries = remember(flatEntries, currentChapterNum) {
         flatEntries.filter { it.chapterNumber == currentChapterNum }.map { it.entry }
