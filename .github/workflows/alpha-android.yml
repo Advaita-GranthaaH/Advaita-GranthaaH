@@ -1,0 +1,105 @@
+name: Alpha Android APK
+
+# Builds the alpha APK only, from the `alpha` branch. No GitHub Release, no tag.
+# The alpha build type is the next version built the way a release is (minified
+# and shrunk) and signed with the debug key, so it installs beside the stable app
+# without a keystore in CI.
+
+on:
+  push:
+    branches: [ alpha ]
+    paths:
+      - 'android/**'
+      - 'VERSION'
+      - 'resources/corpus.sqlite'
+      - 'scripts/export_corpus_json.py'
+      - '.github/workflows/alpha-android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: alpha-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-alpha-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Verify bundled corpus
+        run: |
+          python3 - <<'PY'
+          import json, os
+          d = "android/app/src/main/assets/advaita_granthaah"
+          catalog = json.load(open(os.path.join(d, "catalog.json"), encoding="utf-8"))
+          assert len(catalog) >= 40, f"Expected >=40 texts, got {len(catalog)}"
+          total = 0
+          for item in catalog:
+              path = os.path.join(d, item["file"])
+              assert os.path.exists(path), f"Missing corpus file: {path}"
+              chapters = json.load(open(path, encoding="utf-8"))["chapters"]
+              total += sum(len(ch["entries"]) for ch in chapters)
+          assert total > 0
+          print(f"Verified corpus: {len(catalog)} texts, {total} entries")
+          PY
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.9.3'
+
+      - name: Read version
+        id: ver
+        run: |
+          V=$(tr -d '[:space:]' < VERSION)
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$V"
+          echo "name=$V" >> "$GITHUB_OUTPUT"
+          echo "code=$(( MAJOR * 10000 + MINOR * 100 + PATCH ))" >> "$GITHUB_OUTPUT"
+
+      - name: Build alpha APK
+        working-directory: android
+        env:
+          APP_VERSION_NAME: ${{ steps.ver.outputs.name }}
+          APP_VERSION_CODE: ${{ steps.ver.outputs.code }}
+        run: gradle assembleAlpha --no-daemon
+
+      - name: Collect APK
+        working-directory: android
+        env:
+          VER: ${{ steps.ver.outputs.name }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/apk"
+          cp app/build/outputs/apk/alpha/*.apk \
+             "$RUNNER_TEMP/apk/AdvaitaGranthaaH-${VER}-alpha.apk"
+          ls -l "$RUNNER_TEMP/apk"
+
+      - name: Guard against a debug build
+        run: |
+          APK=$(ls "$RUNNER_TEMP/apk"/*.apk)
+          SIZE=$(stat -c %s "$APK")
+          echo "APK: $(basename "$APK")  $(( SIZE / 1024 / 1024 )) MB"
+          # The alpha is built like a release. A debug build is about three
+          # times the size and must never be the file that gets installed.
+          if [ "$SIZE" -gt $((20 * 1024 * 1024)) ]; then
+            echo "::error::APK is debug-sized; build the alpha type with assembleAlpha."
+            exit 1
+          fi
+
+      - name: Generate SHA256SUMS.txt
+        working-directory: ${{ runner.temp }}/apk
+        run: |
+          sha256sum ./*.apk > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: AlphaGranthaaH-${{ steps.ver.outputs.name }}-alpha
+          path: ${{ runner.temp }}/apk/*
+          retention-days: 90

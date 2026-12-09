@@ -1,8 +1,9 @@
 name: Branch Android APK
 
-# Builds a debug APK for any work-in-progress branch so the redesign can be
-# installed without a local Android SDK. `main` and `beta` are deliberately
-# excluded: main is covered by CI Checks and releases, beta by Beta Android APK.
+# Builds a debug APK for any other work-in-progress branch, so a change can be
+# tried on a phone without a local Android SDK. `main`, `beta` and `alpha` are
+# excluded on purpose: main is covered by CI Checks and releases, beta by Beta
+# Android APK, alpha by Alpha Android APK. Their own workflows own those builds.
 #
 # Only a change that can alter the APK starts a build. Documentation, the
 # macOS and Windows trees, images and git housekeeping cannot, so they do not
@@ -10,7 +11,7 @@ name: Branch Android APK
 
 on:
   push:
-    branches-ignore: [ main, beta ]
+    branches-ignore: [ main, beta, alpha ]
     paths:
       - 'android/**'
       - 'VERSION'
