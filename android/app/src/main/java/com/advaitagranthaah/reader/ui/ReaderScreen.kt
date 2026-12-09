@@ -1717,8 +1717,11 @@ fun ReadingSettingsSheet(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    // Two lines of verse and three of prose, because line
+                    // spacing can only be seen between lines.
                     Text(
-                        text = "॥ ब्रह्मसत्यं जगन्मिथ्या जीवो ब्रह्मैव नापरः ॥",
+                        text = "॥ ब्रह्मसत्यं जगन्मिथ्या जीवो ब्रह्मैव नापरः ॥\n" +
+                            "अतो ब्रह्म जिज्ञासस्व । तत्त्वमसि ॥",
                         style = scriptureMoolaStyle(fontSize, lineSpacing),
                         color = previewPalette.text
                     )
@@ -1726,8 +1729,10 @@ fun ReadingSettingsSheet(
                     Text(
                         text = t(
                             lang,
-                            "अक्षर-परिमाणं पङ्क्ति-अन्तरालं च अत्रैव दृश्यते।",
-                            "Text size and line spacing, as they will read."
+                            "पङ्क्त्यन्तरालं वर्धमाने पङ्क्तयः पृथक् पृथक् तिष्ठन्ति, यथा पुस्तके पठ्यमाने । " +
+                                "अक्षर-परिमाणं तु अक्षराणि एव वर्धयति ॥",
+                            "As line spacing grows the lines stand further apart, as in a printed book. " +
+                                "Text size grows the letters themselves."
                         ),
                         style = scriptureProseStyle(fontSize - 1f, lineSpacing),
                         color = previewPalette.muted
