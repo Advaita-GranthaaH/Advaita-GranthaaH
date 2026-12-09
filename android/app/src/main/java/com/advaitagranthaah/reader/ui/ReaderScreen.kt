@@ -78,6 +78,8 @@ private data class BookSearchHit(
     val entry: VerseEntry
 )
 
+private data class FlatEntry(val chapterNumber: Int, val entry: VerseEntry)
+
 private enum class CopyMode { VISIBLE, MANTRA, MANTRA_WITH_TEEKA, SECTION, DIVISION }
 
 private const val MAX_CLIP_BYTES = 600_000
@@ -184,9 +186,6 @@ fun ReaderScreen(
     onPageTurnHandlerChanged: (((Boolean) -> Unit)?) -> Unit = {}
 ) {
     val lang = uiLanguage
-    var currentChapterNum by remember(book.id, initialChapter) {
-        mutableIntStateOf(initialChapter.coerceIn(1, maxOf(1, book.chapters.size)))
-    }
     var showMoola by remember { mutableStateOf(true) }
     var showBhashya by remember { mutableStateOf(true) }
 
@@ -208,8 +207,8 @@ fun ReaderScreen(
     var activeHighlightQuery by remember(book.id, initialHighlightQuery) {
         mutableStateOf(initialHighlightQuery.orEmpty())
     }
-    var pendingScrollEntryId by remember(book.id, initialEntryId) { mutableStateOf(initialEntryId) }
-    var collapsedEntries by remember(book.id, currentChapterNum) { mutableStateOf(emptySet<String>()) }
+    var pendingScrollEntryId by remember(book.id) { mutableStateOf<String?>(null) }
+    var collapsedEntries by remember(book.id) { mutableStateOf(emptySet<String>()) }
 
     // Reader chrome visibility. `barsVisible` drives the bottom bar (and the
     // top bar only when Hide top bar is enabled); with the setting off the top
@@ -255,6 +254,14 @@ fun ReaderScreen(
         }
     }
 
+    val flatEntries = remember(book) {
+        book.chapters.flatMap { ch -> ch.entries.map { FlatEntry(ch.number, it) } }
+    }
+    val visibleFlat by remember(flatEntries) {
+        derivedStateOf { flatEntries.getOrNull(listState.firstVisibleItemIndex) }
+    }
+    val currentChapterNum = visibleFlat?.chapterNumber
+        ?: initialChapter.coerceIn(1, maxOf(1, book.chapters.size))
     val chapter = book.chapters.find { it.number == currentChapterNum } ?: book.chapters.firstOrNull()
 
     LaunchedEffect(currentChapterNum) {
@@ -287,7 +294,9 @@ fun ReaderScreen(
         )
     }
 
-    val entries = chapter?.entries ?: emptyList()
+    val entries = remember(flatEntries, currentChapterNum) {
+        flatEntries.filter { it.chapterNumber == currentChapterNum }.map { it.entry }
+    }
     val bookBookmarks = remember(bookmarks, book.id) { bookmarks.filter { it.bookId == book.id } }
 
     // Whole-book search across all chapters when searchQuery is non-blank
@@ -323,35 +332,38 @@ fun ReaderScreen(
         result
     }
 
-    val activeSubSection by remember(entries) {
-        derivedStateOf {
-            if (entries.isEmpty()) ""
-            else {
-                val idx = listState.firstVisibleItemIndex.coerceIn(0, entries.lastIndex)
-                entries[idx].subSection
-            }
-        }
-    }
+    val activeSubSection = visibleFlat?.entry?.subSection ?: ""
 
-    LaunchedEffect(currentChapterNum, pendingScrollEntryId, entries) {
+    LaunchedEffect(pendingScrollEntryId, flatEntries) {
         val targetId = pendingScrollEntryId ?: return@LaunchedEffect
-        val targetIndex = entries.indexOfFirst { it.id == targetId }
+        val targetIndex = flatEntries.indexOfFirst { it.entry.id == targetId }
         if (targetIndex >= 0) {
             listState.scrollToItem(targetIndex)
             pendingScrollEntryId = null
         }
     }
 
+    // Initial position: the saved verse if any, otherwise the start of the
+    // initial chapter.
+    LaunchedEffect(Unit) {
+        val targetIndex = if (initialEntryId != null) {
+            flatEntries.indexOfFirst { it.entry.id == initialEntryId }
+        } else {
+            flatEntries.indexOfFirst { it.chapterNumber == initialChapter }
+        }
+        if (targetIndex >= 0) listState.scrollToItem(targetIndex)
+    }
+
     // Persist the verse that is actually being read (debounced so scrolling does
     // not write on every frame).
     val latestOnPositionChanged by rememberUpdatedState(onPositionChanged)
-    LaunchedEffect(currentChapterNum, entries) {
+    LaunchedEffect(flatEntries) {
         snapshotFlow { listState.firstVisibleItemIndex }
             .distinctUntilChanged()
             .collectLatest { index ->
                 delay(400)
-                entries.getOrNull(index)?.let { entry ->
-                    latestOnPositionChanged(currentChapterNum, entry.id)
+                flatEntries.getOrNull(index)?.let { fe ->
+                    latestOnPositionChanged(fe.chapterNumber, fe.entry.id)
                 }
             }
     }
@@ -366,58 +378,41 @@ fun ReaderScreen(
 
     fun advancePage(forward: Boolean) {
         val delta = pageStepPx()
+        if (delta <= 0f) return
         if (forward) {
             if (listState.canScrollForward) {
-                if (delta > 0f) {
-                    scope.launch {
-                        if (pageAnimationEnabled) listState.animateScrollBy(delta)
-                        else listState.scrollBy(delta)
-                    }
-                }
-            } else {
-                val index = book.chapters.indexOfFirst { it.number == currentChapterNum }
-                val next = book.chapters.getOrNull(index + 1)
-                if (next != null) {
-                    pendingScrollEntryId = next.entries.firstOrNull()?.id
-                    currentChapterNum = next.number
+                scope.launch {
+                    if (pageAnimationEnabled) listState.animateScrollBy(delta)
+                    else listState.scrollBy(delta)
                 }
             }
         } else {
             if (listState.canScrollBackward) {
-                if (delta > 0f) {
-                    scope.launch {
-                        if (pageAnimationEnabled) listState.animateScrollBy(-delta)
-                        else listState.scrollBy(-delta)
-                    }
-                }
-            } else {
-                val index = book.chapters.indexOfFirst { it.number == currentChapterNum }
-                val prev = book.chapters.getOrNull(index - 1)
-                if (prev != null) {
-                    pendingScrollEntryId = prev.entries.lastOrNull()?.id
-                    currentChapterNum = prev.number
+                scope.launch {
+                    if (pageAnimationEnabled) listState.animateScrollBy(-delta)
+                    else listState.scrollBy(-delta)
                 }
             }
         }
     }
 
     fun jumpToChapter(forward: Boolean) {
-        val index = book.chapters.indexOfFirst { it.number == currentChapterNum }
         if (forward) {
-            val next = book.chapters.getOrNull(index + 1) ?: return
-            pendingScrollEntryId = next.entries.firstOrNull()?.id
-            currentChapterNum = next.number
+            val nextStart = flatEntries.indexOfFirst { it.chapterNumber > currentChapterNum }
+            if (nextStart >= 0) scope.launch { listState.scrollToItem(nextStart) }
         } else {
-            val prev = book.chapters.getOrNull(index - 1) ?: return
-            pendingScrollEntryId = prev.entries.lastOrNull()?.id
-            currentChapterNum = prev.number
+            val firstIdx = flatEntries.indexOfFirst { it.chapterNumber == currentChapterNum }
+            if (firstIdx <= 0) return
+            val prevChapterNum = flatEntries[firstIdx - 1].chapterNumber
+            val lastIdx = flatEntries.indexOfLast { it.chapterNumber == prevChapterNum }
+            if (lastIdx >= 0) scope.launch { listState.scrollToItem(lastIdx) }
         }
     }
 
     fun jumpToSubSection(forward: Boolean) {
         val target = subSections.getOrNull(if (forward) activeSubIdx + 1 else activeSubIdx - 1)
         if (target != null) {
-            val idx = entries.indexOfFirst { it.id == target.second }
+            val idx = flatEntries.indexOfFirst { it.entry.id == target.second }
             if (idx >= 0) scope.launch { listState.scrollToItem(idx) }
         } else {
             jumpToChapter(forward)
@@ -425,27 +420,10 @@ fun ReaderScreen(
     }
 
     val canPageBackward by remember {
-        derivedStateOf { listState.canScrollBackward || currentChapterNum > 1 }
+        derivedStateOf { listState.canScrollBackward }
     }
     val canPageForward by remember {
-        derivedStateOf { listState.canScrollForward || currentChapterNum < book.chapters.size }
-    }
-
-    // Finger-scroll backward: return to the previous chapter when the user
-    // scrolls all the way back to the top after having moved into this chapter.
-    // No top sentinel is rendered, so the initial position can never trigger it.
-    var hasScrolledDown by remember(currentChapterNum) { mutableStateOf(false) }
-    LaunchedEffect(currentChapterNum, entries) {
-        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
-            .collect { (index, offset) ->
-                if (index > 0 || offset > 24) hasScrolledDown = true
-                if (hasScrolledDown && index == 0 && offset == 0 && currentChapterNum > 1) {
-                    delay(300)
-                    if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
-                        jumpToChapter(false)
-                    }
-                }
-            }
+        derivedStateOf { listState.canScrollForward }
     }
 
     fun teekaContentFor(source: VerseEntry, opt: TeekaOption): String =
@@ -605,6 +583,7 @@ fun ReaderScreen(
         )
     }
 
+    @Suppress("UNUSED_PARAMETER")
     fun jumpToEntryInChapter(chapNum: Int, entryId: String, highlightQuery: String? = null) {
         if (!highlightQuery.isNullOrBlank()) {
             activeHighlightQuery = highlightQuery.trim()
@@ -612,15 +591,9 @@ fun ReaderScreen(
         collapsedEntries = collapsedEntries - entryId
         searchQuery = ""
         showSearch = false
-        if (chapNum != currentChapterNum) {
-            pendingScrollEntryId = entryId
-            currentChapterNum = chapNum
-        } else {
-            val idx = entries.indexOfFirst { it.id == entryId }
-            if (idx >= 0) {
-                scope.launch { listState.scrollToItem(idx) }
-            }
-        }
+        // The global index is resolved in the pending-scroll effect, so the
+        // target does not need to name its chapter.
+        pendingScrollEntryId = entryId
     }
 
 
@@ -642,9 +615,9 @@ fun ReaderScreen(
         onDispose { onPageTurnHandlerChanged(null) }
     }
 
-    val scrollProgress by remember(entries) {
+    val scrollProgress by remember(flatEntries) {
         derivedStateOf {
-            if (entries.isEmpty()) {
+            if (flatEntries.isEmpty()) {
                 0f
             } else {
                 val visible = listState.layoutInfo.visibleItemsInfo
@@ -654,51 +627,42 @@ fun ReaderScreen(
                 } else {
                     0f
                 }
-                ((listState.firstVisibleItemIndex + itemFraction) / entries.size).coerceIn(0f, 1f)
+                ((listState.firstVisibleItemIndex + itemFraction) / flatEntries.size).coerceIn(0f, 1f)
             }
         }
     }
 
     fun jumpToPrevAdhikaranam(fromIndex: Int) {
-        val prevInChap = (fromIndex - 1 downTo 0).firstOrNull { entries[it].adhikarana.isNotBlank() }
-        if (prevInChap != null) {
-            scope.launch { listState.scrollToItem(prevInChap) }
-        } else if (currentChapterNum > 1) {
-            val prevChap = book.chapters.find { it.number == currentChapterNum - 1 }
-            val prevChapAdh = prevChap?.entries?.lastOrNull { it.adhikarana.isNotBlank() }?.id
-            pendingScrollEntryId = prevChapAdh ?: prevChap?.entries?.lastOrNull()?.id
-            currentChapterNum--
+        val currentAdh = flatEntries.getOrNull(fromIndex)?.entry?.adhikarana
+        val target = (fromIndex - 1 downTo 0).firstOrNull { i ->
+            val adh = flatEntries[i].entry.adhikarana
+            adh.isNotBlank() && adh != currentAdh
+        }
+        if (target != null) {
+            scope.launch { listState.scrollToItem(target) }
         }
     }
 
     fun jumpToNextAdhikaranam(fromIndex: Int) {
-        val nextInChap = (fromIndex + 1 until entries.size).firstOrNull { entries[it].adhikarana.isNotBlank() }
-        if (nextInChap != null) {
-            scope.launch { listState.scrollToItem(nextInChap) }
-        } else if (currentChapterNum < book.chapters.size) {
-            val nextChap = book.chapters.find { it.number == currentChapterNum + 1 }
-            val nextChapAdh = nextChap?.entries?.firstOrNull { it.adhikarana.isNotBlank() }?.id
-            pendingScrollEntryId = nextChapAdh ?: nextChap?.entries?.firstOrNull()?.id
-            currentChapterNum++
+        val currentAdh = flatEntries.getOrNull(fromIndex)?.entry?.adhikarana
+        val target = (fromIndex + 1..flatEntries.lastIndex).firstOrNull { i ->
+            val adh = flatEntries[i].entry.adhikarana
+            adh.isNotBlank() && adh != currentAdh
+        }
+        if (target != null) {
+            scope.launch { listState.scrollToItem(target) }
         }
     }
 
     fun jumpToPrevVerse(fromIndex: Int) {
         if (fromIndex > 0) {
             scope.launch { listState.scrollToItem(fromIndex - 1) }
-        } else if (currentChapterNum > 1) {
-            val prevChap = book.chapters.find { it.number == currentChapterNum - 1 }
-            pendingScrollEntryId = prevChap?.entries?.lastOrNull()?.id
-            currentChapterNum--
         }
     }
 
     fun jumpToNextVerse(fromIndex: Int) {
-        if (fromIndex + 1 < entries.size) {
+        if (fromIndex < flatEntries.lastIndex) {
             scope.launch { listState.scrollToItem(fromIndex + 1) }
-        } else if (currentChapterNum < book.chapters.size) {
-            currentChapterNum++
-            scope.launch { listState.scrollToItem(0) }
         }
     }
 
@@ -1109,21 +1073,50 @@ fun ReaderScreen(
                             .widthIn(max = maxCardWidth)
                             .fillMaxSize()
                     ) {
-                        itemsIndexed(entries, key = { _, entry -> entry.id }) { index, entry ->
+                        itemsIndexed(flatEntries, key = { _, fe -> fe.entry.id }) { index, fe ->
+                            val entry = fe.entry
+                            val itemChapter = fe.chapterNumber
                             val isBookmarked = bookmarks.any {
-                                it.bookId == book.id && it.chapterNumber == currentChapterNum && it.entryId == entry.id
+                                it.bookId == book.id && it.chapterNumber == itemChapter && it.entryId == entry.id
                             }
-                            val hasPrevAdh = entry.adhikarana.isNotBlank() && (
-                                (0 until index).any { entries[it].adhikarana.isNotBlank() } ||
-                                    currentChapterNum > 1
-                                )
-                            val hasNextAdh = entry.adhikarana.isNotBlank() && (
-                                (index + 1 until entries.size).any { entries[it].adhikarana.isNotBlank() } ||
-                                    currentChapterNum < book.chapters.size
-                                )
-                            val hasPrevVerse = index > 0 || currentChapterNum > 1
-                            val hasNextVerse = index + 1 < entries.size || currentChapterNum < book.chapters.size
+                            val hasPrevAdh = entry.adhikarana.isNotBlank() && index > 0 &&
+                                (0 until index).any { flatEntries[it].entry.adhikarana.isNotBlank() }
+                            val hasNextAdh = entry.adhikarana.isNotBlank() &&
+                                index < flatEntries.lastIndex &&
+                                (index + 1..flatEntries.lastIndex).any {
+                                    flatEntries[it].entry.adhikarana.isNotBlank()
+                                }
+                            val hasPrevVerse = index > 0
+                            val hasNextVerse = index < flatEntries.lastIndex
                             val isCollapsed = entry.id in collapsedEntries
+
+                            // Chapter header row, rendered only at the first entry
+                            // of each chapter.
+                            if (index == 0 || flatEntries[index - 1].chapterNumber != itemChapter) {
+                                val headerChapter = book.chapters.find { it.number == itemChapter }
+                                val divisionEn = if (lang == UiLanguage.EN) {
+                                    book.divisionSingularEn()
+                                } else {
+                                    book.divisionSingular()
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = if (index == 0) 0.dp else 6.dp, bottom = 2.dp)
+                                ) {
+                                    Text(
+                                        text = "${localizedDigits(lang, itemChapter)}. ${headerChapter?.titleSa.orEmpty()}",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = accentColor
+                                    )
+                                    Text(
+                                        text = "$divisionEn ${localizedDigits(lang, itemChapter)}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = textColor.copy(alpha = 0.7f)
+                                    )
+                                }
+                            }
 
                             VerseCard(
                                 entry = entry,
@@ -1175,7 +1168,7 @@ fun ReaderScreen(
                                         BookmarkItem(
                                             bookId = book.id,
                                             bookTitleSa = book.titleSa,
-                                            chapterNumber = currentChapterNum,
+                                            chapterNumber = itemChapter,
                                             entryId = entry.id,
                                             heading = entry.heading,
                                             preview = entry.moola.ifBlank { entry.bhashya }.take(120)
@@ -1183,46 +1176,6 @@ fun ReaderScreen(
                                     )
                                 }
                             )
-                        }
-                        // Deterministic end-of-chapter sentinel: when the user
-                        // scrolls it into view it continues into the next
-                        // chapter; it is also tappable.
-                        item(key = "chapter_end_$currentChapterNum") {
-                            if (canPageForward && currentChapterNum < book.chapters.size) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(MaterialTheme.colorScheme.primaryContainer)
-                                        .clickable { jumpToChapter(true) }
-                                        .padding(vertical = 18.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = t(
-                                            lang,
-                                            "अग्रिमः ${book.divisionSingular()} →",
-                                            "Next ${divisionMenuUnitEn(book.divisionSingular())} →"
-                                        ),
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                                LaunchedEffect(Unit) {
-                                    snapshotFlow {
-                                        listState.layoutInfo.visibleItemsInfo.any { it.index == entries.size }
-                                    }
-                                        .distinctUntilChanged()
-                                        .collect { visible ->
-                                            if (visible && hasScrolledDown) {
-                                                delay(350)
-                                                if (listState.layoutInfo.visibleItemsInfo.any { it.index == entries.size }) {
-                                                    jumpToChapter(true)
-                                                }
-                                            }
-                                        }
-                                }
-                            }
                         }
                     }
                 }
