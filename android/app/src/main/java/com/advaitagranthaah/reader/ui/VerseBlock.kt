@@ -55,7 +55,6 @@ internal fun VerseBlock(
     highlightQuery: String,
     fontSize: Float,
     lineSpacing: Float,
-    scriptureFamily: androidx.compose.ui.text.font.FontFamily = ScriptureFontFamily,
     textColor: Color,
     accentColor: Color,
     isBookmarked: Boolean,
@@ -225,7 +224,7 @@ internal fun VerseBlock(
             Spacer(Modifier.height(10.dp))
             Text(
                 text = highlightQueryText(entry.moola, highlightQuery),
-                style = scriptureMoolaStyle(fontSize, lineSpacing, scriptureFamily),
+                style = scriptureMoolaStyle(fontSize, lineSpacing),
                 color = textColor,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -268,7 +267,7 @@ internal fun VerseBlock(
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = highlightQueryText(entry.bhashya, highlightQuery),
-                        style = scriptureProseStyle(fontSize, lineSpacing, family = scriptureFamily),
+                        style = scriptureProseStyle(fontSize, lineSpacing),
                         color = textColor
                     )
                 }
@@ -302,7 +301,7 @@ internal fun VerseBlock(
                                 Spacer(Modifier.height(4.dp))
                                 Text(
                                     text = highlightQueryText(teekaText, highlightQuery),
-                                    style = scriptureTeekaStyle(fontSize, lineSpacing, scriptureFamily),
+                                    style = scriptureTeekaStyle(fontSize, lineSpacing),
                                     color = textColor.copy(alpha = 0.9f)
                                 )
                             }

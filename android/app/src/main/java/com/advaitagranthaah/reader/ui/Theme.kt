@@ -15,28 +15,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.advaitagranthaah.reader.R
-import com.advaitagranthaah.reader.model.ReadingFont
 import com.advaitagranthaah.reader.model.ReadingTheme
 
 /**
- * Bundled Devanagari faces. The system face is used on macOS with Kohinoor
- * Devanagari for conjunct fidelity; bundling keeps Android's reading page in
- * the same family instead of whatever the OEM ships.
+ * Everything is set in the device's own Devanagari, as the stable build is.
+ * The bundled Noto faces drew the visarga and the headline in a way readers of
+ * the script objected to, and their phones already carry a face they prefer,
+ * so there is nothing to bundle.
  */
-val UiFontFamily = FontFamily(
-    Font(R.font.noto_sans_devanagari, FontWeight.Normal),
-    Font(R.font.noto_sans_devanagari, FontWeight.Medium),
-    Font(R.font.noto_sans_devanagari, FontWeight.SemiBold),
-    Font(R.font.noto_sans_devanagari, FontWeight.Bold)
-)
-
-val ScriptureFontFamily = FontFamily(
-    Font(R.font.noto_serif_devanagari, FontWeight.Normal),
-    Font(R.font.noto_serif_devanagari, FontWeight.Medium),
-    Font(R.font.noto_serif_devanagari, FontWeight.SemiBold),
-    Font(R.font.noto_serif_devanagari, FontWeight.Bold)
-)
+val UiFontFamily: FontFamily = FontFamily.Default
+val ScriptureFontFamily: FontFamily = FontFamily.Default
 
 private val DevanagariPlatformStyle = PlatformTextStyle(includeFontPadding = true)
 private val DevanagariLineHeightStyle = LineHeightStyle(
@@ -75,12 +63,6 @@ fun granthaTypography(uiFamily: FontFamily = UiFontFamily): Typography = Typogra
     labelMedium = BaseTypography.labelMedium.withDevanagariMetrics().copy(fontFamily = uiFamily),
     labelSmall = BaseTypography.labelSmall.withDevanagariMetrics().copy(fontFamily = uiFamily)
 )
-
-/** The face the page is set in: the device's own, or the bundled serif. */
-fun readingFontFamily(font: ReadingFont): FontFamily = when (font) {
-    ReadingFont.SYSTEM -> FontFamily.Default
-    ReadingFont.SERIF -> ScriptureFontFamily
-}
 
 /** The three layers of a verse, sized from the reader's text-size setting. */
 fun scriptureMoolaStyle(

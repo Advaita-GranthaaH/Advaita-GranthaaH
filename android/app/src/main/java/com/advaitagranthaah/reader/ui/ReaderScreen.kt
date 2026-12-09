@@ -52,7 +52,6 @@ import com.advaitagranthaah.reader.data.DEFAULT_LINE_SPACING
 import com.advaitagranthaah.reader.data.DEFAULT_SEPIA_WARMTH
 import com.advaitagranthaah.reader.data.OrientationLock
 import com.advaitagranthaah.reader.model.BookmarkItem
-import com.advaitagranthaah.reader.model.ReadingFont
 import com.advaitagranthaah.reader.model.ReadingTheme
 import com.advaitagranthaah.reader.model.ScriptureBook
 import com.advaitagranthaah.reader.model.TeekaOption
@@ -166,8 +165,6 @@ fun ReaderScreen(
     onTapZonesEnabledChanged: (Boolean) -> Unit = {},
     hapticsEnabled: Boolean = true,
     onHapticsEnabledChanged: (Boolean) -> Unit = {},
-    readingFont: ReadingFont = ReadingFont.SYSTEM,
-    onReadingFontChanged: (ReadingFont) -> Unit = {},
     pageAnimationEnabled: Boolean = false,
     onPageAnimationEnabledChanged: (Boolean) -> Unit = {},
     volumeKeysEnabled: Boolean = false,
@@ -1198,7 +1195,6 @@ fun ReaderScreen(
                                 accentColor = accentColor,
                                 isBookmarked = isBookmarked,
                                 hapticsEnabled = hapticsEnabled,
-                                scriptureFamily = readingFontFamily(readingFont),
                                 sectionUnitSa = if (entry.subSection.isNotBlank()) {
                                     innerSectionUnitSa(book.id, entry.subSection)
                                 } else {
@@ -1310,8 +1306,6 @@ fun ReaderScreen(
             onTapZonesEnabledChanged = onTapZonesEnabledChanged,
             hapticsEnabled = hapticsEnabled,
             onHapticsEnabledChanged = onHapticsEnabledChanged,
-            readingFont = readingFont,
-            onReadingFontChanged = onReadingFontChanged,
             pageAnimationEnabled = pageAnimationEnabled,
             onPageAnimationEnabledChanged = onPageAnimationEnabledChanged,
             volumeKeysEnabled = volumeKeysEnabled,
@@ -1676,8 +1670,6 @@ fun ReadingSettingsSheet(
     onTapZonesEnabledChanged: (Boolean) -> Unit,
     hapticsEnabled: Boolean = true,
     onHapticsEnabledChanged: (Boolean) -> Unit = {},
-    readingFont: ReadingFont = ReadingFont.SYSTEM,
-    onReadingFontChanged: (ReadingFont) -> Unit = {},
     pageAnimationEnabled: Boolean = false,
     onPageAnimationEnabledChanged: (Boolean) -> Unit = {},
     volumeKeysEnabled: Boolean,
@@ -1727,7 +1719,7 @@ fun ReadingSettingsSheet(
                 Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                     Text(
                         text = "॥ ब्रह्मसत्यं जगन्मिथ्या जीवो ब्रह्मैव नापरः ॥",
-                        style = scriptureMoolaStyle(fontSize, lineSpacing, readingFontFamily(readingFont)),
+                        style = scriptureMoolaStyle(fontSize, lineSpacing),
                         color = previewPalette.text
                     )
                     Spacer(Modifier.height(6.dp))
@@ -1737,11 +1729,7 @@ fun ReadingSettingsSheet(
                             "अक्षर-परिमाणं पङ्क्ति-अन्तरालं च अत्रैव दृश्यते।",
                             "Text size and line spacing, as they will read."
                         ),
-                        style = scriptureProseStyle(
-                            fontSize - 1f,
-                            lineSpacing,
-                            family = readingFontFamily(readingFont)
-                        ),
+                        style = scriptureProseStyle(fontSize - 1f, lineSpacing),
                         color = previewPalette.muted
                     )
                 }
@@ -1892,25 +1880,6 @@ fun ReadingSettingsSheet(
                         selected = readingTheme == theme,
                         onClick = { onThemeChanged(theme) },
                         label = { Text(themeLabel(lang, theme)) }
-                    )
-                }
-            }
-            Text(
-                t(lang, "अक्षर-वंशः", "Typeface"),
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.padding(top = 8.dp)
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                ReadingFont.entries.forEach { face ->
-                    AppFilterChip(
-                        selected = readingFont == face,
-                        onClick = { onReadingFontChanged(face) },
-                        label = { Text(t(lang, face.labelSa, face.labelEn)) }
                     )
                 }
             }

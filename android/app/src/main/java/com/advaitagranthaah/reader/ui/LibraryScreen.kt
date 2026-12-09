@@ -50,7 +50,6 @@ import com.advaitagranthaah.reader.data.OrientationLock
 import com.advaitagranthaah.reader.model.BookmarkItem
 import com.advaitagranthaah.reader.model.CatalogItem
 import com.advaitagranthaah.reader.model.GlobalSearchHit
-import com.advaitagranthaah.reader.model.ReadingFont
 import com.advaitagranthaah.reader.model.ReadingTheme
 import kotlinx.coroutines.delay
 
@@ -97,8 +96,6 @@ fun LibraryScreen(
     onTapZonesEnabledChanged: (Boolean) -> Unit = {},
     hapticsEnabled: Boolean = true,
     onHapticsEnabledChanged: (Boolean) -> Unit = {},
-    readingFont: ReadingFont = ReadingFont.SYSTEM,
-    onReadingFontChanged: (ReadingFont) -> Unit = {},
     pageAnimationEnabled: Boolean = false,
     onPageAnimationEnabledChanged: (Boolean) -> Unit = {},
     volumeKeysEnabled: Boolean = false,
@@ -382,8 +379,6 @@ fun LibraryScreen(
             onTapZonesEnabledChanged = onTapZonesEnabledChanged,
             hapticsEnabled = hapticsEnabled,
             onHapticsEnabledChanged = onHapticsEnabledChanged,
-            readingFont = readingFont,
-            onReadingFontChanged = onReadingFontChanged,
             pageAnimationEnabled = pageAnimationEnabled,
             onPageAnimationEnabledChanged = onPageAnimationEnabledChanged,
             volumeKeysEnabled = volumeKeysEnabled,
