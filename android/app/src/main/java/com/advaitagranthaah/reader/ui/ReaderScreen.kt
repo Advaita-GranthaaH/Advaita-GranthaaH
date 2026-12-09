@@ -50,7 +50,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -432,25 +431,20 @@ fun ReaderScreen(
         derivedStateOf { listState.canScrollForward || currentChapterNum < book.chapters.size }
     }
 
-    val latestAdvancePage by rememberUpdatedState<(Boolean) -> Unit> { forward ->
-        advancePage(forward)
-    }
-
-    // Finger-scroll edge hand-off. The platform overscroll effect can swallow
-    // the nested-scroll delta, so watch the drag state instead: if the user is
-    // still dragging after the list has reached an edge, cross to the adjacent
-    // chapter. A short debounce avoids firing on a drag that stops at the edge.
+    // Finger-scroll backward: return to the previous chapter when the user
+    // scrolls all the way back to the top after having moved into this chapter.
+    // No top sentinel is rendered, so the initial position can never trigger it.
+    var hasScrolledDown by remember(currentChapterNum) { mutableStateOf(false) }
     LaunchedEffect(currentChapterNum, entries) {
-        snapshotFlow {
-            listState.isScrollInProgress to (listState.canScrollForward to listState.canScrollBackward)
-        }
-            .distinctUntilChanged()
-            .collectLatest { (scrolling, canScroll) ->
-                if (!scrolling) return@collectLatest
-                delay(220)
-                if (!listState.isScrollInProgress) return@collectLatest
-                if (!canScroll.first) latestAdvancePage(true)
-                else if (!canScroll.second) latestAdvancePage(false)
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .collect { (index, offset) ->
+                if (index > 0 || offset > 24) hasScrolledDown = true
+                if (hasScrolledDown && index == 0 && offset == 0 && currentChapterNum > 1) {
+                    delay(300)
+                    if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
+                        jumpToChapter(false)
+                    }
+                }
             }
     }
 
@@ -1189,6 +1183,46 @@ fun ReaderScreen(
                                     )
                                 }
                             )
+                        }
+                        // Deterministic end-of-chapter sentinel: when the user
+                        // scrolls it into view it continues into the next
+                        // chapter; it is also tappable.
+                        item(key = "chapter_end_$currentChapterNum") {
+                            if (canPageForward && currentChapterNum < book.chapters.size) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(MaterialTheme.colorScheme.primaryContainer)
+                                        .clickable { jumpToChapter(true) }
+                                        .padding(vertical = 18.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = t(
+                                            lang,
+                                            "अग्रिमः ${book.divisionSingular()} →",
+                                            "Next ${divisionMenuUnitEn(book.divisionSingular())} →"
+                                        ),
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                LaunchedEffect(Unit) {
+                                    snapshotFlow {
+                                        listState.layoutInfo.visibleItemsInfo.any { it.index == entries.size }
+                                    }
+                                        .distinctUntilChanged()
+                                        .collect { visible ->
+                                            if (visible && hasScrolledDown) {
+                                                delay(350)
+                                                if (listState.layoutInfo.visibleItemsInfo.any { it.index == entries.size }) {
+                                                    jumpToChapter(true)
+                                                }
+                                            }
+                                        }
+                                }
+                            }
                         }
                     }
                 }
