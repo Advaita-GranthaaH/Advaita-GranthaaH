@@ -17,20 +17,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Typography
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.PlatformTextStyle
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -39,10 +32,12 @@ import com.advaitagranthaah.reader.data.OfflineRepository
 import com.advaitagranthaah.reader.data.OrientationLock
 import com.advaitagranthaah.reader.model.ReadingTheme
 import com.advaitagranthaah.reader.model.ScriptureBook
+import com.advaitagranthaah.reader.ui.GranthaTypography
 import com.advaitagranthaah.reader.ui.HomeScreen
 import com.advaitagranthaah.reader.ui.LocalUiLanguage
 import com.advaitagranthaah.reader.ui.ReaderScreen
 import com.advaitagranthaah.reader.ui.UiLanguage
+import com.advaitagranthaah.reader.ui.granthaColorScheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -100,70 +95,7 @@ class MainActivity : ComponentActivity() {
                 else -> readingTheme
             }
 
-            val colorScheme = when (effectiveTheme) {
-                ReadingTheme.SYSTEM, ReadingTheme.LIGHT -> {
-                    lightColorScheme(
-                        primary = Color(0xFF7B3F00),
-                        onPrimary = Color.White,
-                        primaryContainer = Color(0xFFF5E6D3),
-                        onPrimaryContainer = Color(0xFF3E1F05),
-                        secondaryContainer = Color(0xFFEDE4D8),
-                        onSecondaryContainer = Color(0xFF1A1C1E),
-                        background = Color(0xFFF8F9FA),
-                        onBackground = Color(0xFF1A1C1E),
-                        surface = Color(0xFFFFFFFF),
-                        onSurface = Color(0xFF1A1C1E),
-                        surfaceVariant = Color(0xFFECEEF1),
-                        onSurfaceVariant = Color(0xFF49454F),
-                        surfaceContainerLow = Color(0xFFFFFFFF),
-                        surfaceContainer = Color(0xFFF3F4F6),
-                        surfaceContainerHigh = Color(0xFFECEEF1)
-                    )
-                }
-                ReadingTheme.SEPIA -> {
-                    val bg = lerp(Color(0xFFF6EFE2), Color(0xFFD3BE97), sepiaWarmth)
-                    val surf = lerp(Color(0xFFFCF8F0), Color(0xFFDFCCA8), sepiaWarmth)
-                    val surfHigh = lerp(Color(0xFFEDE4D3), Color(0xFFCBB68E), sepiaWarmth)
-                    lightColorScheme(
-                        primary = Color(0xFF8B4513),
-                        onPrimary = Color.White,
-                        primaryContainer = lerp(Color(0xFFF3E2C7), Color(0xFFD8BE92), sepiaWarmth),
-                        onPrimaryContainer = Color(0xFF3E1F05),
-                        secondaryContainer = lerp(Color(0xFFEBD9BD), Color(0xFFCDB489), sepiaWarmth),
-                        onSecondaryContainer = Color(0xFF2B2118),
-                        background = bg,
-                        onBackground = Color(0xFF2B2118),
-                        surface = surf,
-                        onSurface = Color(0xFF2B2118),
-                        surfaceVariant = surfHigh,
-                        onSurfaceVariant = Color(0xFF5D4B3B),
-                        surfaceContainerLow = surf,
-                        surfaceContainer = surf,
-                        surfaceContainerHigh = surfHigh,
-                        outline = Color(0xFF9C8671)
-                    )
-                }
-                ReadingTheme.DARK -> {
-                    darkColorScheme(
-                        primary = Color(0xFFE0A96D),
-                        onPrimary = Color(0xFF2B1700),
-                        primaryContainer = Color(0xFF4A2E14),
-                        onPrimaryContainer = Color(0xFFF5DEC3),
-                        secondaryContainer = Color(0xFF35281C),
-                        onSecondaryContainer = Color(0xFFE6E1D6),
-                        background = Color(0xFF121212),
-                        onBackground = Color(0xFFE6E1D6),
-                        surface = Color(0xFF1E1E1E),
-                        onSurface = Color(0xFFE6E1D6),
-                        surfaceVariant = Color(0xFF2A2A2A),
-                        onSurfaceVariant = Color(0xFFB8B0A2),
-                        surfaceContainerLow = Color(0xFF1A1A1A),
-                        surfaceContainer = Color(0xFF1E1E1E),
-                        surfaceContainerHigh = Color(0xFF282828),
-                        outline = Color(0xFF5A534A)
-                    )
-                }
-            }
+            val colorScheme = granthaColorScheme(effectiveTheme, sepiaWarmth)
 
             val view = LocalView.current
             if (!view.isInEditMode) {
@@ -184,7 +116,7 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(LocalUiLanguage provides uiLanguage) {
                 MaterialTheme(
                     colorScheme = colorScheme,
-                    typography = DevanagariTypography
+                    typography = GranthaTypography
                 ) {
                 var activeBook by remember { mutableStateOf<ScriptureBook?>(null) }
                 var activeBookFile by rememberSaveable { mutableStateOf<String?>(null) }
@@ -469,32 +401,4 @@ private fun Context.findActivity(): Activity? {
     return null
 }
 
-private val DevanagariPlatformStyle = PlatformTextStyle(includeFontPadding = true)
-private val DevanagariLineHeightStyle = LineHeightStyle(
-    alignment = LineHeightStyle.Alignment.Center,
-    trim = LineHeightStyle.Trim.None
-)
 
-private fun TextStyle.withDevanagariMetrics(): TextStyle = copy(
-    platformStyle = DevanagariPlatformStyle,
-    lineHeightStyle = DevanagariLineHeightStyle
-)
-
-private val BaseTypography = Typography()
-private val DevanagariTypography = Typography(
-    displayLarge = BaseTypography.displayLarge.withDevanagariMetrics(),
-    displayMedium = BaseTypography.displayMedium.withDevanagariMetrics(),
-    displaySmall = BaseTypography.displaySmall.withDevanagariMetrics(),
-    headlineLarge = BaseTypography.headlineLarge.withDevanagariMetrics(),
-    headlineMedium = BaseTypography.headlineMedium.withDevanagariMetrics(),
-    headlineSmall = BaseTypography.headlineSmall.withDevanagariMetrics(),
-    titleLarge = BaseTypography.titleLarge.withDevanagariMetrics(),
-    titleMedium = BaseTypography.titleMedium.withDevanagariMetrics(),
-    titleSmall = BaseTypography.titleSmall.withDevanagariMetrics(),
-    bodyLarge = BaseTypography.bodyLarge.withDevanagariMetrics(),
-    bodyMedium = BaseTypography.bodyMedium.withDevanagariMetrics(),
-    bodySmall = BaseTypography.bodySmall.withDevanagariMetrics(),
-    labelLarge = BaseTypography.labelLarge.withDevanagariMetrics(),
-    labelMedium = BaseTypography.labelMedium.withDevanagariMetrics(),
-    labelSmall = BaseTypography.labelSmall.withDevanagariMetrics(),
-)

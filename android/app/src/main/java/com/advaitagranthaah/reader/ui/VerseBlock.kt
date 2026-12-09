@@ -1,0 +1,428 @@
+package com.advaitagranthaah.reader.ui
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.advaitagranthaah.reader.model.TeekaOption
+import com.advaitagranthaah.reader.model.VerseEntry
+
+/**
+ * One verse, as a page rather than a card: the heading is the only chrome it
+ * carries, the moola is set in the bundled serif, and bhashya and teekas hang
+ * beneath it. Every other action lives in [VerseActionsSheet], opened by a
+ * long press on the heading.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun VerseBlock(
+    entry: VerseEntry,
+    proseLabelSa: String,
+    teekaOptions: List<TeekaOption>,
+    enabledTeekas: Set<String>,
+    showMoola: Boolean,
+    showBhashya: Boolean,
+    sideBySide: Boolean,
+    isCollapsed: Boolean,
+    highlightQuery: String,
+    fontSize: Float,
+    lineSpacing: Float,
+    textColor: Color,
+    accentColor: Color,
+    isBookmarked: Boolean,
+    sectionUnitSa: String?,
+    sectionUnitEn: String?,
+    divisionUnitSa: String,
+    divisionUnitEn: String,
+    onToggleCollapse: () -> Unit,
+    onCopy: (CopyMode) -> Unit,
+    onSave: (CopyMode) -> Unit,
+    onToggleBookmark: () -> Unit
+) {
+    val lang = LocalUiLanguage.current
+    var showActions by remember { mutableStateOf(false) }
+    val sheetColor = MaterialTheme.colorScheme.surface
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                color = accentColor.copy(alpha = 0.10f),
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .combinedClickable(
+                        onClick = { onCopy(CopyMode.VISIBLE) },
+                        onLongClick = { showActions = true }
+                    )
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                    if (entry.adhikarana.isNotBlank()) {
+                        Text(
+                            text = highlightQueryText(entry.adhikarana, highlightQuery),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = accentColor,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Text(
+                        text = highlightQueryText(entry.heading, highlightQuery),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = accentColor,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            IconButton(
+                onClick = onToggleBookmark,
+                modifier = Modifier.size(GranthaSpacing.minTouch)
+            ) {
+                Icon(
+                    imageVector = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                    contentDescription = if (isBookmarked) {
+                        t(lang, "चिह्नं निष्कासयतु", "Remove bookmark")
+                    } else {
+                        t(lang, "चिह्नयतु", "Bookmark this verse")
+                    },
+                    tint = if (isBookmarked) accentColor else textColor.copy(alpha = 0.55f),
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            IconButton(
+                onClick = onToggleCollapse,
+                modifier = Modifier.size(GranthaSpacing.minTouch)
+            ) {
+                Icon(
+                    imageVector = if (isCollapsed) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
+                    contentDescription = if (isCollapsed) {
+                        t(lang, "व्याख्यां दर्शयतु", "Show commentary")
+                    } else {
+                        t(lang, "व्याख्यां लोपयतु", "Hide commentary")
+                    },
+                    tint = textColor.copy(alpha = 0.55f),
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+
+        if (showMoola && entry.moola.isNotBlank()) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = highlightQueryText(entry.moola, highlightQuery),
+                style = scriptureMoolaStyle(fontSize, lineSpacing),
+                color = textColor,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp)
+            )
+            Spacer(Modifier.height(8.dp))
+            HorizontalDivider(color = accentColor.copy(alpha = 0.22f))
+        }
+
+        if (!isCollapsed) {
+            val activeTeekaItems = teekaOptions.mapNotNull { opt ->
+                if (opt.id in enabledTeekas) {
+                    val teekaText = entry.teekas[opt.id]
+                        ?: if (opt.id == teekaOptions.first().id) entry.teeka else ""
+                    if (teekaText.isNotBlank()) opt to teekaText else null
+                } else {
+                    null
+                }
+            }
+            val hasBhashyaBlock = showBhashya && entry.bhashya.isNotBlank()
+
+            @Composable
+            fun ProseBlock(modifier: Modifier = Modifier) {
+                Column(
+                    modifier = modifier
+                        .background(accentColor.copy(alpha = 0.05f), shape = MaterialTheme.shapes.small)
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Text(
+                        text = "॥ $proseLabelSa ॥",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = accentColor,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = highlightQueryText(entry.bhashya, highlightQuery),
+                        style = scriptureProseStyle(fontSize, lineSpacing),
+                        color = textColor
+                    )
+                }
+            }
+
+            @Composable
+            fun TeekaBlocks(modifier: Modifier = Modifier) {
+                Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    activeTeekaItems.forEach { (opt, teekaText) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Min)
+                                .padding(start = 2.dp, end = 4.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(2.dp)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(accentColor.copy(alpha = 0.45f))
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "॥ ${opt.nameSa} ॥",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = accentColor,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = highlightQueryText(teekaText, highlightQuery),
+                                    style = scriptureTeekaStyle(fontSize, lineSpacing),
+                                    color = textColor.copy(alpha = 0.9f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (sideBySide && hasBhashyaBlock && activeTeekaItems.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    ProseBlock(modifier = Modifier.weight(3f))
+                    TeekaBlocks(modifier = Modifier.weight(2f))
+                }
+            } else {
+                if (hasBhashyaBlock) {
+                    Spacer(Modifier.height(12.dp))
+                    ProseBlock(modifier = Modifier.fillMaxWidth())
+                }
+                if (activeTeekaItems.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    TeekaBlocks(modifier = Modifier.fillMaxWidth())
+                }
+            }
+        }
+
+        Spacer(Modifier.height(18.dp))
+        HorizontalDivider(color = textColor.copy(alpha = 0.10f))
+        Spacer(Modifier.height(18.dp))
+    }
+
+    if (showActions) {
+        VerseActionsSheet(
+            lang = lang,
+            title = listOf(entry.adhikarana, entry.heading)
+                .filter { it.isNotBlank() }
+                .joinToString(" · "),
+            sectionUnitSa = sectionUnitSa,
+            sectionUnitEn = sectionUnitEn,
+            divisionUnitSa = divisionUnitSa,
+            divisionUnitEn = divisionUnitEn,
+            isCollapsed = isCollapsed,
+            isBookmarked = isBookmarked,
+            sheetColor = sheetColor,
+            textColor = textColor,
+            accentColor = accentColor,
+            onCopy = onCopy,
+            onSave = onSave,
+            onToggleCollapse = onToggleCollapse,
+            onToggleBookmark = onToggleBookmark,
+            onDismiss = { showActions = false }
+        )
+    }
+}
+
+/** Copy and save scopes for one verse, plus bookmark and collapse. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun VerseActionsSheet(
+    lang: UiLanguage,
+    title: String,
+    sectionUnitSa: String?,
+    sectionUnitEn: String?,
+    divisionUnitSa: String,
+    divisionUnitEn: String,
+    isCollapsed: Boolean,
+    isBookmarked: Boolean,
+    sheetColor: Color,
+    textColor: Color,
+    accentColor: Color,
+    onCopy: (CopyMode) -> Unit,
+    onSave: (CopyMode) -> Unit,
+    onToggleCollapse: () -> Unit,
+    onToggleBookmark: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = sheetColor,
+        contentColor = textColor
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = accentColor,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = t(
+                    lang,
+                    "पाठं स्पृश्य प्रतिलिपिं कुरुत, चित्रं स्पृश्य फ़ाइलं रक्षतु।",
+                    "Tap a scope to copy it, or its icon to save it as a .txt file."
+                ),
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                color = textColor.copy(alpha = 0.7f)
+            )
+            Spacer(Modifier.height(10.dp))
+
+            VerseActionRow(
+                label = t(lang, "दृश्यः पाठः", "Visible text"),
+                textColor = textColor,
+                onCopy = { onDismiss(); onCopy(CopyMode.VISIBLE) },
+                onSave = { onDismiss(); onSave(CopyMode.VISIBLE) }
+            )
+            VerseActionRow(
+                label = t(lang, "पूर्णः मन्त्रः", "Whole mantra"),
+                textColor = textColor,
+                onCopy = { onDismiss(); onCopy(CopyMode.MANTRA) },
+                onSave = { onDismiss(); onSave(CopyMode.MANTRA) }
+            )
+            VerseActionRow(
+                label = t(lang, "मन्त्रः + टीका", "Mantra + commentary"),
+                textColor = textColor,
+                onCopy = { onDismiss(); onCopy(CopyMode.MANTRA_WITH_TEEKA) },
+                onSave = { onDismiss(); onSave(CopyMode.MANTRA_WITH_TEEKA) }
+            )
+            if (sectionUnitSa != null && sectionUnitEn != null) {
+                VerseActionRow(
+                    label = t(lang, wholeSa(sectionUnitSa), "Whole $sectionUnitEn"),
+                    textColor = textColor,
+                    onCopy = { onDismiss(); onCopy(CopyMode.SECTION) },
+                    onSave = { onDismiss(); onSave(CopyMode.SECTION) }
+                )
+            }
+            VerseActionRow(
+                label = t(lang, wholeSa(divisionUnitSa), "Whole $divisionUnitEn"),
+                textColor = textColor,
+                onCopy = { onDismiss(); onCopy(CopyMode.DIVISION) },
+                onSave = { onDismiss(); onSave(CopyMode.DIVISION) }
+            )
+
+            HorizontalDivider(Modifier.padding(vertical = 10.dp))
+
+            TextButton(
+                onClick = { onDismiss(); onToggleBookmark() },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = if (isBookmarked) {
+                        t(lang, "चिह्नं निष्कासयतु", "Remove bookmark")
+                    } else {
+                        t(lang, "चिह्नयतु", "Bookmark this verse")
+                    },
+                    color = accentColor,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            TextButton(
+                onClick = { onDismiss(); onToggleCollapse() },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = if (isCollapsed) {
+                        t(lang, "व्याख्यां दर्शयतु", "Show commentary")
+                    } else {
+                        t(lang, "व्याख्यां लोपयतु", "Hide commentary")
+                    },
+                    color = accentColor,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+/** One copy scope: the label copies, the trailing icon saves as .txt. */
+@Composable
+private fun VerseActionRow(
+    label: String,
+    textColor: Color,
+    onCopy: () -> Unit,
+    onSave: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = GranthaSpacing.minTouch),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = textColor,
+            modifier = Modifier
+                .weight(1f)
+                .clip(MaterialTheme.shapes.small)
+                .clickable(onClick = onCopy)
+                .padding(vertical = 10.dp, horizontal = 4.dp),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        IconButton(
+            onClick = onSave,
+            modifier = Modifier.size(GranthaSpacing.minTouch)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Save,
+                contentDescription = t(LocalUiLanguage.current, "फ़ाइल रूपेण रक्षतु", "Save as a text file"),
+                tint = textColor.copy(alpha = 0.6f),
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}

@@ -34,9 +34,11 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.filled.ViewColumn
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -80,7 +82,7 @@ private data class BookSearchHit(
 
 private data class FlatEntry(val chapterNumber: Int, val entry: VerseEntry)
 
-private enum class CopyMode { VISIBLE, MANTRA, MANTRA_WITH_TEEKA, SECTION, DIVISION }
+internal enum class CopyMode { VISIBLE, MANTRA, MANTRA_WITH_TEEKA, SECTION, DIVISION }
 
 private const val MAX_CLIP_BYTES = 600_000
 
@@ -139,7 +141,7 @@ private fun innerSectionUnitEn(bookId: String, subSection: String): String = whe
 }
 
 /** "Whole <unit>" in Sanskrit, agreeing with the unit's gender. */
-private fun wholeSa(unitSa: String): String = when {
+internal fun wholeSa(unitSa: String): String = when {
     unitSa.endsWith("म्") -> "पूर्णं $unitSa"
     unitSa.endsWith("ी") -> "पूर्णा $unitSa"
     else -> "पूर्णः $unitSa"
@@ -219,7 +221,7 @@ fun ReaderScreen(
 
     val config = LocalConfiguration.current
     val isTablet = config.smallestScreenWidthDp >= 600
-    val useTwoPane = isTablet && config.screenWidthDp >= 720
+    val useTwoPane = isTablet && config.screenWidthDp >= 840
     var showTabletToc by remember { mutableStateOf(true) }
     var sideBySide by remember(book.id) { mutableStateOf(true) }
 
@@ -230,8 +232,8 @@ fun ReaderScreen(
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
     var oversizedCopy by remember { mutableStateOf<OversizedCopy?>(null) }
-    var showNextJumpMenu by remember { mutableStateOf(false) }
-    var showPrevJumpMenu by remember { mutableStateOf(false) }
+    var showJumpMenu by remember { mutableStateOf(false) }
+    var showOverflowMenu by remember { mutableStateOf(false) }
     var pendingSaveText by remember { mutableStateOf<String?>(null) }
     val saveTextLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/plain")
@@ -632,39 +634,6 @@ fun ReaderScreen(
         }
     }
 
-    fun jumpToPrevAdhikaranam(fromIndex: Int) {
-        val currentAdh = flatEntries.getOrNull(fromIndex)?.entry?.adhikarana
-        val target = (fromIndex - 1 downTo 0).firstOrNull { i ->
-            val adh = flatEntries[i].entry.adhikarana
-            adh.isNotBlank() && adh != currentAdh
-        }
-        if (target != null) {
-            scope.launch { listState.scrollToItem(target) }
-        }
-    }
-
-    fun jumpToNextAdhikaranam(fromIndex: Int) {
-        val currentAdh = flatEntries.getOrNull(fromIndex)?.entry?.adhikarana
-        val target = (fromIndex + 1..flatEntries.lastIndex).firstOrNull { i ->
-            val adh = flatEntries[i].entry.adhikarana
-            adh.isNotBlank() && adh != currentAdh
-        }
-        if (target != null) {
-            scope.launch { listState.scrollToItem(target) }
-        }
-    }
-
-    fun jumpToPrevVerse(fromIndex: Int) {
-        if (fromIndex > 0) {
-            scope.launch { listState.scrollToItem(fromIndex - 1) }
-        }
-    }
-
-    fun jumpToNextVerse(fromIndex: Int) {
-        if (fromIndex < flatEntries.lastIndex) {
-            scope.launch { listState.scrollToItem(fromIndex + 1) }
-        }
-    }
 
     @Composable
     fun ReaderScaffoldContent(modifier: Modifier = Modifier) {
@@ -705,7 +674,7 @@ fun ReaderScreen(
                             IconButton(onClick = onBack) {
                                 Icon(
                                     Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "Back",
+                                    contentDescription = t(lang, "प्रतिगच्छतु", "Back"),
                                     tint = textColor
                                 )
                             }
@@ -732,50 +701,76 @@ fun ReaderScreen(
                             IconButton(onClick = { openNavigator() }) {
                                 Icon(
                                     Icons.Default.Menu,
-                                    contentDescription = "Section & Verse Navigator",
+                                    contentDescription = t(lang, "विषयसूची", "Contents"),
                                     tint = textColor
                                 )
                             }
-                            IconButton(onClick = {
-                                showSearch = !showSearch
-                                if (!showSearch) searchQuery = ""
-                            }) {
-                                Icon(Icons.Default.Search, contentDescription = "Search in book", tint = textColor)
+                            IconButton(onClick = { showSettingsSheet = true }) {
+                                Icon(
+                                    Icons.Default.TextFields,
+                                    contentDescription = t(lang, "पठन-विन्यासः", "Reading settings"),
+                                    tint = textColor
+                                )
                             }
-                            BadgedBox(
-                                badge = {
-                                    if (bookBookmarks.isNotEmpty()) {
-                                        Box(
-                                            modifier = Modifier
-                                                .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
-                                                .clip(CircleShape)
-                                                .background(MaterialTheme.colorScheme.primary)
-                                                .padding(horizontal = 4.dp),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                text = bookBookmarks.size.toString(),
-                                                color = MaterialTheme.colorScheme.onPrimary,
-                                                fontSize = 10.sp,
-                                                lineHeight = 12.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                                softWrap = false
-                                            )
-                                        }
-                                    }
-                                }
-                            ) {
-                                IconButton(onClick = { showBookmarksSheet = true }) {
+                            Box {
+                                IconButton(onClick = { showOverflowMenu = true }) {
                                     Icon(
-                                        Icons.Default.BookmarkBorder,
-                                        contentDescription = t(lang, "चिह्नितानि", "Bookmarks"),
+                                        Icons.Default.MoreVert,
+                                        contentDescription = t(lang, "अधिकम्", "More"),
                                         tint = textColor
                                     )
                                 }
-                            }
-                            IconButton(onClick = { showSettingsSheet = true }) {
-                                Icon(Icons.Default.TextFields, contentDescription = "Display settings", tint = textColor)
+                                DropdownMenu(
+                                    expanded = showOverflowMenu,
+                                    onDismissRequest = { showOverflowMenu = false }
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text(t(lang, "ग्रन्थे अन्वेषणम्", "Search in this text")) },
+                                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            showSearch = true
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                t(
+                                                    lang,
+                                                    "चिह्नितानि (${bookBookmarks.size})",
+                                                    "Bookmarks (${bookBookmarks.size})"
+                                                )
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(Icons.Default.BookmarkBorder, contentDescription = null)
+                                        },
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            showBookmarksSheet = true
+                                        }
+                                    )
+                                    if (useTwoPane) {
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    t(
+                                                        lang,
+                                                        "पार्श्वे दृश्यम्",
+                                                        "Side-by-side commentaries"
+                                                    )
+                                                )
+                                            },
+                                            leadingIcon = {
+                                                Icon(Icons.Default.ViewColumn, contentDescription = null)
+                                            },
+                                            onClick = {
+                                                showOverflowMenu = false
+                                                sideBySide = !sideBySide
+                                            }
+                                        )
+                                    }
+                                }
                             }
                         }
                     )
@@ -798,107 +793,133 @@ fun ReaderScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { openNavigator() }
-                                    .padding(horizontal = 12.dp, vertical = 3.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                    .padding(horizontal = 2.dp, vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    progressLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = textColor.copy(alpha = 0.75f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    sectionCounter,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = accentColor,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 2.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box {
-                                    Row(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .combinedClickable(
-                                                enabled = canPageBackward,
-                                                onClick = { advancePage(false) },
-                                                onLongClick = { showPrevJumpMenu = true }
-                                            )
-                                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary
-                                        )
-                                        Text(t(lang, "पूर्वः", "Previous"), color = MaterialTheme.colorScheme.primary)
-                                    }
-                                    DropdownMenu(expanded = showPrevJumpMenu, onDismissRequest = { showPrevJumpMenu = false }) {
-                                        DropdownMenuItem(
-                                            text = { Text(t(lang, "पूर्वः पृष्ठम्", "Previous page")) },
-                                            onClick = { showPrevJumpMenu = false; advancePage(false) }
-                                        )
-                                        if (subSections.size > 1) {
-                                            val unitSa = innerSectionUnitSa(book.id, subSections.firstOrNull()?.first ?: "")
-                                            val unitEn = innerSectionUnitEn(book.id, subSections.firstOrNull()?.first ?: "")
-                                            DropdownMenuItem(
-                                                text = { Text(t(lang, "पूर्वः $unitSa", "Previous $unitEn")) },
-                                                onClick = { showPrevJumpMenu = false; jumpToSubSection(false) }
-                                            )
-                                        }
-                                        DropdownMenuItem(
-                                            text = { Text(t(lang, "पूर्वः ${book.divisionSingular()}", "Previous ${divisionMenuUnitEn(book.divisionSingular())}")) },
-                                            onClick = { showPrevJumpMenu = false; jumpToChapter(false) }
-                                        )
-                                    }
+                                IconButton(
+                                    onClick = { advancePage(false) },
+                                    enabled = canPageBackward
+                                ) {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                        contentDescription = t(lang, "पूर्वः पृष्ठम्", "Previous page"),
+                                        tint = accentColor
+                                    )
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { openNavigator() }
+                                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        progressLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = textColor.copy(alpha = 0.75f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        sectionCounter,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = accentColor,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { advancePage(true) },
+                                    enabled = canPageForward
+                                ) {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        contentDescription = t(lang, "अग्रिमः पृष्ठम्", "Next page"),
+                                        tint = accentColor
+                                    )
                                 }
                                 Box {
-                                    Row(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .combinedClickable(
-                                                enabled = canPageForward,
-                                                onClick = { advancePage(true) },
-                                                onLongClick = { showNextJumpMenu = true }
-                                            )
-                                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(t(lang, "अग्रिमः", "Next"), color = MaterialTheme.colorScheme.primary)
+                                    IconButton(onClick = { showJumpMenu = true }) {
                                         Icon(
-                                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary
+                                            Icons.Default.MoreVert,
+                                            contentDescription = t(lang, "सञ्चरणम्", "Jump"),
+                                            tint = textColor
                                         )
                                     }
-                                    DropdownMenu(expanded = showNextJumpMenu, onDismissRequest = { showNextJumpMenu = false }) {
+                                    DropdownMenu(
+                                        expanded = showJumpMenu,
+                                        onDismissRequest = { showJumpMenu = false }
+                                    ) {
+                                        val sectionSa = innerSectionUnitSa(book.id, activeSubSection)
+                                        val sectionEn = innerSectionUnitEn(book.id, activeSubSection)
+                                        DropdownMenuItem(
+                                            text = { Text(t(lang, "विषयसूची", "Contents")) },
+                                            onClick = {
+                                                showJumpMenu = false
+                                                openNavigator()
+                                            }
+                                        )
+                                        HorizontalDivider()
+                                        DropdownMenuItem(
+                                            text = { Text(t(lang, "पूर्वः पृष्ठम्", "Previous page")) },
+                                            onClick = {
+                                                showJumpMenu = false
+                                                advancePage(false)
+                                            }
+                                        )
                                         DropdownMenuItem(
                                             text = { Text(t(lang, "अग्रिमः पृष्ठम्", "Next page")) },
-                                            onClick = { showNextJumpMenu = false; advancePage(true) }
+                                            onClick = {
+                                                showJumpMenu = false
+                                                advancePage(true)
+                                            }
                                         )
                                         if (subSections.size > 1) {
-                                            val unitSa = innerSectionUnitSa(book.id, subSections.firstOrNull()?.first ?: "")
-                                            val unitEn = innerSectionUnitEn(book.id, subSections.firstOrNull()?.first ?: "")
                                             DropdownMenuItem(
-                                                text = { Text(t(lang, "अग्रिमः $unitSa", "Next $unitEn")) },
-                                                onClick = { showNextJumpMenu = false; jumpToSubSection(true) }
+                                                text = { Text(t(lang, "पूर्वः $sectionSa", "Previous $sectionEn")) },
+                                                onClick = {
+                                                    showJumpMenu = false
+                                                    jumpToSubSection(false)
+                                                }
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text(t(lang, "अग्रिमः $sectionSa", "Next $sectionEn")) },
+                                                onClick = {
+                                                    showJumpMenu = false
+                                                    jumpToSubSection(true)
+                                                }
                                             )
                                         }
                                         DropdownMenuItem(
-                                            text = { Text(t(lang, "अग्रिमः ${book.divisionSingular()}", "Next ${divisionMenuUnitEn(book.divisionSingular())}")) },
-                                            onClick = { showNextJumpMenu = false; jumpToChapter(true) }
+                                            text = {
+                                                Text(
+                                                    t(
+                                                        lang,
+                                                        "पूर्वः ${book.divisionSingular()}",
+                                                        "Previous ${divisionMenuUnitEn(book.divisionSingular())}"
+                                                    )
+                                                )
+                                            },
+                                            onClick = {
+                                                showJumpMenu = false
+                                                jumpToChapter(false)
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    t(
+                                                        lang,
+                                                        "अग्रिमः ${book.divisionSingular()}",
+                                                        "Next ${divisionMenuUnitEn(book.divisionSingular())}"
+                                                    )
+                                                )
+                                            },
+                                            onClick = {
+                                                showJumpMenu = false
+                                                jumpToChapter(true)
+                                            }
                                         )
                                     }
                                 }
@@ -913,6 +934,44 @@ fun ReaderScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
+            // Layer toggles are the control actually reached for while reading,
+            // so they sit under the bar instead of inside the settings sheet.
+            if (topBarVisible && !showSearch && searchQuery.isBlank()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AppFilterChip(
+                        selected = showMoola,
+                        onClick = { showMoola = !showMoola },
+                        label = { Text(t(lang, "मूलम्", "Moola")) }
+                    )
+                    AppFilterChip(
+                        selected = showBhashya,
+                        onClick = { showBhashya = !showBhashya },
+                        label = {
+                            Text(t(lang, book.proseLabelSa.ifBlank { "भाष्यम्" }, "Bhashya"))
+                        }
+                    )
+                    teekaOptions.forEach { opt ->
+                        val enabled = opt.id in enabledTeekas
+                        AppFilterChip(
+                            selected = enabled,
+                            onClick = {
+                                enabledTeekas = if (enabled) {
+                                    enabledTeekas - opt.id
+                                } else {
+                                    enabledTeekas + opt.id
+                                }
+                            },
+                            label = { Text(opt.nameSa, maxLines = 1) }
+                        )
+                    }
+                }
+            }
             if (showSearch) {
                 OutlinedTextField(
                     value = searchQuery,
@@ -1079,15 +1138,6 @@ fun ReaderScreen(
                             val isBookmarked = bookmarks.any {
                                 it.bookId == book.id && it.chapterNumber == itemChapter && it.entryId == entry.id
                             }
-                            val hasPrevAdh = entry.adhikarana.isNotBlank() && index > 0 &&
-                                (0 until index).any { flatEntries[it].entry.adhikarana.isNotBlank() }
-                            val hasNextAdh = entry.adhikarana.isNotBlank() &&
-                                index < flatEntries.lastIndex &&
-                                (index + 1..flatEntries.lastIndex).any {
-                                    flatEntries[it].entry.adhikarana.isNotBlank()
-                                }
-                            val hasPrevVerse = index > 0
-                            val hasNextVerse = index < flatEntries.lastIndex
                             val isCollapsed = entry.id in collapsedEntries
 
                             // Chapter header row, rendered only at the first entry
@@ -1118,7 +1168,7 @@ fun ReaderScreen(
                                 }
                             }
 
-                            VerseCard(
+                            VerseBlock(
                                 entry = entry,
                                 proseLabelSa = book.proseLabelSa.ifBlank { "श्रीशाङ्करभाष्यम्" },
                                 teekaOptions = teekaOptions,
@@ -1130,14 +1180,9 @@ fun ReaderScreen(
                                 highlightQuery = activeHighlightQuery,
                                 fontSize = fontSize,
                                 lineSpacing = lineSpacing,
-                                cardColor = cardColor,
                                 textColor = textColor,
                                 accentColor = accentColor,
                                 isBookmarked = isBookmarked,
-                                hasPrevAdhikarana = hasPrevAdh,
-                                hasNextAdhikarana = hasNextAdh,
-                                hasPrevVerse = hasPrevVerse,
-                                hasNextVerse = hasNextVerse,
                                 sectionUnitSa = if (entry.subSection.isNotBlank()) {
                                     innerSectionUnitSa(book.id, entry.subSection)
                                 } else {
@@ -1150,10 +1195,6 @@ fun ReaderScreen(
                                 },
                                 divisionUnitSa = book.divisionSingular(),
                                 divisionUnitEn = divisionMenuUnitEn(book.divisionSingular()),
-                                onJumpPrevAdhikarana = { jumpToPrevAdhikaranam(index) },
-                                onJumpNextAdhikarana = { jumpToNextAdhikaranam(index) },
-                                onJumpPrevVerse = { jumpToPrevVerse(index) },
-                                onJumpNextVerse = { jumpToNextVerse(index) },
                                 onToggleCollapse = {
                                     collapsedEntries = if (isCollapsed) {
                                         collapsedEntries - entry.id
@@ -1573,381 +1614,6 @@ private fun NavigatorContent(
         }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun VerseCard(
-    entry: VerseEntry,
-    proseLabelSa: String,
-    teekaOptions: List<TeekaOption>,
-    enabledTeekas: Set<String>,
-    showMoola: Boolean,
-    showBhashya: Boolean,
-    sideBySide: Boolean,
-    isCollapsed: Boolean,
-    highlightQuery: String,
-    fontSize: Float,
-    lineSpacing: Float,
-    cardColor: Color,
-    textColor: Color,
-    accentColor: Color,
-    isBookmarked: Boolean,
-    hasPrevAdhikarana: Boolean,
-    hasNextAdhikarana: Boolean,
-    hasPrevVerse: Boolean,
-    hasNextVerse: Boolean,
-    sectionUnitSa: String?,
-    sectionUnitEn: String?,
-    divisionUnitSa: String,
-    divisionUnitEn: String,
-    onJumpPrevAdhikarana: () -> Unit,
-    onJumpNextAdhikarana: () -> Unit,
-    onJumpPrevVerse: () -> Unit,
-    onJumpNextVerse: () -> Unit,
-    onToggleCollapse: () -> Unit,
-    onCopy: (CopyMode) -> Unit,
-    onSave: (CopyMode) -> Unit,
-    onToggleBookmark: () -> Unit
-) {
-    val lang = LocalUiLanguage.current
-    var showCopyMenu by remember { mutableStateOf(false) }
-    var showSaveMenu by remember { mutableStateOf(false) }
-    ElevatedCard(
-        colors = CardDefaults.elevatedCardColors(containerColor = cardColor),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            if (entry.adhikarana.isNotBlank()) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(bottom = 6.dp)
-                ) {
-                    Surface(
-                        color = accentColor.copy(alpha = 0.14f),
-                        shape = MaterialTheme.shapes.extraSmall
-                    ) {
-                        Text(
-                            text = highlightQueryText(entry.adhikarana, highlightQuery),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = accentColor,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
-                    if (hasPrevAdhikarana) {
-                        Spacer(Modifier.width(6.dp))
-                        IconButton(
-                            onClick = onJumpPrevAdhikarana,
-                            modifier = Modifier.size(26.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.ArrowUpward,
-                                contentDescription = "Previous Adhikaranam",
-                                tint = accentColor,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                    if (hasNextAdhikarana) {
-                        Spacer(Modifier.width(4.dp))
-                        IconButton(
-                            onClick = onJumpNextAdhikarana,
-                            modifier = Modifier.size(26.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.ArrowDownward,
-                                contentDescription = "Next Adhikaranam",
-                                tint = accentColor,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = highlightQueryText(entry.heading, highlightQuery),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = accentColor,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (hasPrevVerse) {
-                        Spacer(Modifier.width(4.dp))
-                        IconButton(onClick = onJumpPrevVerse, modifier = Modifier.size(26.dp)) {
-                            Icon(
-                                imageVector = Icons.Default.ArrowUpward,
-                                contentDescription = "Previous Verse / Sutra",
-                                tint = accentColor,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                    if (hasNextVerse) {
-                        Spacer(Modifier.width(2.dp))
-                        IconButton(onClick = onJumpNextVerse, modifier = Modifier.size(26.dp)) {
-                            Icon(
-                                imageVector = Icons.Default.ArrowDownward,
-                                contentDescription = "Next Verse / Sutra",
-                                tint = accentColor,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box {
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .combinedClickable(
-                                    onClick = { onCopy(CopyMode.VISIBLE) },
-                                    onLongClick = { showCopyMenu = true }
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.ContentCopy,
-                                contentDescription = t(lang, "प्रतिलिपिः", "Copy"),
-                                tint = textColor.copy(alpha = 0.65f),
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = showCopyMenu,
-                            onDismissRequest = { showCopyMenu = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(t(lang, "पूर्णः मन्त्रः", "Whole mantra")) },
-                                onClick = {
-                                    showCopyMenu = false
-                                    onCopy(CopyMode.MANTRA)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        t(
-                                            lang,
-                                            "मन्त्रः + टीका",
-                                            "Mantra + selected commentary"
-                                        )
-                                    )
-                                },
-                                onClick = {
-                                    showCopyMenu = false
-                                    onCopy(CopyMode.MANTRA_WITH_TEEKA)
-                                }
-                            )
-                            if (sectionUnitSa != null && sectionUnitEn != null) {
-                                val sectionSa = sectionUnitSa
-                                val sectionEn = sectionUnitEn
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(t(lang, wholeSa(sectionSa), "Whole $sectionEn"))
-                                    },
-                                    onClick = {
-                                        showCopyMenu = false
-                                        onCopy(CopyMode.SECTION)
-                                    }
-                                )
-                            }
-                            DropdownMenuItem(
-                                text = {
-                                    Text(t(lang, wholeSa(divisionUnitSa), "Whole $divisionUnitEn"))
-                                },
-                                onClick = {
-                                    showCopyMenu = false
-                                    onCopy(CopyMode.DIVISION)
-                                }
-                            )
-                            HorizontalDivider()
-                            DropdownMenuItem(
-                                text = { Text(t(lang, "फ़ाइल रूपेण रक्षतु…", "Save as .txt…")) },
-                                onClick = {
-                                    showCopyMenu = false
-                                    showSaveMenu = true
-                                }
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = showSaveMenu,
-                            onDismissRequest = { showSaveMenu = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(t(lang, "दृश्यः पाठः", "Visible text")) },
-                                onClick = { showSaveMenu = false; onSave(CopyMode.VISIBLE) }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(t(lang, "पूर्णः मन्त्रः", "Whole mantra")) },
-                                onClick = { showSaveMenu = false; onSave(CopyMode.MANTRA) }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(t(lang, "मन्त्रः + टीका", "Mantra + selected commentary")) },
-                                onClick = { showSaveMenu = false; onSave(CopyMode.MANTRA_WITH_TEEKA) }
-                            )
-                            if (sectionUnitSa != null && sectionUnitEn != null) {
-                                val sectionSa = sectionUnitSa
-                                val sectionEn = sectionUnitEn
-                                DropdownMenuItem(
-                                    text = { Text(t(lang, wholeSa(sectionSa), "Whole $sectionEn")) },
-                                    onClick = { showSaveMenu = false; onSave(CopyMode.SECTION) }
-                                )
-                            }
-                            DropdownMenuItem(
-                                text = { Text(t(lang, wholeSa(divisionUnitSa), "Whole $divisionUnitEn")) },
-                                onClick = { showSaveMenu = false; onSave(CopyMode.DIVISION) }
-                            )
-                        }
-                    }
-                    IconButton(onClick = onToggleCollapse, modifier = Modifier.size(28.dp)) {
-                        Icon(
-                            imageVector = if (isCollapsed) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
-                            contentDescription = if (isCollapsed) "Expand commentary" else "Collapse commentary",
-                            tint = textColor.copy(alpha = 0.65f),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    IconButton(onClick = onToggleBookmark, modifier = Modifier.size(28.dp)) {
-                        Icon(
-                            imageVector = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                            contentDescription = "Bookmark",
-                            tint = accentColor,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            }
-
-            if (showMoola && entry.moola.isNotBlank()) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = highlightQueryText(entry.moola, highlightQuery),
-                    fontSize = (fontSize + 1f).sp,
-                    lineHeight = (fontSize * lineSpacing).sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = textColor,
-                    modifier = Modifier.clickable { onToggleCollapse() }
-                )
-            }
-
-            if (!isCollapsed) {
-                val activeTeekaItems = teekaOptions.mapNotNull { opt ->
-                    if (opt.id in enabledTeekas) {
-                        val teekaText = entry.teekas[opt.id]
-                            ?: if (opt.id == teekaOptions.first().id) entry.teeka else ""
-                        if (teekaText.isNotBlank()) opt to teekaText else null
-                    } else null
-                }
-                val hasBhashyaBlock = showBhashya && entry.bhashya.isNotBlank()
-
-                @Composable
-                fun BhashyaBlock(modifier: Modifier = Modifier) {
-                    Row(
-                        modifier = modifier
-                            .height(IntrinsicSize.Min)
-                            .background(accentColor.copy(alpha = 0.06f), shape = MaterialTheme.shapes.small)
-                            .padding(end = 10.dp, top = 8.dp, bottom = 8.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(3.dp)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(accentColor)
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "॥ $proseLabelSa ॥",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = accentColor,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = highlightQueryText(entry.bhashya, highlightQuery),
-                                fontSize = fontSize.sp,
-                                lineHeight = (fontSize * lineSpacing).sp,
-                                color = textColor
-                            )
-                        }
-                    }
-                }
-
-                @Composable
-                fun TeekaBlocks(modifier: Modifier = Modifier) {
-                    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        activeTeekaItems.forEach { (opt, teekaText) ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(IntrinsicSize.Min)
-                                    .padding(start = 2.dp, end = 4.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(2.dp)
-                                        .fillMaxHeight()
-                                        .clip(RoundedCornerShape(2.dp))
-                                        .background(accentColor.copy(alpha = 0.45f))
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "॥ ${opt.nameSa} ॥",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = accentColor,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        text = highlightQueryText(teekaText, highlightQuery),
-                                        fontSize = (fontSize - 1f).sp,
-                                        lineHeight = (fontSize * (lineSpacing - 0.05f)).sp,
-                                        color = textColor.copy(alpha = 0.9f)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (sideBySide && hasBhashyaBlock && activeTeekaItems.isNotEmpty()) {
-                    Spacer(Modifier.height(12.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        BhashyaBlock(modifier = Modifier.weight(1f))
-                        TeekaBlocks(modifier = Modifier.weight(1f))
-                    }
-                } else {
-                    if (hasBhashyaBlock) {
-                        Spacer(Modifier.height(12.dp))
-                        BhashyaBlock(modifier = Modifier.fillMaxWidth())
-                    }
-                    if (activeTeekaItems.isNotEmpty()) {
-                        Spacer(Modifier.height(10.dp))
-                        TeekaBlocks(modifier = Modifier.fillMaxWidth())
-                    }
-                }
-            }
-        }
-    }
-}
 
 /** Layer selection shared between the reader and its settings sheet. */
 data class ReaderLayersState(
