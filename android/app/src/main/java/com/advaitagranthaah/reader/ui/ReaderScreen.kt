@@ -56,6 +56,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.advaitagranthaah.reader.data.DEFAULT_FONT_SIZE
+import com.advaitagranthaah.reader.data.DEFAULT_LINE_SPACING
 import com.advaitagranthaah.reader.data.DEFAULT_SEPIA_WARMTH
 import com.advaitagranthaah.reader.data.OrientationLock
 import com.advaitagranthaah.reader.model.BookmarkItem
@@ -65,6 +67,7 @@ import com.advaitagranthaah.reader.model.TeekaOption
 import com.advaitagranthaah.reader.model.VerseEntry
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -2143,60 +2146,58 @@ fun ReadingSettingsSheet(
                 }
             }
             if (readingTheme == ReadingTheme.SEPIA) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        t(
-                            lang,
-                            "पत्र-च्छाया : ${(sepiaWarmth * 100).toInt()}%",
-                            "Sepia warmth: ${(sepiaWarmth * 100).toInt()}%"
-                        ),
-                        style = MaterialTheme.typography.labelLarge
-                    )
-                    IconButton(
-                        onClick = { onSepiaWarmthChanged(DEFAULT_SEPIA_WARMTH) },
-                        enabled = sepiaWarmth != DEFAULT_SEPIA_WARMTH,
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = t(
-                                lang,
-                                "पत्र-च्छायां १५% इति पुनःस्थापय",
-                                "Reset sepia warmth to 15%"
-                            ),
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                    Spacer(Modifier.weight(1f))
-                }
+                SettingLabelWithReset(
+                    label = t(
+                        lang,
+                        "पत्र-च्छाया : ${(sepiaWarmth * 100).toInt()}%",
+                        "Sepia warmth: ${(sepiaWarmth * 100).toInt()}%"
+                    ),
+                    resetEnabled = sepiaWarmth != DEFAULT_SEPIA_WARMTH,
+                    resetDescription = t(
+                        lang,
+                        "पत्र-च्छायां १५% इति पुनःस्थापय",
+                        "Reset sepia warmth to 15%"
+                    ),
+                    onReset = { onSepiaWarmthChanged(DEFAULT_SEPIA_WARMTH) }
+                )
                 Slider(
                     value = sepiaWarmth,
                     onValueChange = onSepiaWarmthChanged,
                     valueRange = 0f..1f
                 )
             }
-            Text(
-                t(lang, "अक्षर-परिमाणम् : ${fontSize.toInt()}", "Text size: ${fontSize.toInt()}"),
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.padding(top = 6.dp)
+            SettingLabelWithReset(
+                label = t(
+                    lang,
+                    "अक्षर-परिमाणम् : ${fontSize.toInt()}",
+                    "Text size: ${fontSize.toInt()}"
+                ),
+                resetEnabled = abs(fontSize - DEFAULT_FONT_SIZE) > 0.01f,
+                resetDescription = t(
+                    lang,
+                    "अक्षर-परिमाणं १८ इति पुनःस्थापय",
+                    "Reset text size to 18"
+                ),
+                onReset = { onFontSizeChanged(DEFAULT_FONT_SIZE) }
             )
             Slider(
                 value = fontSize,
                 onValueChange = onFontSizeChanged,
                 valueRange = 14f..28f
             )
-            Text(
-                t(
+            SettingLabelWithReset(
+                label = t(
                     lang,
                     "पङ्क्ति-अन्तरालः : ${"%.2f".format(lineSpacing)}",
                     "Line spacing: ${"%.2f".format(lineSpacing)}"
                 ),
-                style = MaterialTheme.typography.labelLarge
+                resetEnabled = abs(lineSpacing - DEFAULT_LINE_SPACING) > 0.005f,
+                resetDescription = t(
+                    lang,
+                    "पङ्क्ति-अन्तरालं १.५५ इति पुनःस्थापय",
+                    "Reset line spacing to 1.55"
+                ),
+                onReset = { onLineSpacingChanged(DEFAULT_LINE_SPACING) }
             )
             Slider(
                 value = lineSpacing,
@@ -2246,6 +2247,36 @@ fun ReadingSettingsSheet(
             }
             Spacer(Modifier.height(20.dp))
         }
+    }
+}
+
+/** A numeric setting's label with the value inline and a reset arrow immediately beside it. */
+@Composable
+private fun SettingLabelWithReset(
+    label: String,
+    resetEnabled: Boolean,
+    resetDescription: String,
+    onReset: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(text = label, style = MaterialTheme.typography.labelLarge)
+        IconButton(
+            onClick = onReset,
+            enabled = resetEnabled,
+            modifier = Modifier.size(28.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Refresh,
+                contentDescription = resetDescription,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+        Spacer(Modifier.weight(1f))
     }
 }
 

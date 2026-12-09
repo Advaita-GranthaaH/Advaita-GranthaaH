@@ -2,6 +2,11 @@
 
 All notable changes to Advaita GranthaaH. Newest first.
 
+## Unreleased — 1.0.38-beta
+
+### Reading (Android)
+- **Reset buttons** beside **Text size** (18) and **Line spacing** (1.55): a clockwise arrow sits immediately after the value, dimmed/disabled at the default, and one tap restores it — the same pattern as the sepia-warmth reset. The defaults are now named constants (`DEFAULT_FONT_SIZE`, `DEFAULT_LINE_SPACING`) shared by the reader and the settings store.
+
 ## v1.0.37 — 2026-12-09
 
 ### Reading
