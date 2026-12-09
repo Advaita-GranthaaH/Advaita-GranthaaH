@@ -33,12 +33,13 @@ import com.advaitagranthaah.reader.data.OfflineRepository
 import com.advaitagranthaah.reader.data.OrientationLock
 import com.advaitagranthaah.reader.model.ReadingTheme
 import com.advaitagranthaah.reader.model.ScriptureBook
-import com.advaitagranthaah.reader.ui.GranthaTypography
+import com.advaitagranthaah.reader.ui.granthaTypography
 import com.advaitagranthaah.reader.ui.LibraryScreen
 import com.advaitagranthaah.reader.ui.LocalUiLanguage
 import com.advaitagranthaah.reader.ui.ReaderScreen
 import com.advaitagranthaah.reader.ui.UiLanguage
 import com.advaitagranthaah.reader.ui.granthaColorScheme
+import com.advaitagranthaah.reader.ui.readingFontFamily
 import com.advaitagranthaah.reader.ui.resolveReadingTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -132,7 +133,7 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(LocalUiLanguage provides uiLanguage) {
                 MaterialTheme(
                     colorScheme = colorScheme,
-                    typography = GranthaTypography
+                    typography = granthaTypography(readingFontFamily(readingFont))
                 ) {
                 var activeBook by remember { mutableStateOf<ScriptureBook?>(null) }
                 var activeBookFile by rememberSaveable { mutableStateOf<String?>(null) }

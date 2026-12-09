@@ -52,22 +52,28 @@ private fun TextStyle.withDevanagariMetrics(): TextStyle = copy(
 private val BaseTypography = Typography()
 
 /** Material type scale with Devanagari line metrics and the bundled UI face. */
-val GranthaTypography: Typography = Typography(
-    displayLarge = BaseTypography.displayLarge.withDevanagariMetrics().copy(fontFamily = UiFontFamily),
-    displayMedium = BaseTypography.displayMedium.withDevanagariMetrics().copy(fontFamily = UiFontFamily),
-    displaySmall = BaseTypography.displaySmall.withDevanagariMetrics().copy(fontFamily = UiFontFamily),
-    headlineLarge = BaseTypography.headlineLarge.withDevanagariMetrics().copy(fontFamily = UiFontFamily),
-    headlineMedium = BaseTypography.headlineMedium.withDevanagariMetrics().copy(fontFamily = UiFontFamily),
-    headlineSmall = BaseTypography.headlineSmall.withDevanagariMetrics().copy(fontFamily = UiFontFamily),
-    titleLarge = BaseTypography.titleLarge.withDevanagariMetrics().copy(fontFamily = UiFontFamily),
-    titleMedium = BaseTypography.titleMedium.withDevanagariMetrics().copy(fontFamily = UiFontFamily),
-    titleSmall = BaseTypography.titleSmall.withDevanagariMetrics().copy(fontFamily = UiFontFamily),
-    bodyLarge = BaseTypography.bodyLarge.withDevanagariMetrics().copy(fontFamily = UiFontFamily),
-    bodyMedium = BaseTypography.bodyMedium.withDevanagariMetrics().copy(fontFamily = UiFontFamily),
-    bodySmall = BaseTypography.bodySmall.withDevanagariMetrics().copy(fontFamily = UiFontFamily),
-    labelLarge = BaseTypography.labelLarge.withDevanagariMetrics().copy(fontFamily = UiFontFamily),
-    labelMedium = BaseTypography.labelMedium.withDevanagariMetrics().copy(fontFamily = UiFontFamily),
-    labelSmall = BaseTypography.labelSmall.withDevanagariMetrics().copy(fontFamily = UiFontFamily)
+/**
+ * The whole interface, in whichever face the reader chose: the device's own
+ * (the default, so the app reads like the phone) or the bundled serif. A
+ * label, a chip and a heading are set in the same face as the page, so the
+ * script looks the same everywhere instead of only in the body text.
+ */
+fun granthaTypography(uiFamily: FontFamily = UiFontFamily): Typography = Typography(
+    displayLarge = BaseTypography.displayLarge.withDevanagariMetrics().copy(fontFamily = uiFamily),
+    displayMedium = BaseTypography.displayMedium.withDevanagariMetrics().copy(fontFamily = uiFamily),
+    displaySmall = BaseTypography.displaySmall.withDevanagariMetrics().copy(fontFamily = uiFamily),
+    headlineLarge = BaseTypography.headlineLarge.withDevanagariMetrics().copy(fontFamily = uiFamily),
+    headlineMedium = BaseTypography.headlineMedium.withDevanagariMetrics().copy(fontFamily = uiFamily),
+    headlineSmall = BaseTypography.headlineSmall.withDevanagariMetrics().copy(fontFamily = uiFamily),
+    titleLarge = BaseTypography.titleLarge.withDevanagariMetrics().copy(fontFamily = uiFamily),
+    titleMedium = BaseTypography.titleMedium.withDevanagariMetrics().copy(fontFamily = uiFamily),
+    titleSmall = BaseTypography.titleSmall.withDevanagariMetrics().copy(fontFamily = uiFamily),
+    bodyLarge = BaseTypography.bodyLarge.withDevanagariMetrics().copy(fontFamily = uiFamily),
+    bodyMedium = BaseTypography.bodyMedium.withDevanagariMetrics().copy(fontFamily = uiFamily),
+    bodySmall = BaseTypography.bodySmall.withDevanagariMetrics().copy(fontFamily = uiFamily),
+    labelLarge = BaseTypography.labelLarge.withDevanagariMetrics().copy(fontFamily = uiFamily),
+    labelMedium = BaseTypography.labelMedium.withDevanagariMetrics().copy(fontFamily = uiFamily),
+    labelSmall = BaseTypography.labelSmall.withDevanagariMetrics().copy(fontFamily = uiFamily)
 )
 
 /** The face the page is set in: the device's own, or the bundled serif. */
