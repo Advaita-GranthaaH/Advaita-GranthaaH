@@ -19,6 +19,13 @@ on:
 permissions:
   contents: write
 
+# One release at a time. A release is never cancelled from under itself —
+# that would leave a half published GitHub Release — but a second one waits
+# instead of running beside it.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   prepare:
     runs-on: ubuntu-latest
