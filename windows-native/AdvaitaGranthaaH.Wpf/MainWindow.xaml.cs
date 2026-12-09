@@ -72,7 +72,16 @@ public partial class MainWindow : Window
     private Button? _teekaToggleBtn;
     private Button? _sideToggleBtn;
     private readonly List<(string Id, string NameSa, Button Btn)> _teekaOptionBtns = [];
+    private readonly List<(string Pada, Button Btn)> _padaOptionBtns = [];
     private readonly List<Action<WpfPalette>> _readerPaletteUpdaters = [];
+
+    // Scroll-follow state: highlight the top-most visible entry as the user
+    // scrolls, without ever forcing a scroll. Programmatic jumps suppress the
+    // follow until layout settles, and edge wheel gestures advance chapters.
+    private bool _suppressScrollFollow;
+    private bool _inScrollFollow;
+    private int _lastFollowedEntryIndex = -1;
+    private bool _advancing;
 
     // Aa Popover live controls (updated in-place so slider drags never lose capture)
     private Border? _aaCard;
@@ -290,39 +299,139 @@ public partial class MainWindow : Window
     {
         if (_entriesListBox is null || _readerItems.Count == 0) return;
 
-        var target = _readerItems.OfType<ReaderEntryHeaderRow>().FirstOrDefault(x => x.EntryIndex == entryIndex);
-        if (target is not null)
+        // A programmatic jump must not be mistaken for user scrolling; ignore
+        // ScrollChanged until layout has settled (next Loaded pass).
+        _suppressScrollFollow = true;
+        try
         {
-            var scrollViewer = FindVisualChild<ScrollViewer>(_entriesListBox);
-            if (target.Position == 0 && scrollViewer is not null)
+            var target = _readerItems.OfType<ReaderEntryHeaderRow>().FirstOrDefault(x => x.EntryIndex == entryIndex);
+            if (target is not null)
             {
-                scrollViewer.ScrollToTop();
-            }
-            else
-            {
-                _entriesListBox.ScrollIntoView(target);
-                _entriesListBox.UpdateLayout();
-                if (scrollViewer is not null &&
-                    _entriesListBox.ItemContainerGenerator.ContainerFromItem(target) is FrameworkElement container)
+                var scrollViewer = FindVisualChild<ScrollViewer>(_entriesListBox);
+                if (target.Position == 0 && scrollViewer is not null)
                 {
-                    var pos = container.TransformToAncestor(scrollViewer).Transform(new Point(0, 0));
-                    double desiredY = target.Position == 0 ? 0 : 12;
-                    if (Math.Abs(pos.Y - desiredY) > 2)
+                    scrollViewer.ScrollToTop();
+                }
+                else
+                {
+                    _entriesListBox.ScrollIntoView(target);
+                    _entriesListBox.UpdateLayout();
+                    if (scrollViewer is not null &&
+                        _entriesListBox.ItemContainerGenerator.ContainerFromItem(target) is FrameworkElement container)
                     {
-                        scrollViewer.ScrollToVerticalOffset(Math.Max(0, scrollViewer.VerticalOffset + pos.Y - desiredY));
+                        var pos = container.TransformToAncestor(scrollViewer).Transform(new Point(0, 0));
+                        double desiredY = target.Position == 0 ? 0 : 12;
+                        if (Math.Abs(pos.Y - desiredY) > 2)
+                        {
+                            scrollViewer.ScrollToVerticalOffset(Math.Max(0, scrollViewer.VerticalOffset + pos.Y - desiredY));
+                        }
                     }
                 }
             }
-        }
 
-        if (_tocListBox is not null)
-        {
-            var tocTarget = _tocItems.FirstOrDefault(t => t.Item.EntryIndex == entryIndex);
-            if (tocTarget is not null)
+            if (_tocListBox is not null)
             {
-                _tocListBox.ScrollIntoView(tocTarget);
+                var tocTarget = _tocItems.FirstOrDefault(t => t.Item.EntryIndex == entryIndex);
+                if (tocTarget is not null)
+                {
+                    _tocListBox.ScrollIntoView(tocTarget);
+                }
             }
         }
+        finally
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => _suppressScrollFollow = false);
+        }
+    }
+
+    private void OnReaderScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (_suppressScrollFollow || _inScrollFollow) return;
+        if (_state.ActiveBook is null || _entriesListBox is null) return;
+
+        // Only follow the reader's own (outer) scroller; ignore the internal
+        // scrollers of any selectable TextBox nested in a card.
+        var scrollViewer = FindVisualChild<ScrollViewer>(_entriesListBox);
+        if (scrollViewer is null || !ReferenceEquals(e.OriginalSource, scrollViewer)) return;
+
+        int idx = GetTopVisibleEntryIndex();
+        if (idx == _lastFollowedEntryIndex) return;
+        _lastFollowedEntryIndex = idx;
+
+        _inScrollFollow = true;
+        try
+        {
+            _state.NoteVisibleEntry(idx);
+            _readerStyle?.SetActiveEntryIndex(idx);
+            RefreshPadaPills();
+        }
+        finally
+        {
+            _inScrollFollow = false;
+        }
+    }
+
+    private void RefreshPadaPills()
+    {
+        if (_padaOptionBtns.Count == 0) return;
+        var pal = CurrentPalette;
+        foreach (var (pada, btn) in _padaOptionBtns)
+        {
+            bool active = pada == _state.ActivePada;
+            UiHelpers.UpdatePillButton(btn, null, pal, active: active, solid: active);
+        }
+    }
+
+    private void OnReaderPreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (_entriesListBox is null) return;
+        var book = _state.ActiveBook;
+        if (book is null) return;
+
+        // One gesture advances at most one chapter.
+        if (_advancing)
+        {
+            e.Handled = true;
+            return;
+        }
+
+        var scrollViewer = FindVisualChild<ScrollViewer>(_entriesListBox);
+        if (scrollViewer is null) return;
+
+        if (e.Delta < 0)
+        {
+            // Wheel down at the very bottom: continue into the next chapter.
+            if (scrollViewer.VerticalOffset >= scrollViewer.ScrollableHeight - 0.5 &&
+                _state.HasNextChapter() && _state.NextChapterNumber() is int next)
+            {
+                BeginChapterAdvance(() => _state.LoadChapter(next, 0));
+                e.Handled = true;
+            }
+        }
+        else if (e.Delta > 0)
+        {
+            // Wheel up at the very top: return to the previous chapter's last entry.
+            if (scrollViewer.VerticalOffset <= 0.5 &&
+                _state.HasPrevChapter() && _state.PrevChapterNumber() is int prev)
+            {
+                BeginChapterAdvance(() =>
+                {
+                    var prevEntries = _state.Db.GetChapterEntries(book.Id, prev);
+                    int lastIdx = prevEntries.LastOrDefault()?.EntryIndex ?? 0;
+                    _state.LoadChapter(prev, lastIdx);
+                });
+                e.Handled = true;
+            }
+        }
+    }
+
+    private void BeginChapterAdvance(Action navigate)
+    {
+        _advancing = true;
+        navigate();
+        RenderAll();
+        // Unlock once the new chapter's layout (and its pending scroll) is done.
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => _advancing = false);
     }
 
     private int GetTopVisibleEntryIndex()
@@ -397,7 +506,11 @@ public partial class MainWindow : Window
         _teekaToggleBtn = null;
         _sideToggleBtn = null;
         _teekaOptionBtns.Clear();
+        _padaOptionBtns.Clear();
         _readerPaletteUpdaters.Clear();
+        _suppressScrollFollow = false;
+        _inScrollFollow = false;
+        _lastFollowedEntryIndex = -1;
     }
 
     private void UpdateAfterTourStepChanged()
@@ -1407,6 +1520,7 @@ public partial class MainWindow : Window
                     bool isAct = capturedPada == _state.ActivePada;
                     UiHelpers.UpdatePillButton(pBtn, null, p, active: isAct, solid: isAct);
                 });
+                _padaOptionBtns.Add((pada, pBtn));
                 padaStack.Children.Add(pBtn);
             }
             padaScroll.Content = padaStack;
@@ -1598,6 +1712,13 @@ public partial class MainWindow : Window
 
         _entriesListBox = CreateVirtualizedListBox(new ReaderItemTemplateSelector());
         _entriesListBox.ItemsSource = _readerItems;
+        _entriesListBox.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(OnReaderScrollChanged));
+        _entriesListBox.PreviewMouseWheel += OnReaderPreviewMouseWheel;
+
+        // Ignore the ScrollChanged events produced while this fresh list lays out
+        // (initial layout / programmatic jump), so only real user scrolling follows.
+        _suppressScrollFollow = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => _suppressScrollFollow = false);
 
         workspace.Children.Add(_entriesListBox);
         root.Children.Add(workspace);

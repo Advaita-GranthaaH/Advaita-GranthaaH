@@ -258,6 +258,39 @@ public sealed class AppState : INotifyPropertyChanged
         ScrollToEntryRequested?.Invoke(idx);
     }
 
+    /// <summary>
+    /// Called by the reader as the user scrolls: makes the entry at the top of the
+    /// viewport active (sidebar highlight + pada pill), moves the active pada when
+    /// that entry starts a new one, and remembers the position. Unlike
+    /// <see cref="SelectEntry"/> it never raises <see cref="ScrollToEntryRequested"/>,
+    /// so it follows the user instead of fighting them with a forced scroll.
+    /// </summary>
+    public void NoteVisibleEntry(int idx)
+    {
+        if (!Entries.Any(e => e.EntryIndex == idx)) return;
+
+        bool changed = false;
+        if (ActiveEntryIndex != idx)
+        {
+            ActiveEntryIndex = idx;
+            changed = true;
+        }
+
+        var item = Toc.FirstOrDefault(t => t.EntryIndex == idx);
+        if (item is not null && !string.IsNullOrEmpty(item.SubSection) && ActivePada != item.SubSection)
+        {
+            ActivePada = item.SubSection;
+            changed = true;
+        }
+
+        if (!changed || ActiveBook is null) return;
+
+        var rs = new ReadingState(ActiveBook.Id, ActiveChapterNum, idx);
+        Db.SaveReadingState(rs);
+        ReadingState = rs;
+        OnPropertyChanged(nameof(ReadingState));
+    }
+
     public bool HasNextChapter()
     {
         int idx = FindChapterIndex(ActiveChapterNum);
