@@ -919,9 +919,7 @@ private fun SearchPane(
                                 Text(
                                     text = highlightQueryText(
                                         extractMatchSnippet(hit.entry, query.trim()),
-                                        query,
-                                        highlightBg = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-                                        highlightFg = MaterialTheme.colorScheme.onSurface
+                                        query
                                     ),
                                     style = MaterialTheme.typography.bodySmall,
                                     maxLines = 3,

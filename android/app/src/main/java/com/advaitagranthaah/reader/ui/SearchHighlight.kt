@@ -10,7 +10,9 @@ import com.advaitagranthaah.reader.model.VerseEntry
 fun highlightQueryText(
     text: String,
     query: String,
-    highlightBg: Color = Color(0xFFFFD54F),
+    // Bright yellow on dark ink: the one mark that reads in all four
+    // modes and cannot be mistaken for the page's accent.
+    highlightBg: Color = Color(0xFFFFEB3B),
     highlightFg: Color = Color(0xFF1A120B)
 ): AnnotatedString {
     val q = query.trim()

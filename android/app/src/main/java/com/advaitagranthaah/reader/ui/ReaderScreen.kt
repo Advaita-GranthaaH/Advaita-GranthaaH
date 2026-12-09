@@ -1705,7 +1705,6 @@ fun ReadingSettingsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 4.dp)
         ) {
             Text(
@@ -1748,6 +1747,14 @@ fun ReadingSettingsSheet(
                 }
             }
 
+            // The sample stays above the scrolling controls, so text size and
+            // line spacing can be judged while their sliders are in reach.
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+            ) {
             if (layers != null && onLayersChanged != null) {
                 val layerState = layers
                 val layerChanged = onLayersChanged
@@ -2008,6 +2015,7 @@ fun ReadingSettingsSheet(
                 }
             }
             Spacer(Modifier.height(20.dp))
+            }
         }
     }
 }
