@@ -580,39 +580,39 @@ private fun LibraryList(
 
 @Composable
 private fun ContinueCard(lang: UiLanguage, item: CatalogItem, chapter: Int, onClick: () -> Unit) {
-    val identity = identityFor(item.collection)
-    val accent = readableAccent(identity.accent, MaterialTheme.colorScheme)
+    val accent = readableAccent(identityFor(item.collection).accent, MaterialTheme.colorScheme)
     ElevatedCard(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Row(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            GranthaGlyph(identity)
-            Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = t(lang, "अनुवर्त्यताम्", "Continue reading"),
                     style = MaterialTheme.typography.labelMedium,
-                    color = accent,
+                    color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold
                 )
+                Spacer(Modifier.height(2.dp))
                 Text(
                     text = item.titleSa,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "${item.divisionSingular()} ${localizedDigits(lang, chapter)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = "$chapter ${item.divisionForCount(chapter)}",
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.5.sp, lineHeight = 20.sp),
+                    color = MaterialTheme.colorScheme.primary
                 )
             }
+            Spacer(Modifier.width(12.dp))
             Box(
                 modifier = Modifier
                     .size(40.dp)
@@ -630,6 +630,8 @@ private fun ContinueCard(lang: UiLanguage, item: CatalogItem, chapter: Int, onCl
     }
 }
 
+/** A grantha in the list, carrying what main's card carried: title, how many
+ *  commentaries it has, its author, and its division count. */
 @Composable
 private fun GranthaRow(
     lang: UiLanguage,
@@ -637,80 +639,78 @@ private fun GranthaRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val identity = identityFor(item.collection)
-    val accent = readableAccent(identity.accent, MaterialTheme.colorScheme)
     ElevatedCard(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            GranthaGlyph(identity)
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
                 Text(
                     text = item.titleSa,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                if (item.teekaNames.isNotEmpty()) {
+                    Spacer(Modifier.width(8.dp))
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = MaterialTheme.shapes.small
+                    ) {
+                        Text(
+                            text = t(
+                                lang,
+                                "+${item.teekaNames.size} व्याख्या",
+                                "+${item.teekaNames.size} commentaries"
+                            ),
+                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+            if (lang == UiLanguage.EN) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = item.titleEn,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (lang == UiLanguage.EN) {
-                    Text(
-                        text = item.titleEn,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                if (item.authorSa.isNotBlank()) {
-                    Text(
-                        text = item.authorSa,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
             }
-            if (item.teekaNames.isNotEmpty()) {
-                Spacer(Modifier.width(8.dp))
+            if (item.authorSa.isNotBlank()) {
+                Spacer(Modifier.height(4.dp))
                 Text(
-                    text = t(
-                        lang,
-                        "+${localizedDigits(lang, item.teekaNames.size)} टीकाः",
-                        "+${item.teekaNames.size} commentaries"
-                    ),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = accent,
-                    fontWeight = FontWeight.Bold
+                    text = item.authorSa,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.5.sp, lineHeight = 20.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            Spacer(Modifier.height(6.dp))
+            val meta = buildString {
+                if (item.teekaNameSa.isNotBlank()) {
+                    append(item.teekaNameSa)
+                    append(" • ")
+                }
+                if (lang == UiLanguage.EN) {
+                    append("${item.chapterCount} ${item.divisionForCountEn()}")
+                } else {
+                    append("${item.chapterCount} ${item.divisionForCount()}")
+                }
+            }
+            Text(
+                text = meta,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.5.sp, lineHeight = 20.sp),
+                color = MaterialTheme.colorScheme.primary
+            )
         }
-    }
-}
-
-@Composable
-private fun GranthaGlyph(identity: GranthaIdentity) {
-    val accent = readableAccent(identity.accent, MaterialTheme.colorScheme)
-    Box(
-        modifier = Modifier
-            .size(44.dp)
-            .clip(MaterialTheme.shapes.medium)
-            .background(accent.copy(alpha = 0.16f)),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = identity.glyph,
-            style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
-            color = accent,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1
-        )
     }
 }
 
