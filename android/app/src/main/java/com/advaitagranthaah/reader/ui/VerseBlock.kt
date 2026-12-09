@@ -380,7 +380,9 @@ private fun VerseActionsSheet(
         onDismissRequest = onDismiss,
         containerColor = sheetColor,
         contentColor = textColor,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        // No scrim: it turned the sepia app bar behind the sheet grey.
+        scrimColor = Color.Transparent
     ) {
         Column(
             modifier = Modifier

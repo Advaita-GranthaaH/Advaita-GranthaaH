@@ -1416,7 +1416,9 @@ private fun ReaderBookmarksSheet(
         containerColor = cardColor,
         contentColor = textColor,
         // Half expanded left a dim band across the page, so it opens whole.
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        // No scrim: it turned the sepia app bar behind the sheet grey.
+        scrimColor = Color.Transparent
     ) {
         Column(
             modifier = Modifier
@@ -1686,7 +1688,9 @@ fun ReadingSettingsSheet(
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        // No scrim: it turned the sepia app bar behind the sheet grey.
+        scrimColor = Color.Transparent
     ) {
         Column(
             modifier = Modifier
