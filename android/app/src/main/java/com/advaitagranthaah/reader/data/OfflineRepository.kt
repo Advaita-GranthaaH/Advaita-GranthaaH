@@ -26,6 +26,8 @@ enum class OrientationLock(val code: String) {
 }
 
 const val DEFAULT_SEPIA_WARMTH = 0.15f
+const val DEFAULT_FONT_SIZE = 18f
+const val DEFAULT_LINE_SPACING = 1.55f
 
 data class LastReadPosition(
     val bookId: String,
@@ -173,13 +175,13 @@ class OfflineRepository(private val context: Context) {
         return hits
     }
 
-    fun getFontSize(): Float = prefs.getFloat("font_size", 18f)
+    fun getFontSize(): Float = prefs.getFloat("font_size", DEFAULT_FONT_SIZE)
     fun saveFontSize(size: Float) = prefs.edit().putFloat("font_size", size).apply()
 
     fun getSepiaWarmth(): Float = prefs.getFloat("sepia_warmth", DEFAULT_SEPIA_WARMTH).coerceIn(0f, 1f)
     fun saveSepiaWarmth(warmth: Float) = prefs.edit().putFloat("sepia_warmth", warmth.coerceIn(0f, 1f)).apply()
 
-    fun getLineSpacing(): Float = prefs.getFloat("line_spacing", 1.55f).coerceIn(1.3f, 2.0f)
+    fun getLineSpacing(): Float = prefs.getFloat("line_spacing", DEFAULT_LINE_SPACING).coerceIn(1.3f, 2.0f)
     fun saveLineSpacing(spacing: Float) = prefs.edit().putFloat("line_spacing", spacing.coerceIn(1.3f, 2.0f)).apply()
 
     fun getTheme(): ReadingTheme {
