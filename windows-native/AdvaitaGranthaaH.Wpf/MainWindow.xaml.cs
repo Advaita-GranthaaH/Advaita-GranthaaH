@@ -361,14 +361,26 @@ public partial class MainWindow : Window
         _inScrollFollow = true;
         try
         {
+            var padaBefore = _state.ActivePada;
             _state.NoteVisibleEntry(idx);
             _readerStyle?.SetActiveEntryIndex(idx);
             RefreshPadaPills();
+            // macOS re-filters the left list by the active pada as you scroll;
+            // keep Windows at parity.
+            if (_state.ActivePada != padaBefore) RefreshTocFilter();
         }
         finally
         {
             _inScrollFollow = false;
         }
+    }
+
+    /// <summary>Re-filter the TOC list to the active pada while scrolling (macOS parity).</summary>
+    private void RefreshTocFilter()
+    {
+        if (_tocListBox is null) return;
+        var visible = _state.GetVisibleToc().Select(v => v.EntryIndex).ToHashSet();
+        _tocListBox.ItemsSource = _tocItems.Where(t => visible.Contains(t.Item.EntryIndex)).ToList();
     }
 
     private void RefreshPadaPills()
