@@ -19,10 +19,10 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -213,24 +213,49 @@ fun LibraryScreen(
                     }
                 },
                 actions = {
-                    // Display is global, so it stays reachable from every tab.
-                    IconButton(
-                        onClick = { showDisplay = true },
-                        modifier = Modifier.tourTarget(TourTargetId.THEME)
-                    ) {
-                        Icon(
-                            Icons.Default.Palette,
-                            contentDescription = t(lang, "प्रदर्शनं विन्यासश्च", "Display and settings")
-                        )
-                    }
+                    // Settings is the one entry: the palette button opened the same
+                    // sheet, so it is gone and this menu is the way in.
                     Box {
-                        IconButton(onClick = { showOverflow = true }) {
+                        IconButton(
+                            onClick = { showOverflow = true },
+                            modifier = Modifier.tourTarget(TourTargetId.THEME)
+                        ) {
                             Icon(
                                 Icons.Default.MoreVert,
                                 contentDescription = t(lang, "अधिकम्", "More")
                             )
                         }
                         DropdownMenu(expanded = showOverflow, onDismissRequest = { showOverflow = false }) {
+                            DropdownMenuItem(
+                                text = { Text(t(lang, "विन्यासः", "Settings")) },
+                                leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                                onClick = { showOverflow = false; showDisplay = true }
+                            )
+                            // The interface language, second, named for the language
+                            // it switches to rather than for what it is.
+                            val otherLanguage = if (uiLanguage == UiLanguage.SA) {
+                                UiLanguage.EN
+                            } else {
+                                UiLanguage.SA
+                            }
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (otherLanguage == UiLanguage.EN) {
+                                            t(lang, "आङ्ग्लम्", "English")
+                                        } else {
+                                            t(lang, "संस्कृतम्", "Sanskrit")
+                                        }
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Translate, contentDescription = null)
+                                },
+                                onClick = {
+                                    showOverflow = false
+                                    onUiLanguageChanged(otherLanguage)
+                                }
+                            )
                             DropdownMenuItem(
                                 text = { Text(t(lang, "स्वागत-परिचयः", "Welcome")) },
                                 leadingIcon = {
@@ -246,31 +271,6 @@ fun LibraryScreen(
                                 text = { Text(t(lang, "अद्यतनानि", "Updates")) },
                                 leadingIcon = { Icon(Icons.Default.Info, contentDescription = null) },
                                 onClick = { showOverflow = false; showAbout = true }
-                            )
-                            // The interface language lives here now, so the settings
-                            // sheet keeps only what shapes the page.
-                            val otherLanguage = if (uiLanguage == UiLanguage.SA) {
-                                UiLanguage.EN
-                            } else {
-                                UiLanguage.SA
-                            }
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        if (otherLanguage == UiLanguage.EN) {
-                                            t(lang, "भाषा : आङ्ग्लम्", "Language: English")
-                                        } else {
-                                            t(lang, "भाषा : संस्कृतम्", "Language: Sanskrit")
-                                        }
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(Icons.Default.Translate, contentDescription = null)
-                                },
-                                onClick = {
-                                    showOverflow = false
-                                    onUiLanguageChanged(otherLanguage)
-                                }
                             )
                             DropdownMenuItem(
                                 text = { Text(t(lang, "जालस्थानम्", "Website")) },
