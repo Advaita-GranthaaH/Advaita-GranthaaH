@@ -15,6 +15,57 @@ import com.advaitagranthaah.reader.model.VerseEntry
  */
 internal fun searchable(text: String): String = text.replace('\u00A0', ' ')
 
+/**
+ * Where a line may break inside a long compound.
+ *
+ * A Sanskrit compound can be wider than a whole line, and the line breaker then
+ * moves it down whole, stranding the short word before it — `विद्या` ends the
+ * line, `न` sits alone on the next one, and the rest of the line is empty. A
+ * zero-width space between two clusters is invisible and costs the data
+ * nothing: the breaker gains somewhere to put the rest of the compound, so the
+ * line fills and the word is split where it had to be split anyway.
+ *
+ * Only words longer than the narrowest line get the marks, so ordinary words
+ * are never cut.
+ */
+private const val BREAKABLE_FROM = 24
+
+internal fun breakableLongWords(text: String): String {
+    if (text.length < BREAKABLE_FROM) return text
+    val out = StringBuilder(text.length + text.length / 12)
+    var i = 0
+    while (i < text.length) {
+        if (text[i].isWhitespace()) {
+            out.append(text[i])
+            i++
+            continue
+        }
+        var end = i
+        while (end < text.length && !text[end].isWhitespace()) end++
+        if (end - i < BREAKABLE_FROM) {
+            out.append(text, i, end)
+        } else {
+            out.append(text[i])
+            for (k in i + 1 until end) {
+                if (canBreakBefore(text, k)) out.append('\u200B')
+                out.append(text[k])
+            }
+        }
+        i = end
+    }
+    return out.toString()
+}
+
+/** A consonant that does not hang off the one before it starts a new cluster. */
+private fun canBreakBefore(text: String, index: Int): Boolean {
+    val c = text[index]
+    if (c < '\u0915' || c > '\u0939' || c == '\u093D') return false
+    return when (text[index - 1]) {
+        '\u094D', '\u200C', '\u200D' -> false
+        else -> true
+    }
+}
+
 fun highlightQueryText(
     text: String,
     query: String,
@@ -23,12 +74,13 @@ fun highlightQueryText(
     highlightBg: Color = Color(0xFFFFEB3B),
     highlightFg: Color = Color(0xFF1A120B)
 ): AnnotatedString {
+    val body = breakableLongWords(text)
     val q = searchable(query.trim())
-    val hay = searchable(text)
-    if (q.isEmpty() || hay.isEmpty()) return AnnotatedString(text)
+    val hay = searchable(body)
+    if (q.isEmpty() || hay.isEmpty()) return AnnotatedString(body)
 
     return buildAnnotatedString {
-        append(text)
+        append(body)
         var startIndex = 0
         while (startIndex < hay.length) {
             val matchIndex = hay.indexOf(q, startIndex = startIndex, ignoreCase = true)
