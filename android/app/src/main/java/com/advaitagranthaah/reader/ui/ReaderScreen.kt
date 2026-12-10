@@ -1487,53 +1487,6 @@ private fun ReaderBookmarksSheet(
                         }
                     }
                 }
-            // The language stays here as well as in the three dots: someone who
-            // cannot read the Sanskrit labels needs a way to switch without
-            // finding the menu first.
-            Spacer(Modifier.height(8.dp))
-            Text(
-                t(
-                    lang,
-                    "अक्षर-विन्यासः : ${(uiScale * 100).toInt()}%",
-                    "Interface text: ${(uiScale * 100).toInt()}%"
-                ),
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.padding(top = 6.dp)
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf(1f, 1.1f, 1.2f).forEach { step ->
-                    AppFilterChip(
-                        selected = kotlin.math.abs(uiScale - step) < 0.01f,
-                        onClick = { onUiScaleChanged(step) },
-                        label = { Text("${(step * 100).toInt()}%") }
-                    )
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                t(lang, "भाषा", "Language"),
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.padding(top = 6.dp)
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                UiLanguage.entries.forEach { choice ->
-                    AppFilterChip(
-                        selected = uiLanguage == choice,
-                        onClick = { onUiLanguageChanged(choice) },
-                        label = { Text(choice.label) }
-                    )
-                }
-            }
             Spacer(Modifier.height(20.dp))
             }
         }
@@ -2022,6 +1975,56 @@ fun ReadingSettingsSheet(
                     onValueChange = onBrightnessChanged,
                     valueRange = 0.05f..1f
                 )
+            }
+            // The interface language and its text size stay here as well as in
+            // the three dots: someone who cannot read the Sanskrit labels needs a
+            // way to switch without finding the menu first.
+ someone who
+            // cannot read the Sanskrit labels needs a way to switch without
+            // finding the menu first.
+            Spacer(Modifier.height(8.dp))
+            Text(
+                t(
+                    lang,
+                    "अक्षर-विन्यासः : ${(uiScale * 100).toInt()}%",
+                    "Interface text: ${(uiScale * 100).toInt()}%"
+                ),
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(1f, 1.1f, 1.2f).forEach { step ->
+                    AppFilterChip(
+                        selected = kotlin.math.abs(uiScale - step) < 0.01f,
+                        onClick = { onUiScaleChanged(step) },
+                        label = { Text("${(step * 100).toInt()}%") }
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                t(lang, "भाषा", "Language"),
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                UiLanguage.entries.forEach { choice ->
+                    AppFilterChip(
+                        selected = uiLanguage == choice,
+                        onClick = { onUiLanguageChanged(choice) },
+                        label = { Text(choice.label) }
+                    )
+                }
             }
             Spacer(Modifier.height(20.dp))
             }
