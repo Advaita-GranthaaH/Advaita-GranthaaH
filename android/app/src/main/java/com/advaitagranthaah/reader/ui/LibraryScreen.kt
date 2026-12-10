@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -246,6 +247,31 @@ fun LibraryScreen(
                                 leadingIcon = { Icon(Icons.Default.Info, contentDescription = null) },
                                 onClick = { showOverflow = false; showAbout = true }
                             )
+                            // The interface language lives here now, so the settings
+                            // sheet keeps only what shapes the page.
+                            val otherLanguage = if (uiLanguage == UiLanguage.SA) {
+                                UiLanguage.EN
+                            } else {
+                                UiLanguage.SA
+                            }
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (otherLanguage == UiLanguage.EN) {
+                                            t(lang, "भाषा : आङ्ग्लम्", "Language: English")
+                                        } else {
+                                            t(lang, "भाषा : संस्कृतम्", "Language: Sanskrit")
+                                        }
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Translate, contentDescription = null)
+                                },
+                                onClick = {
+                                    showOverflow = false
+                                    onUiLanguageChanged(otherLanguage)
+                                }
+                            )
                             DropdownMenuItem(
                                 text = { Text(t(lang, "जालस्थानम्", "Website")) },
                                 leadingIcon = { Icon(Icons.Default.Public, contentDescription = null) },
@@ -359,8 +385,6 @@ fun LibraryScreen(
     if (showDisplay) {
         ReadingSettingsSheet(
             lang = lang,
-            uiLanguage = uiLanguage,
-            onUiLanguageChanged = onUiLanguageChanged,
             readingTheme = readingTheme,
             onThemeChanged = onThemeChanged,
             sepiaWarmth = sepiaWarmth,

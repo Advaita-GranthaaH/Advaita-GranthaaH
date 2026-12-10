@@ -1292,8 +1292,6 @@ fun ReaderScreen(
     if (showSettingsSheet) {
         ReadingSettingsSheet(
             lang = lang,
-            uiLanguage = uiLanguage,
-            onUiLanguageChanged = onUiLanguageChanged,
             readingTheme = readingTheme,
             onThemeChanged = onThemeChanged,
             sepiaWarmth = sepiaWarmth,
@@ -1656,8 +1654,6 @@ data class ReaderLayersState(
 @Composable
 fun ReadingSettingsSheet(
     lang: UiLanguage,
-    uiLanguage: UiLanguage,
-    onUiLanguageChanged: (UiLanguage) -> Unit,
     readingTheme: ReadingTheme,
     onThemeChanged: (ReadingTheme) -> Unit,
     sepiaWarmth: Float,
@@ -1968,25 +1964,6 @@ fun ReadingSettingsSheet(
                     onValueChange = onBrightnessChanged,
                     valueRange = 0.05f..1f
                 )
-            }
-            Text(
-                t(lang, "भाषा", "Language"),
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.padding(top = 6.dp)
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                UiLanguage.entries.forEach { choice ->
-                    AppFilterChip(
-                        selected = uiLanguage == choice,
-                        onClick = { onUiLanguageChanged(choice) },
-                        label = { Text(choice.label) }
-                    )
-                }
             }
             Spacer(Modifier.height(20.dp))
             }

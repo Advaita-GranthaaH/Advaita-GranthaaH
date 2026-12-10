@@ -1,19 +1,14 @@
 name: Alpha Android APK
 
-# Builds the alpha APK only, from the `alpha` branch. No GitHub Release, no tag.
+# Builds the alpha APK on request, from whatever the `alpha` branch holds.
+# No GitHub Release, no tag.
 # The alpha build type is the next version built the way a release is (minified
 # and shrunk) and signed with the debug key, so it installs beside the stable app
 # without a keystore in CI.
 
 on:
-  push:
-    branches: [ alpha ]
-    paths:
-      - 'android/**'
-      - 'VERSION'
-      - 'resources/corpus.sqlite'
-      - 'scripts/export_corpus_json.py'
-      - '.github/workflows/alpha-android.yml'
+  # Manual only. Builds used to start on every push, which meant a wait per
+  # small change; several changes can now be made first and built in one go.
   workflow_dispatch:
 
 permissions:
