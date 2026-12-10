@@ -114,19 +114,52 @@ struct RootView: View {
         .onExitCommand {
             if model.showAaPanel { model.showAaPanel = false }
         }
-        .overlay {
+        .overlay(alignment: .bottomTrailing) {
             if model.showSearchSheet {
-                ZStack {
-                    // A click outside the search closes it, as a panel does.
-                    Color.black.opacity(0.35)
-                        .ignoresSafeArea()
-                        .onTapGesture { model.showSearchSheet = false }
-                    SearchSheetView(
-                        pal: pal,
-                        lang: model.prefs.lang,
-                        onClose: { model.showSearchSheet = false }
-                    )
-                    .environmentObject(model)
+                if model.searchMinimized {
+                    // Minimized: a small bar that stays open when the page is
+                    // clicked, and brings the answer back on a click.
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(pal.accent)
+                        Text(model.searchHits.isEmpty
+                             ? t("अन्वेषणम्", "Search")
+                             : "\(num(model.searchHits.count)) · \(model.searchQuery)")
+                            .font(uiFont(12, weight: .semibold))
+                            .foregroundColor(pal.text)
+                            .lineLimit(1)
+                        Button { model.showSearchSheet = false } label: {
+                            Text("✕").font(uiFont(11, weight: .bold))
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundColor(pal.muted)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(pal.card)
+                    .cornerRadius(10)
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(pal.border, lineWidth: 1))
+                    .padding(12)
+                    .onTapGesture { model.searchMinimized = false }
+                } else {
+                    ZStack {
+                        // A click outside closes the search, unless it was
+                        // minimized first.
+                        Color.black.opacity(0.35)
+                            .ignoresSafeArea()
+                            .onTapGesture { model.showSearchSheet = false }
+                        SearchSheetView(
+                            pal: pal,
+                            lang: model.prefs.lang,
+                            onClose: {
+                                model.showSearchSheet = false
+                                model.searchMinimized = false
+                            },
+                            onMinimize: { model.searchMinimized = true }
+                        )
+                        .environmentObject(model)
+                    }
                 }
             }
         }
@@ -1006,6 +1039,7 @@ struct ReaderView: View {
 }
 
 struct EntryCardView: View {
+    @EnvironmentObject var model: AppModel
     let entry: EntryRecord
     let book: BookSummary
     let pal: AppPalette
@@ -1119,8 +1153,29 @@ struct EntryCardView: View {
                 .buttonStyle(PillButtonStyle(active: isBookmarked, pal: pal))
             }
 
+            if isActive, let snippet = model.openHitSnippet, !snippet.isEmpty {
+                HStack(alignment: .top, spacing: 8) {
+                    Text(t("अन्वेषितम्", "Found"))
+                        .font(uiFont(10, weight: .semibold))
+                        .foregroundColor(pal.accent)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 1)
+                        .background(pal.accentSoft)
+                        .cornerRadius(5)
+                    marked(snippet, query: model.searchQuery, pal: pal)
+                        .font(devaFont(14))
+                        .foregroundColor(pal.text)
+                        .lineLimit(3)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(pal.bg)
+                .cornerRadius(10)
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(pal.accent.opacity(0.4), lineWidth: 1))
+            }
+
             if showMoola && !entry.moola.isEmpty {
-                Text(DevaBreak.breakable(entry.moola))
+                marked(DevaBreak.breakable(entry.moola), query: model.searchQuery, pal: pal)
                     .font(devaFont(fontSize * 1.15, weight: .semibold))
                     .lineSpacing(lineSpacing)
                     .textSelection(.enabled)
@@ -1156,7 +1211,8 @@ struct EntryCardView: View {
             ChunkedDevaText(
                 text: entry.bhashya,
                 fontSize: fontSize,
-                lineSpacing: lineSpacing
+                lineSpacing: lineSpacing,
+                pal: pal
             )
         }
         .padding(14)
@@ -1174,7 +1230,8 @@ struct EntryCardView: View {
             ChunkedDevaText(
                 text: teekaText,
                 fontSize: fontSize,
-                lineSpacing: lineSpacing
+                lineSpacing: lineSpacing,
+                pal: pal
             )
         }
         .padding(14)
@@ -1187,10 +1244,39 @@ struct EntryCardView: View {
 
 /// Renders long Devanagari prose in bounded-length paragraphs so SwiftUI/CoreText
 /// never hits the long-Text Indic glyph-shaping/ligature breakdown.
+/// The text with the word searched for marked as a highlighter marks paper:
+/// bright yellow behind it, dark ink on it, so it is found at a glance.
+func marked(_ raw: String, query: String, pal: AppPalette) -> Text {
+    let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    if trimmed.count < 2 { return Text(raw) }
+    let ns = raw as NSString
+    let ranges = DevaSearch.ranges(in: raw, query: trimmed)
+    if ranges.isEmpty { return Text(raw) }
+
+    var out = AttributedString()
+    var cursor = 0
+    for found in ranges {
+        if found.location > cursor {
+            out += AttributedString(ns.substring(with: NSRange(location: cursor, length: found.location - cursor)))
+        }
+        var hit = AttributedString(ns.substring(with: found))
+        hit.backgroundColor = Color(red: 1.0, green: 0.92, blue: 0.23)
+        hit.foregroundColor = Color(red: 0.10, green: 0.07, blue: 0.04)
+        out += hit
+        cursor = found.location + found.length
+    }
+    if cursor < ns.length {
+        out += AttributedString(ns.substring(from: cursor))
+    }
+    return Text(out)
+}
+
 struct ChunkedDevaText: View {
+    @EnvironmentObject var model: AppModel
     let text: String
     let fontSize: CGFloat
     let lineSpacing: CGFloat
+    let pal: AppPalette
 
     private var chunks: [String] {
         // Fast path for short strings
@@ -1231,7 +1317,7 @@ struct ChunkedDevaText: View {
     var body: some View {
         VStack(alignment: .leading, spacing: lineSpacing + 6) {
             ForEach(Array(chunks.enumerated()), id: \.offset) { _, chunk in
-                Text(DevaBreak.breakable(chunk))
+                marked(DevaBreak.breakable(chunk), query: model.searchQuery, pal: pal)
                     .font(devaFont(fontSize))
                     .lineSpacing(lineSpacing)
                     .textSelection(.enabled)
@@ -1333,6 +1419,7 @@ struct SearchSheetView: View {
     let pal: AppPalette
     let lang: UILanguage
     let onClose: () -> Void
+    let onMinimize: () -> Void
 
     var body: some View {
         VStack(spacing: 10) {
@@ -1353,17 +1440,20 @@ struct SearchSheetView: View {
                         .onChange(of: model.searchCurrentBookOnly) { _ in model.runSearch() }
                 }
 
-                Button { onClose() } label: {
-                    Text(t("पिदधातु", "Close")).font(uiFont(12.5, weight: .semibold))
+                // Minimize keeps the search open as a small floating bar, so
+                // the page can be read without losing the answer.
+                Button { onMinimize() } label: {
+                    Image(systemName: "minus.square")
+                        .font(.system(size: 13, weight: .semibold))
                 }
                 .buttonStyle(PillButtonStyle(active: false, pal: pal))
-                // Escape closes the search, as the ✕ and the outside click do.
-                .keyboardShortcut(.cancelAction)
+                .help(t("संकोचय", "Minimize"))
                 Button { onClose() } label: {
                     Text("✕").font(uiFont(14, weight: .bold))
                 }
                 .buttonStyle(PillButtonStyle(active: false, pal: pal))
                 .help(t("पिदधातु", "Close"))
+                // Escape closes the search, as the ✕ and the outside click do.
                 .keyboardShortcut(.cancelAction)
             }
 
@@ -1393,6 +1483,7 @@ struct SearchSheetView: View {
                                 layerId: hit.layerId,
                                 layer: hit.layerEn
                             )
+                            model.openHitSnippet = hit.snippetText
                             onClose()
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {

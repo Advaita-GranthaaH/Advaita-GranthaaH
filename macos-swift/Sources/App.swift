@@ -40,6 +40,13 @@ final class AppModel: ObservableObject {
 
     @Published var showAaPanel: Bool = false
     @Published var showSearchSheet: Bool = false
+    /// The words around the match that was opened, shown at the head of the
+    /// verse so the reader does not have to hunt for it in a long ṭīkā.
+    @Published var openHitSnippet: String?
+
+    /// A search can be minimized to a small floating bar, which stays open
+    /// while the page is used, and comes back on a click.
+    @Published var searchMinimized: Bool = false
     @Published var searchQuery: String = ""
     @Published var searchCurrentBookOnly: Bool = false
     @Published var searchElapsedMs: Double = 0
@@ -100,6 +107,7 @@ final class AppModel: ObservableObject {
         }
         if layer == "Bhashya" { showBhashya = true }
         if layer == "Moola" { showMoola = true }
+        openHitSnippet = nil
 
         // Load every chapter's entries once into one flat, continuous list so the
         // reader can scroll across chapter boundaries without reloading.

@@ -142,6 +142,7 @@ internal fun VerseBlock(
     showMoola: Boolean,
     showBhashya: Boolean,
     sideBySide: Boolean,
+    foundSnippet: String? = null,
     splitFraction: Float = 0.5f,
     onSplitFractionChanged: (Float) -> Unit = {},
     isCollapsed: Boolean,
@@ -309,6 +310,36 @@ internal fun VerseBlock(
                     },
                     tint = textColor.copy(alpha = 0.55f),
                     modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+
+        // Opened from a search: the words that matched sit at the head of the
+        // verse, marked as on paper, so they do not have to be hunted for.
+        if (!foundSnippet.isNullOrBlank()) {
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(accentColor.copy(alpha = 0.06f), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                Text(
+                    text = t(lang, "अन्वेषितम्", "Found"),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    color = accentColor,
+                    modifier = Modifier
+                        .background(accentColor.copy(alpha = 0.14f), RoundedCornerShape(5.dp))
+                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = highlightQueryText(foundSnippet, highlightQuery),
+                    style = scriptureTeekaStyle(fontSize - 2f, lineSpacing),
+                    color = textColor,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

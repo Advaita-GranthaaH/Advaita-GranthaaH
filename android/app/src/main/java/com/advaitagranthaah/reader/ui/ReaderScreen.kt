@@ -247,6 +247,10 @@ fun ReaderScreen(
     // The answer stays while the reader is on the verse it opened, so going
     // back to the search costs one tap and brings the query with it.
     var showResults by remember { mutableStateOf(false) }
+    // The words around the hit that was opened, shown at the head of its verse
+    // so a long ṭīkā does not have to be scrolled to find them.
+    var foundSnippet by remember { mutableStateOf<String?>(null) }
+    var foundSnippetEntryId by remember { mutableStateOf<String?>(null) }
     val showingResults = searchQuery.isNotBlank() && showResults
 
     val listState = remember(book.id) { LazyListState() }
@@ -1194,6 +1198,10 @@ fun ReaderScreen(
                                                 verse.matches.mapNotNull { m ->
                                                     m.layerId.takeIf { it.isNotBlank() }
                                                 }
+                                            foundSnippet = verse.matches
+                                                .firstOrNull { it.layerId.isNotBlank() }?.snippet
+                                                ?: verse.matches.firstOrNull()?.snippet
+                                            foundSnippetEntryId = verse.entry.id
                                             jumpToEntryInChapter(
                                                 chapNum = verse.chapterNumber,
                                                 entryId = verse.entry.id,
@@ -1233,6 +1241,10 @@ fun ReaderScreen(
                                         verse.matches.mapNotNull { m ->
                                             m.layerId.takeIf { it.isNotBlank() }
                                         }
+                                    foundSnippet = verse.matches
+                                        .firstOrNull { it.layerId.isNotBlank() }?.snippet
+                                        ?: verse.matches.firstOrNull()?.snippet
+                                    foundSnippetEntryId = verse.entry.id
                                     jumpToEntryInChapter(
                                         chapNum = verse.chapterNumber,
                                         entryId = verse.entry.id,
@@ -1346,6 +1358,7 @@ fun ReaderScreen(
                                 showMoola = showMoola,
                                 showBhashya = showBhashya,
                                 sideBySide = splitColumns && sideBySide,
+                                foundSnippet = if (entry.id == foundSnippetEntryId) foundSnippet else null,
                                 splitFraction = splitFraction,
                                 onSplitFractionChanged = { splitFraction = it },
                                 isCollapsed = isCollapsed,
