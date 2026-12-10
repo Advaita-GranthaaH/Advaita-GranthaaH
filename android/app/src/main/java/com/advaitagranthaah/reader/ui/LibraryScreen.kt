@@ -213,26 +213,27 @@ fun LibraryScreen(
                     }
                 },
                 actions = {
-                    // Settings is the one entry: the palette button opened the same
-                    // sheet, so it is gone and this menu is the way in.
+                    // Settings took the empty slot the palette left, so it is one
+                    // tap to the sheet as before, and the tour still lands here.
+                    IconButton(
+                        onClick = { showDisplay = true },
+                        modifier = Modifier.tourTarget(TourTargetId.THEME)
+                    ) {
+                        Icon(
+                            Icons.Default.Settings,
+                            contentDescription = t(lang, "विन्यासः", "Settings")
+                        )
+                    }
                     Box {
-                        IconButton(
-                            onClick = { showOverflow = true },
-                            modifier = Modifier.tourTarget(TourTargetId.THEME)
-                        ) {
+                        IconButton(onClick = { showOverflow = true }) {
                             Icon(
                                 Icons.Default.MoreVert,
                                 contentDescription = t(lang, "अधिकम्", "More")
                             )
                         }
                         DropdownMenu(expanded = showOverflow, onDismissRequest = { showOverflow = false }) {
-                            DropdownMenuItem(
-                                text = { Text(t(lang, "विन्यासः", "Settings")) },
-                                leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                                onClick = { showOverflow = false; showDisplay = true }
-                            )
-                            // The interface language, second, named for the language
-                            // it switches to rather than for what it is.
+                            // The interface language, first in the menu and named
+                            // for the language it switches to.
                             val otherLanguage = if (uiLanguage == UiLanguage.SA) {
                                 UiLanguage.EN
                             } else {
