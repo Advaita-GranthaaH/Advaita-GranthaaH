@@ -21,15 +21,17 @@ import re
 import sys
 
 NBSP = "\u00A0"
-VERSE_NUMBER = re.compile(r"॥[ \u00A0]*([०-९0-9]+)[ \u00A0]*॥")
+VERSE_NUMBER = re.compile(r"॥[ \u00A0]*([०-९0-9](?:[\u200C\u200D]?[०-९0-9])*)[ \u00A0]*॥")
+SPACE_AFTER_DANDA_NUMBER = re.compile(r"([।॥])[ \u00A0]+(?=[०-९0-9])")
 SPACE_BEFORE_WESTERN = re.compile(r"[ \u00A0]+(?=[,;|])")
 DANDA = "।॥"
 
-counts = {"verse numbers tightened": 0, "spaces removed before , ; |": 0, "daṇḍa spaces made non-breaking": 0}
+counts = {"verse numbers tightened": 0, "spaces removed after a daṇḍa before a number": 0, "spaces removed before , ; |": 0, "daṇḍa spaces made non-breaking": 0}
 
 
 def fix_text(text: str) -> str:
     text, counts["verse numbers tightened"] = VERSE_NUMBER.subn(r"॥\1॥", text)
+    text, counts["spaces removed after a daṇḍa before a number"] = SPACE_AFTER_DANDA_NUMBER.subn(r"\1", text)
     text, counts["spaces removed before , ; |"] = SPACE_BEFORE_WESTERN.subn("", text)
     out = []
     made = 0
