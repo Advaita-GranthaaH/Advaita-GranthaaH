@@ -14,6 +14,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import com.advaitagranthaah.reader.model.ReadingTheme
 
@@ -46,22 +47,25 @@ private val BaseTypography = Typography()
  * label, a chip and a heading are set in the same face as the page, so the
  * script looks the same everywhere instead of only in the body text.
  */
-fun granthaTypography(uiFamily: FontFamily = UiFontFamily): Typography = Typography(
-    displayLarge = BaseTypography.displayLarge.withDevanagariMetrics().copy(fontFamily = uiFamily),
-    displayMedium = BaseTypography.displayMedium.withDevanagariMetrics().copy(fontFamily = uiFamily),
-    displaySmall = BaseTypography.displaySmall.withDevanagariMetrics().copy(fontFamily = uiFamily),
-    headlineLarge = BaseTypography.headlineLarge.withDevanagariMetrics().copy(fontFamily = uiFamily),
-    headlineMedium = BaseTypography.headlineMedium.withDevanagariMetrics().copy(fontFamily = uiFamily),
-    headlineSmall = BaseTypography.headlineSmall.withDevanagariMetrics().copy(fontFamily = uiFamily),
-    titleLarge = BaseTypography.titleLarge.withDevanagariMetrics().copy(fontFamily = uiFamily),
-    titleMedium = BaseTypography.titleMedium.withDevanagariMetrics().copy(fontFamily = uiFamily),
-    titleSmall = BaseTypography.titleSmall.withDevanagariMetrics().copy(fontFamily = uiFamily),
-    bodyLarge = BaseTypography.bodyLarge.withDevanagariMetrics().copy(fontFamily = uiFamily),
-    bodyMedium = BaseTypography.bodyMedium.withDevanagariMetrics().copy(fontFamily = uiFamily),
-    bodySmall = BaseTypography.bodySmall.withDevanagariMetrics().copy(fontFamily = uiFamily),
-    labelLarge = BaseTypography.labelLarge.withDevanagariMetrics().copy(fontFamily = uiFamily),
-    labelMedium = BaseTypography.labelMedium.withDevanagariMetrics().copy(fontFamily = uiFamily),
-    labelSmall = BaseTypography.labelSmall.withDevanagariMetrics().copy(fontFamily = uiFamily)
+fun granthaTypography(
+    uiFamily: FontFamily = UiFontFamily,
+    scale: Float = 1f
+): Typography = Typography(
+    displayLarge = BaseTypography.displayLarge.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
+    displayMedium = BaseTypography.displayMedium.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
+    displaySmall = BaseTypography.displaySmall.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
+    headlineLarge = BaseTypography.headlineLarge.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
+    headlineMedium = BaseTypography.headlineMedium.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
+    headlineSmall = BaseTypography.headlineSmall.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
+    titleLarge = BaseTypography.titleLarge.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
+    titleMedium = BaseTypography.titleMedium.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
+    titleSmall = BaseTypography.titleSmall.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
+    bodyLarge = BaseTypography.bodyLarge.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
+    bodyMedium = BaseTypography.bodyMedium.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
+    bodySmall = BaseTypography.bodySmall.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
+    labelLarge = BaseTypography.labelLarge.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
+    labelMedium = BaseTypography.labelMedium.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale),
+    labelSmall = BaseTypography.labelSmall.withDevanagariMetrics().copy(fontFamily = uiFamily).uiScaled(scale)
 )
 
 /** The three layers of a verse, sized from the reader's text-size setting. */
@@ -212,6 +216,20 @@ fun readableAccent(accent: Color, scheme: ColorScheme): Color =
         lerp(accent, Color.White, 0.55f)
     } else {
         accent
+    }
+
+/**
+ * The same style at a larger size. Every label, chip and heading grows with its
+ * line height, and the labels that would have cut off on one line wrap onto two.
+ */
+private fun TextStyle.uiScaled(scale: Float): TextStyle =
+    if (scale == 1f) {
+        this
+    } else {
+        copy(
+            fontSize = (fontSize.value * scale).sp,
+            lineHeight = if (lineHeight.isSpecified) (lineHeight.value * scale).sp else lineHeight
+        )
     }
 
 /** One spacing scale for bars, sheets and lists. */

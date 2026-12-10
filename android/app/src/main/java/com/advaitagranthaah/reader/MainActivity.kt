@@ -95,6 +95,7 @@ class MainActivity : ComponentActivity() {
             }
             var tapZonesEnabled by remember { mutableStateOf(repo.getTapZonesEnabled()) }
             var hapticsEnabled by remember { mutableStateOf(repo.getHapticsEnabled()) }
+            var uiScale by remember { mutableFloatStateOf(repo.getUiScale()) }
             var pageAnimationEnabled by remember { mutableStateOf(repo.getPageAnimation()) }
             var volumeKeysEnabled by remember { mutableStateOf(repo.getVolumeKeysEnabled()) }
             var keepScreenOn by remember { mutableStateOf(repo.getKeepScreenOn()) }
@@ -131,7 +132,7 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(LocalUiLanguage provides uiLanguage) {
                 MaterialTheme(
                     colorScheme = colorScheme,
-                    typography = granthaTypography()
+                    typography = granthaTypography(scale = uiScale)
                 ) {
                 var activeBook by remember { mutableStateOf<ScriptureBook?>(null) }
                 var activeBookFile by rememberSaveable { mutableStateOf<String?>(null) }
@@ -211,6 +212,11 @@ class MainActivity : ComponentActivity() {
                             onUiLanguageChanged = { lang ->
                                 uiLanguage = lang
                                 repo.saveUiLanguage(lang.code)
+                            },
+                            uiScale = uiScale,
+                            onUiScaleChanged = { scale ->
+                                uiScale = scale
+                                repo.saveUiScale(scale)
                             },
                             tapZonesEnabled = tapZonesEnabled,
                             onTapZonesEnabledChanged = { enabled ->
@@ -316,6 +322,11 @@ class MainActivity : ComponentActivity() {
                             onUiLanguageChanged = { lang ->
                                 uiLanguage = lang
                                 repo.saveUiLanguage(lang.code)
+                            },
+                            uiScale = uiScale,
+                            onUiScaleChanged = { scale ->
+                                uiScale = scale
+                                repo.saveUiScale(scale)
                             },
                             bookmarks = bookmarks,
                             onBack = {

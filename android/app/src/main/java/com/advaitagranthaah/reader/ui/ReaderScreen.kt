@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import com.advaitagranthaah.reader.data.DEFAULT_FONT_SIZE
 import com.advaitagranthaah.reader.data.DEFAULT_LINE_SPACING
 import com.advaitagranthaah.reader.data.DEFAULT_SEPIA_WARMTH
+import com.advaitagranthaah.reader.data.DEFAULT_UI_SCALE
 import com.advaitagranthaah.reader.data.OrientationLock
 import com.advaitagranthaah.reader.model.BookmarkItem
 import com.advaitagranthaah.reader.model.ReadingTheme
@@ -1294,6 +1295,8 @@ fun ReaderScreen(
             lang = lang,
             uiLanguage = uiLanguage,
             onUiLanguageChanged = onUiLanguageChanged,
+            uiScale = uiScale,
+            onUiScaleChanged = onUiScaleChanged,
             readingTheme = readingTheme,
             onThemeChanged = onThemeChanged,
             sepiaWarmth = sepiaWarmth,
@@ -1485,6 +1488,30 @@ private fun ReaderBookmarksSheet(
             // The language stays here as well as in the three dots: someone who
             // cannot read the Sanskrit labels needs a way to switch without
             // finding the menu first.
+            Spacer(Modifier.height(8.dp))
+            Text(
+                t(
+                    lang,
+                    "अक्षर-विन्यासः : ${(uiScale * 100).toInt()}%",
+                    "Interface text: ${(uiScale * 100).toInt()}%"
+                ),
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(1f, 1.1f, 1.2f).forEach { step ->
+                    AppFilterChip(
+                        selected = kotlin.math.abs(uiScale - step) < 0.01f,
+                        onClick = { onUiScaleChanged(step) },
+                        label = { Text("${(step * 100).toInt()}%") }
+                    )
+                }
+            }
             Spacer(Modifier.height(8.dp))
             Text(
                 t(lang, "भाषा", "Language"),
@@ -1681,6 +1708,8 @@ fun ReadingSettingsSheet(
     lang: UiLanguage,
     uiLanguage: UiLanguage,
     onUiLanguageChanged: (UiLanguage) -> Unit,
+    uiScale: Float = DEFAULT_UI_SCALE,
+    onUiScaleChanged: (Float) -> Unit = {},
     readingTheme: ReadingTheme,
     onThemeChanged: (ReadingTheme) -> Unit,
     sepiaWarmth: Float,

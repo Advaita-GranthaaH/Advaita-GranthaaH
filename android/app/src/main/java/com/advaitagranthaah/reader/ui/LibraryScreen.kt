@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.advaitagranthaah.reader.R
+import com.advaitagranthaah.reader.data.DEFAULT_UI_SCALE
 import com.advaitagranthaah.reader.data.LastReadPosition
 import com.advaitagranthaah.reader.data.OrientationLock
 import com.advaitagranthaah.reader.model.BookmarkItem
@@ -471,7 +472,7 @@ fun LibraryScreen(
 private fun NavLabel(text: String) {
     Text(
         text = text,
-        maxLines = 1,
+        maxLines = 2,
         softWrap = false,
         overflow = TextOverflow.Ellipsis,
         textAlign = TextAlign.Center,
@@ -501,7 +502,8 @@ private fun CollectionTabRow(
                     Text(
                         t(lang, tab.titleSa, tab.titleEn),
                         fontWeight = if (i == index) FontWeight.Bold else FontWeight.Normal,
-                        maxLines = 1
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             )
@@ -542,7 +544,7 @@ private fun CategoryChips(
                     Text(
                         if (cat == "all") t(lang, "सर्वम्", "All")
                         else t(lang, categoryLabelSa(cat), categoryLabelEn(cat)),
-                        maxLines = 1
+                        maxLines = 2
                     )
                 }
             )
@@ -624,14 +626,16 @@ private fun ContinueCard(lang: UiLanguage, item: CatalogItem, chapter: Int, onCl
                     text = t(lang, "अनुवर्त्यताम्", "Continue reading"),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = item.titleSa,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(4.dp))
@@ -683,6 +687,8 @@ private fun GranthaRow(
                     text = item.titleSa,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
                 if (item.teekaNames.isNotEmpty()) {

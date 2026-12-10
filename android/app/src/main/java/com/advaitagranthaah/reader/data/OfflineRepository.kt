@@ -26,6 +26,7 @@ enum class OrientationLock(val code: String) {
     }
 }
 
+const val DEFAULT_UI_SCALE = 1f
 const val DEFAULT_SEPIA_WARMTH = 0.15f
 const val DEFAULT_FONT_SIZE = 18f
 const val DEFAULT_LINE_SPACING = 1.55f
@@ -208,6 +209,11 @@ class OfflineRepository(private val context: Context) {
 
     fun saveAutoHideSeconds(seconds: Int) =
         prefs.edit().putInt("reader_auto_hide_seconds", if (seconds == 3 || seconds == 5) seconds else 0).apply()
+
+    /** 1.0 is the Material scale; the sheet offers a few steps above it. */
+    fun getUiScale(): Float = prefs.getFloat("ui_scale", DEFAULT_UI_SCALE).coerceIn(1f, 1.3f)
+    fun saveUiScale(scale: Float) =
+        prefs.edit().putFloat("ui_scale", scale.coerceIn(1f, 1.3f)).apply()
 
     fun getHapticsEnabled(): Boolean = prefs.getBoolean("haptics", true)
     fun saveHapticsEnabled(enabled: Boolean) =
