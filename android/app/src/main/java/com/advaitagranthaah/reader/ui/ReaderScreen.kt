@@ -1977,11 +1977,8 @@ fun ReadingSettingsSheet(
                 )
             }
             // The interface language and its text size stay here as well as in
-            // the three dots: someone who cannot read the Sanskrit labels needs a
-            // way to switch without finding the menu first.
- someone who
-            // cannot read the Sanskrit labels needs a way to switch without
-            // finding the menu first.
+            // the three dots, so someone who cannot read the Sanskrit labels can
+            // still switch without finding the menu first.
             Spacer(Modifier.height(8.dp))
             Text(
                 t(
