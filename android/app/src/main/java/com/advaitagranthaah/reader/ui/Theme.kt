@@ -11,6 +11,7 @@ import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.dp
@@ -40,7 +41,7 @@ private fun TextStyle.withDevanagariMetrics(): TextStyle = copy(
 
 private val BaseTypography = Typography()
 
-/** Material type scale with Devanagari line metrics and the bundled UI face. */
+/** Material type scale with Devanagari line metrics and the device face. */
 /**
  * The whole interface, in whichever face the reader chose: the device's own
  * (the default, so the app reads like the phone) or the bundled serif. A
@@ -77,7 +78,10 @@ fun scriptureMoolaStyle(
     fontFamily = family,
     fontWeight = FontWeight.SemiBold,
     fontSize = (size + 1f).sp,
-    lineHeight = (size * lineSpacing).sp
+    lineHeight = (size * lineSpacing).sp,
+    // The soft hyphens the reader puts inside a long compound are drawn as
+    // hyphens only while hyphenation is on.
+    hyphens = Hyphens.Auto
 ).withDevanagariMetrics()
 
 fun scriptureProseStyle(
@@ -90,7 +94,8 @@ fun scriptureProseStyle(
         fontFamily = family,
         fontWeight = weight,
         fontSize = size.sp,
-        lineHeight = (size * lineSpacing).sp
+        lineHeight = (size * lineSpacing).sp,
+        hyphens = Hyphens.Auto
     ).withDevanagariMetrics()
 
 fun scriptureTeekaStyle(
@@ -101,7 +106,8 @@ fun scriptureTeekaStyle(
     fontFamily = family,
     fontWeight = FontWeight.Normal,
     fontSize = (size - 1f).sp,
-    lineHeight = (size * (lineSpacing - 0.05f)).sp
+    lineHeight = (size * (lineSpacing - 0.05f)).sp,
+    hyphens = Hyphens.Auto
 ).withDevanagariMetrics()
 
 /** Page and chrome colours for a reading theme, tuned by the sepia warmth. */

@@ -20,15 +20,19 @@ internal fun searchable(text: String): String = text.replace('\u00A0', ' ')
  *
  * A Sanskrit compound can be wider than a whole line, and the line breaker then
  * moves it down whole, stranding the short word before it — `विद्या` ends the
- * line, `न` sits alone on the next one, and the rest of the line is empty. A soft
- * hyphen between two clusters is invisible until the line actually breaks there,
- * and then it prints a hyphen, exactly as English does at a word break. The data
- * is untouched: this is the drawn string only, never the corpus.
+ * line, `न` sits alone on the next one, and the rest of the line is empty.
+ * Between two clusters goes a zero-width space, which the breaker will always
+ * use, and a soft hyphen, which prints a hyphen at such a break exactly as
+ * English does. Both are invisible, and neither reaches the corpus: this is the
+ * drawn string, not the data.
  *
  * Only words longer than the narrowest line get the marks, so ordinary words are
- * never cut.
+ * never cut. Search and highlight are worked out on the plain text and their
+ * offsets carried across, so a query that sits inside a long compound still
+ * lights up.
  */
 private const val BREAKABLE_FROM = 24
+private const val BREAK_MARKS = "\u200B\u00AD"
 
 /**
  * The quotation a bhāṣya or ṭīkā makes of the mantra, in bold as the printed
@@ -36,30 +40,39 @@ private const val BREAKABLE_FROM = 24
  */
 const val BOLD_MANTRA_QUOTES = true
 
-internal fun breakableLongWords(text: String): String {
-    if (text.length < BREAKABLE_FROM) return text
-    val out = StringBuilder(text.length + text.length / 12)
+/** A drawn string, with where every index of the plain text landed in it. */
+private class Decorated(val text: String, val offsets: IntArray) {
+    fun at(index: Int): Int = if (index in offsets.indices) offsets[index] else text.length
+}
+
+private fun decorateLongWords(text: String): Decorated {
+    if (text.length < BREAKABLE_FROM) {
+        return Decorated(text, IntArray(text.length + 1) { it })
+    }
+    val out = StringBuilder(text.length + text.length / 10)
+    val offsets = IntArray(text.length + 1)
     var i = 0
     while (i < text.length) {
         if (text[i].isWhitespace()) {
+            offsets[i] = out.length
             out.append(text[i])
             i++
             continue
         }
         var end = i
         while (end < text.length && !text[end].isWhitespace()) end++
-        if (end - i < BREAKABLE_FROM) {
-            out.append(text, i, end)
-        } else {
-            out.append(text[i])
-            for (k in i + 1 until end) {
-                if (canBreakBefore(text, k)) out.append('\u00AD')
-                out.append(text[k])
-            }
+        offsets[i] = out.length
+        out.append(text[i])
+        val marks = end - i >= BREAKABLE_FROM
+        for (k in i + 1 until end) {
+            if (marks && canBreakBefore(text, k)) out.append(BREAK_MARKS)
+            offsets[k] = out.length
+            out.append(text[k])
         }
         i = end
     }
-    return out.toString()
+    offsets[text.length] = out.length
+    return Decorated(out.toString(), offsets)
 }
 
 /** A consonant that does not hang off the one before it starts a new cluster. */
@@ -82,39 +95,37 @@ fun highlightQueryText(
     // Bhāṣya and ṭīkā only: the mantra they quote is set in bold.
     boldQuotes: Boolean = false
 ): AnnotatedString {
-    val body = breakableLongWords(text)
     val q = searchable(query.trim())
-    val hay = searchable(body)
-    val quoted = if (boldQuotes && BOLD_MANTRA_QUOTES) quoteSpans(body) else emptyList()
-    if (q.isEmpty() || hay.isEmpty()) {
-        if (quoted.isEmpty()) return AnnotatedString(body)
-        return buildAnnotatedString {
-            append(body)
-            for ((start, end) in quoted) {
-                addStyle(SpanStyle(fontWeight = FontWeight.Bold), start, end)
-            }
+    val hay = searchable(text)
+    val hits = ArrayList<Int>()
+    if (q.isNotEmpty() && q.length <= hay.length) {
+        var at = 0
+        while (at < hay.length) {
+            val index = hay.indexOf(q, at, ignoreCase = true)
+            if (index < 0) break
+            hits.add(index)
+            at = index + q.length
         }
     }
+    val quoted = if (boldQuotes && BOLD_MANTRA_QUOTES) quoteSpans(text) else emptyList()
+    if (hits.isEmpty() && quoted.isEmpty()) return AnnotatedString(text)
 
+    val body = decorateLongWords(text)
     return buildAnnotatedString {
-        append(body)
+        append(body.text)
         for ((start, end) in quoted) {
-            addStyle(SpanStyle(fontWeight = FontWeight.Bold), start, end)
+            addStyle(SpanStyle(fontWeight = FontWeight.Bold), body.at(start), body.at(end))
         }
-        var startIndex = 0
-        while (startIndex < hay.length) {
-            val matchIndex = hay.indexOf(q, startIndex = startIndex, ignoreCase = true)
-            if (matchIndex < 0) break
+        for (start in hits) {
             addStyle(
                 style = SpanStyle(
                     background = highlightBg,
                     color = highlightFg,
                     fontWeight = FontWeight.Bold
                 ),
-                start = matchIndex,
-                end = matchIndex + q.length
+                start = body.at(start),
+                end = body.at(start + q.length)
             )
-            startIndex = matchIndex + q.length
         }
     }
 }

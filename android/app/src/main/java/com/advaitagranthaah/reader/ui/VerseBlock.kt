@@ -3,7 +3,10 @@ package com.advaitagranthaah.reader.ui
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -24,14 +27,20 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.abs
 import com.advaitagranthaah.reader.model.TeekaOption
 import com.advaitagranthaah.reader.model.VerseEntry
 
@@ -41,6 +50,15 @@ import com.advaitagranthaah.reader.model.VerseEntry
  * beneath it. Every other action lives in [VerseActionsSheet], opened by a
  * long press on the heading.
  */
+/**
+ * The share each column of side-by-side scripture takes, and the strip of the rule
+ * that answers a finger. Half and half unless the reader drags the rule.
+ */
+private const val MIN_SPLIT = 0.32f
+private const val MAX_SPLIT = 0.68f
+private val COLUMN_GAP = 14.dp
+private val SPLIT_GRIP_ZONE = 36.dp
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun VerseBlock(
@@ -51,6 +69,8 @@ internal fun VerseBlock(
     showMoola: Boolean,
     showBhashya: Boolean,
     sideBySide: Boolean,
+    splitFraction: Float = 0.5f,
+    onSplitFractionChanged: (Float) -> Unit = {},
     isCollapsed: Boolean,
     highlightQuery: String,
     fontSize: Float,
@@ -312,13 +332,87 @@ internal fun VerseBlock(
 
             if (sideBySide && hasBhashyaBlock && activeTeekaItems.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
+                // Half and half to begin with, and the rule between the two
+                // columns is the handle: drag it and every verse follows,
+                // double-tap it and the halves are equal again. It is drawn in
+                // the page's own ink, never in the accent, and only thickens
+                // while a finger is actually on it.
+                val fraction = splitFraction.coerceIn(MIN_SPLIT, MAX_SPLIT)
+                var dragging by remember { mutableStateOf(false) }
+                var lastTapUp by remember { mutableLongStateOf(0L) }
+                val gripWidth by animateFloatAsState(
+                    targetValue = if (dragging) 3f else 1f,
+                    label = "splitGripWidth"
+                )
+                val gripAlpha by animateFloatAsState(
+                    targetValue = if (dragging) 0.42f else 0.16f,
+                    label = "splitGripAlpha"
+                )
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .drawBehind {
+                            val x = size.width * fraction
+                            val bar = gripWidth.dp.toPx()
+                            val tall = if (dragging) 56.dp.toPx() else size.height
+                            drawRoundRect(
+                                color = textColor.copy(alpha = gripAlpha),
+                                topLeft = Offset(x - bar / 2f, (size.height - tall) / 2f),
+                                size = Size(bar, tall),
+                                cornerRadius = CornerRadius(bar, bar)
+                            )
+                        }
+                        .pointerInput(fraction) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                val width = size.width.toFloat().coerceAtLeast(1f)
+                                // Only a touch on the rule itself takes it, so
+                                // a drag over the text still reads the page.
+                                if (abs(down.position.x - width * fraction) >
+                                    SPLIT_GRIP_ZONE.toPx()
+                                ) {
+                                    return@awaitEachGesture
+                                }
+                                down.consume()
+                                var travelled = 0f
+                                var tapped = true
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes
+                                        .firstOrNull { it.id == down.id }
+                                        ?: return@awaitEachGesture
+                                    if (change.pressed) {
+                                        travelled += change.positionChange().x
+                                        if (abs(travelled) > viewConfiguration.touchSlop) {
+                                            tapped = false
+                                            dragging = true
+                                            onSplitFractionChanged(
+                                                (fraction + travelled / width)
+                                                    .coerceIn(MIN_SPLIT, MAX_SPLIT)
+                                            )
+                                        }
+                                        change.consume()
+                                    } else {
+                                        dragging = false
+                                        change.consume()
+                                        if (tapped) {
+                                            if (change.uptimeMillis - lastTapUp < 320L) {
+                                                onSplitFractionChanged(0.5f)
+                                                lastTapUp = 0L
+                                            } else {
+                                                lastTapUp = change.uptimeMillis
+                                            }
+                                        }
+                                        return@awaitEachGesture
+                                    }
+                                }
+                            }
+                        },
                     verticalAlignment = Alignment.Top
                 ) {
-                    ProseBlock(modifier = Modifier.weight(3f))
-                    TeekaBlocks(modifier = Modifier.weight(2f))
+                    ProseBlock(modifier = Modifier.weight(fraction))
+                    Spacer(Modifier.width(COLUMN_GAP))
+                    TeekaBlocks(modifier = Modifier.weight(1f - fraction))
                 }
             } else {
                 if (hasBhashyaBlock) {

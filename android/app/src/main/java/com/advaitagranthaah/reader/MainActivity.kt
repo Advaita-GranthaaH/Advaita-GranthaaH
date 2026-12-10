@@ -32,10 +32,12 @@ import com.advaitagranthaah.reader.data.LastReadPosition
 import com.advaitagranthaah.reader.data.OfflineRepository
 import com.advaitagranthaah.reader.data.OrientationLock
 import com.advaitagranthaah.reader.model.CatalogItem
+import com.advaitagranthaah.reader.model.GlobalSearchHit
 import com.advaitagranthaah.reader.model.ReadingTheme
 import com.advaitagranthaah.reader.model.ScriptureBook
 import com.advaitagranthaah.reader.ui.granthaTypography
 import com.advaitagranthaah.reader.ui.LibraryScreen
+import com.advaitagranthaah.reader.ui.LibraryTab
 import com.advaitagranthaah.reader.ui.LocalUiLanguage
 import com.advaitagranthaah.reader.ui.ReaderScreen
 import com.advaitagranthaah.reader.ui.UiLanguage
@@ -136,6 +138,13 @@ class MainActivity : ComponentActivity() {
                     colorScheme = colorScheme,
                     typography = granthaTypography(scale = uiScale)
                 ) {
+                // The library keeps its tab, its query and the answer to it, so a
+                // grantha opened from a result returns to that same answer.
+                var libraryTab by remember { mutableStateOf(LibraryTab.LIBRARY) }
+                var libraryQuery by remember { mutableStateOf("") }
+                var libraryHits by remember { mutableStateOf<List<GlobalSearchHit>>(emptyList()) }
+                var libraryHitsQuery by remember { mutableStateOf("") }
+
                 var activeBook by remember { mutableStateOf<ScriptureBook?>(null) }
                 var activeBookFile by rememberSaveable { mutableStateOf<String?>(null) }
                 var initialChapter by rememberSaveable { mutableStateOf(1) }
@@ -316,7 +325,17 @@ class MainActivity : ComponentActivity() {
                                     repo.searchAllBooks(catalog, query)
                                 }
                             },
-                            onOpenBook = openBook
+                            onOpenBook = openBook,
+                            tab = libraryTab,
+                            onTabChanged = { libraryTab = it },
+                            query = libraryQuery,
+                            onQueryChanged = { libraryQuery = it },
+                            hits = libraryHits,
+                            hitsQuery = libraryHitsQuery,
+                            onHitsLoaded = { q, found ->
+                                libraryHitsQuery = q
+                                libraryHits = found
+                            }
                         )
                     } else {
                         ReaderScreen(

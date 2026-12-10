@@ -70,7 +70,7 @@ private const val WEBSITE_URL = "https://advaita-granthaah.github.io/"
 private const val GITHUB_URL = "https://github.com/GranthaSangraha/Advaita-GranthaaH"
 
 /** Bottom-bar destinations. Display and overflow are menus, not tabs. */
-private enum class LibraryTab { LIBRARY, BOOKMARKS, SEARCH }
+internal enum class LibraryTab { LIBRARY, BOOKMARKS, SEARCH }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -114,17 +114,23 @@ fun LibraryScreen(
     orientationLock: OrientationLock = OrientationLock.AUTO,
     onOrientationLockChanged: (OrientationLock) -> Unit = {},
     brightness: Float = -1f,
-    onBrightnessChanged: (Float) -> Unit = {}
+    onBrightnessChanged: (Float) -> Unit = {},
+    // The tab, the query and its answer live above this screen, so coming back
+    // from a grantha lands on the same answer instead of an empty field.
+    tab: LibraryTab = LibraryTab.LIBRARY,
+    onTabChanged: (LibraryTab) -> Unit = {},
+    query: String = "",
+    onQueryChanged: (String) -> Unit = {},
+    hits: List<GlobalSearchHit> = emptyList(),
+    hitsQuery: String = "",
+    onHitsLoaded: (String, List<GlobalSearchHit>) -> Unit = {}
 ) {
     val lang = uiLanguage
     val context = LocalContext.current
     val isTablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
 
-    var tab by remember { mutableStateOf(LibraryTab.LIBRARY) }
     var collection by rememberSaveable { mutableStateOf("all") }
     var categoryFilter by rememberSaveable { mutableStateOf("all") }
-    var query by remember { mutableStateOf("") }
-    var globalHits by remember { mutableStateOf<List<GlobalSearchHit>>(emptyList()) }
     var isSearching by remember { mutableStateOf(false) }
     var showOverflow by remember { mutableStateOf(false) }
     var showDisplay by remember { mutableStateOf(false) }
@@ -149,7 +155,7 @@ fun LibraryScreen(
         if (searchFocusTick > 0) runCatching { searchFocus.requestFocus() }
     }
     BackHandler(enabled = showOnboarding) { showOnboarding = false }
-    BackHandler(enabled = tab != LibraryTab.LIBRARY) { tab = LibraryTab.LIBRARY }
+    BackHandler(enabled = tab != LibraryTab.LIBRARY) { onTabChanged(LibraryTab.LIBRARY) }
 
     fun openUrl(url: String) {
         runCatching {
@@ -159,17 +165,26 @@ fun LibraryScreen(
         }
     }
 
-    // Debounced whole-library search, shared by the search tab.
-    LaunchedEffect(query) {
+    // Debounced whole-library search, shared by the search tab. An answer that
+    // is already there for this query is kept, so a return from a grantha costs
+    // nothing: the list is not searched again.
+    LaunchedEffect(query, hitsQuery) {
         val q = query.trim()
         if (q.length < 2) {
-            globalHits = emptyList()
+            if (hits.isNotEmpty()) onHitsLoaded(q, emptyList())
+            isSearching = false
+            return@LaunchedEffect
+        }
+        // Already answered for this query — including "nothing found" — so a
+        // return from a grantha never searches the forty texts again.
+        if (hitsQuery.isNotBlank() && q == hitsQuery.trim()) {
             isSearching = false
             return@LaunchedEffect
         }
         isSearching = true
         delay(220)
-        globalHits = onSearchAll(q)
+        val found = onSearchAll(q)
+        onHitsLoaded(q, found)
         isSearching = false
     }
 
@@ -199,7 +214,7 @@ fun LibraryScreen(
                     // Search is a page reached from the bar now that its tab is
                     // gone, so it needs the way back that system back also gives.
                     if (isSearchTab) {
-                        IconButton(onClick = { tab = LibraryTab.LIBRARY }) {
+                        IconButton(onClick = { onTabChanged(LibraryTab.LIBRARY) }) {
                             Icon(
                                 Icons.Default.Close,
                                 contentDescription = t(lang, "अन्वेषणं पिधेहि", "Close search")
@@ -234,7 +249,7 @@ fun LibraryScreen(
                     // from the collection; settings moved to the third tab.
                     IconButton(
                         onClick = {
-                            tab = LibraryTab.SEARCH
+                            onTabChanged(LibraryTab.SEARCH)
                             searchFocusTick++
                         },
                         modifier = Modifier.tourTarget(TourTargetId.SEARCH)
@@ -318,13 +333,13 @@ fun LibraryScreen(
             NavigationBar {
                 NavigationBarItem(
                     selected = tab == LibraryTab.LIBRARY,
-                    onClick = { tab = LibraryTab.LIBRARY },
+                    onClick = { onTabChanged(LibraryTab.LIBRARY) },
                     icon = { Icon(Icons.Default.MenuBook, contentDescription = null) },
                     label = { NavLabel(t(lang, "ग्रन्थालयः", "Library")) }
                 )
                 NavigationBarItem(
                     selected = tab == LibraryTab.BOOKMARKS,
-                    onClick = { tab = LibraryTab.BOOKMARKS },
+                    onClick = { onTabChanged(LibraryTab.BOOKMARKS) },
                     modifier = Modifier.tourTarget(TourTargetId.BOOKMARK),
                     icon = { Icon(Icons.Default.Bookmark, contentDescription = null) },
                     label = { NavLabel(t(lang, "चिह्नितानि", "Bookmarks")) }
@@ -388,10 +403,10 @@ fun LibraryScreen(
                 LibraryTab.SEARCH -> SearchPane(
                     lang = lang,
                     query = query,
-                    onQueryChange = { query = it },
+                    onQueryChange = onQueryChanged,
                     focusRequester = searchFocus,
                     isSearching = isSearching,
-                    hits = globalHits,
+                    hits = hits,
                     catalogSize = catalog.size,
                     isTablet = isTablet,
                     onOpenHit = { hit ->

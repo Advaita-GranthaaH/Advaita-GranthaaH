@@ -242,6 +242,12 @@ fun ReaderScreen(
 
     var showTabletToc by remember { mutableStateOf(true) }
     var sideBySide by remember(book.id) { mutableStateOf(true) }
+    // Half and half until the reader drags the rule between the columns.
+    var splitFraction by remember { mutableFloatStateOf(0.5f) }
+    // The answer stays while the reader is on the verse it opened, so going
+    // back to the search costs one tap and brings the query with it.
+    var showResults by remember { mutableStateOf(false) }
+    val showingResults = searchQuery.isNotBlank() && showResults
 
     val listState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -670,7 +676,7 @@ fun ReaderScreen(
             activeHighlightQuery = highlightQuery.trim()
         }
         collapsedEntries = collapsedEntries - entryId
-        searchQuery = ""
+        showResults = false
         showSearch = false
         // The global index is resolved in the pending-scroll effect, so the
         // target does not need to name its chapter.
@@ -678,8 +684,8 @@ fun ReaderScreen(
     }
 
 
-    LaunchedEffect(barsVisible, autoHideSeconds, chromeRevealTick, showSearch, searchQuery, showSettingsSheet) {
-        if (barsVisible && autoHideSeconds > 0 && !showSearch && searchQuery.isBlank() && !showSettingsSheet) {
+    LaunchedEffect(barsVisible, autoHideSeconds, chromeRevealTick, showSearch, showingResults, showSettingsSheet) {
+        if (barsVisible && autoHideSeconds > 0 && !showSearch && !showingResults && !showSettingsSheet) {
             delay(autoHideSeconds * 1000L)
             barsVisible = false
         }
@@ -784,10 +790,15 @@ fun ReaderScreen(
                                     tint = textColor
                                 )
                             }
-                            IconButton(onClick = { showSettingsSheet = true }) {
+                            IconButton(
+                                onClick = {
+                                    showSearch = true
+                                    showResults = searchQuery.isNotBlank()
+                                }
+                            ) {
                                 Icon(
-                                    Icons.Default.TextFields,
-                                    contentDescription = t(lang, "पठन-विन्यासः", "Reading settings"),
+                                    Icons.Default.Search,
+                                    contentDescription = t(lang, "ग्रन्थे अन्वेषणम्", "Search in this text"),
                                     tint = textColor
                                 )
                             }
@@ -804,11 +815,13 @@ fun ReaderScreen(
                                     onDismissRequest = { showOverflowMenu = false }
                                 ) {
                                     DropdownMenuItem(
-                                        text = { Text(t(lang, "ग्रन्थे अन्वेषणम्", "Search in this text")) },
-                                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                                        text = { Text(t(lang, "पठन-विन्यासः", "Reading settings")) },
+                                        leadingIcon = {
+                                            Icon(Icons.Default.TextFields, contentDescription = null)
+                                        },
                                         onClick = {
                                             showOverflowMenu = false
-                                            showSearch = true
+                                            showSettingsSheet = true
                                         }
                                     )
                                     DropdownMenuItem(
@@ -857,7 +870,7 @@ fun ReaderScreen(
             },
             bottomBar = {
                 AnimatedVisibility(
-                    visible = barsVisible && searchQuery.isBlank() && entries.isNotEmpty()
+                    visible = barsVisible && !showingResults && entries.isNotEmpty()
                 ) {
                     Surface(color = cardColor, tonalElevation = 4.dp) {
                         Column(modifier = Modifier.fillMaxWidth()) {
@@ -1015,7 +1028,7 @@ fun ReaderScreen(
         ) {
             // Layer toggles are the control actually reached for while reading,
             // so they sit under the bar instead of inside the settings sheet.
-            if (topBarVisible && !showSearch && searchQuery.isBlank()) {
+            if (topBarVisible && !showSearch && !showingResults) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1054,7 +1067,10 @@ fun ReaderScreen(
             if (showSearch) {
                 OutlinedTextField(
                     value = searchQuery,
-                    onValueChange = { searchQuery = it },
+                    onValueChange = {
+                        searchQuery = it
+                        showResults = it.isNotBlank()
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -1070,7 +1086,7 @@ fun ReaderScreen(
                 )
             }
 
-            if (activeHighlightQuery.isNotBlank() && searchQuery.isBlank()) {
+            if (activeHighlightQuery.isNotBlank() && !showingResults) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1092,7 +1108,7 @@ fun ReaderScreen(
                 }
             }
 
-            if (searchQuery.isNotBlank()) {
+            if (showingResults) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1308,6 +1324,8 @@ fun ReaderScreen(
                                 showMoola = showMoola,
                                 showBhashya = showBhashya,
                                 sideBySide = splitColumns && sideBySide,
+                                splitFraction = splitFraction,
+                                onSplitFractionChanged = { splitFraction = it },
                                 isCollapsed = isCollapsed,
                                 highlightQuery = activeHighlightQuery,
                                 fontSize = fontSize,
