@@ -23,7 +23,6 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -220,7 +219,7 @@ fun LibraryScreen(
                     ) {
                         Icon(
                             Icons.Default.Palette,
-                            contentDescription = t(lang, "प्रदर्शनम्", "Display")
+                            contentDescription = t(lang, "प्रदर्शनं विन्यासश्च", "Display and settings")
                         )
                     }
                     Box {
@@ -231,11 +230,6 @@ fun LibraryScreen(
                             )
                         }
                         DropdownMenu(expanded = showOverflow, onDismissRequest = { showOverflow = false }) {
-                            DropdownMenuItem(
-                                text = { Text(t(lang, "विन्यासः", "Settings")) },
-                                leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                                onClick = { showOverflow = false; showDisplay = true }
-                            )
                             DropdownMenuItem(
                                 text = { Text(t(lang, "स्वागत-परिचयः", "Welcome")) },
                                 leadingIcon = {
