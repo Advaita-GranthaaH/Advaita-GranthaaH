@@ -202,6 +202,13 @@ class OfflineRepository(private val context: Context) {
     fun getHideTopBar(): Boolean = prefs.getBoolean("reader_hide_top_bar", false)
     fun saveHideTopBar(hide: Boolean) = prefs.edit().putBoolean("reader_hide_top_bar", hide).apply()
 
+    /** Landscape only: the top bar goes with the bottom one, so a rotated page
+     *  is nothing but text. On by default; portrait keeps its top bar. */
+    fun getLandscapeHideTopBar(): Boolean =
+        prefs.getBoolean("reader_landscape_hide_top_bar", true)
+    fun saveLandscapeHideTopBar(hide: Boolean) =
+        prefs.edit().putBoolean("reader_landscape_hide_top_bar", hide).apply()
+
     fun getAutoHideSeconds(): Int {
         val value = prefs.getInt("reader_auto_hide_seconds", 0)
         return if (value == 3 || value == 5) value else 0

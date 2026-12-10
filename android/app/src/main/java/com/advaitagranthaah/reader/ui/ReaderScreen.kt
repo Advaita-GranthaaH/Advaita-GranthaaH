@@ -1,5 +1,6 @@
 package com.advaitagranthaah.reader.ui
 
+import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
@@ -176,6 +177,8 @@ fun ReaderScreen(
     onKeepScreenOnChanged: (Boolean) -> Unit = {},
     hideTopBar: Boolean = false,
     onHideTopBarChanged: (Boolean) -> Unit = {},
+    landscapeHideTopBar: Boolean = true,
+    onLandscapeHideTopBarChanged: (Boolean) -> Unit = {},
     autoHideSeconds: Int = 0,
     onAutoHideSecondsChanged: (Int) -> Unit = {},
     orientationLock: OrientationLock = OrientationLock.AUTO,
@@ -209,16 +212,22 @@ fun ReaderScreen(
     var pendingScrollEntryId by remember(book.id) { mutableStateOf<String?>(null) }
     var collapsedEntries by remember(book.id) { mutableStateOf(emptySet<String>()) }
 
-    // Reader chrome visibility. `barsVisible` drives the bottom bar (and the
-    // top bar only when Hide top bar is enabled); with the setting off the top
-    // bar is always on screen.
-    var barsVisible by remember(hideTopBar) { mutableStateOf(!hideTopBar) }
-    var chromeRevealTick by remember { mutableIntStateOf(0) }
-    val topBarVisible = !hideTopBar || barsVisible
-
     val config = LocalConfiguration.current
     val isTablet = config.smallestScreenWidthDp >= 600
+    val isLandscape = config.orientation == Configuration.ORIENTATION_LANDSCAPE
     val useTwoPane = isTablet && config.screenWidthDp >= 840
+    // A phone has no room for the contents beside the page, but a landscape one
+    // has room for two columns of scripture, as the tablet shows.
+    val splitColumns = isTablet || (isLandscape && config.screenWidthDp >= 600)
+
+    // Reader chrome visibility. `barsVisible` drives the bottom bar. The top bar
+    // follows it when Hide top bar is on, and in landscape too unless that
+    // switch is off, so a rotated page is nothing but text.
+    val topBarFades = hideTopBar || (landscapeHideTopBar && isLandscape)
+    var barsVisible by remember(topBarFades) { mutableStateOf(!topBarFades) }
+    var chromeRevealTick by remember { mutableIntStateOf(0) }
+    val topBarVisible = !topBarFades || barsVisible
+
     var showTabletToc by remember { mutableStateOf(true) }
     var sideBySide by remember(book.id) { mutableStateOf(true) }
 
@@ -764,7 +773,7 @@ fun ReaderScreen(
                                             showBookmarksSheet = true
                                         }
                                     )
-                                    if (useTwoPane) {
+                                    if (splitColumns) {
                                         DropdownMenuItem(
                                             text = {
                                                 Text(
@@ -1189,7 +1198,7 @@ fun ReaderScreen(
                                 enabledTeekas = enabledTeekas,
                                 showMoola = showMoola,
                                 showBhashya = showBhashya,
-                                sideBySide = useTwoPane && sideBySide,
+                                sideBySide = splitColumns && sideBySide,
                                 isCollapsed = isCollapsed,
                                 highlightQuery = activeHighlightQuery,
                                 fontSize = fontSize,
@@ -1319,6 +1328,8 @@ fun ReaderScreen(
             onKeepScreenOnChanged = onKeepScreenOnChanged,
             hideTopBar = hideTopBar,
             onHideTopBarChanged = onHideTopBarChanged,
+            landscapeHideTopBar = landscapeHideTopBar,
+            onLandscapeHideTopBarChanged = onLandscapeHideTopBarChanged,
             autoHideSeconds = autoHideSeconds,
             onAutoHideSecondsChanged = onAutoHideSecondsChanged,
             orientationLock = orientationLock,
@@ -1331,7 +1342,7 @@ fun ReaderScreen(
                 enabledTeekas = enabledTeekas,
                 teekaOptions = teekaOptions,
                 sideBySide = sideBySide,
-                useTwoPane = useTwoPane,
+                useTwoPane = splitColumns,
                 proseLabelSa = book.proseLabelSa.ifBlank { "श्रीशाङ्करभाष्यम्" }
             ),
             onLayersChanged = { updated ->
@@ -1685,6 +1696,8 @@ fun ReadingSettingsSheet(
     onKeepScreenOnChanged: (Boolean) -> Unit,
     hideTopBar: Boolean,
     onHideTopBarChanged: (Boolean) -> Unit,
+    landscapeHideTopBar: Boolean = true,
+    onLandscapeHideTopBarChanged: (Boolean) -> Unit = {},
     autoHideSeconds: Int,
     onAutoHideSecondsChanged: (Int) -> Unit,
     orientationLock: OrientationLock,
@@ -1868,6 +1881,15 @@ fun ReadingSettingsSheet(
                 label = t(lang, "शीर्ष-पट्टिकां लोपय", "Hide top bar"),
                 checked = hideTopBar,
                 onCheckedChange = onHideTopBarChanged
+            )
+            SettingsSwitchRow(
+                label = t(
+                    lang,
+                    "स्थलाकृतौ शीर्ष-पट्टिका अपि लोपय",
+                    "In landscape hide the top bar too"
+                ),
+                checked = landscapeHideTopBar,
+                onCheckedChange = onLandscapeHideTopBarChanged
             )
             Text(
                 t(

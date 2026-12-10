@@ -100,6 +100,7 @@ class MainActivity : ComponentActivity() {
             var volumeKeysEnabled by remember { mutableStateOf(repo.getVolumeKeysEnabled()) }
             var keepScreenOn by remember { mutableStateOf(repo.getKeepScreenOn()) }
             var hideTopBar by remember { mutableStateOf(repo.getHideTopBar()) }
+            var landscapeHideTopBar by remember { mutableStateOf(repo.getLandscapeHideTopBar()) }
             var autoHideSeconds by remember { mutableIntStateOf(repo.getAutoHideSeconds()) }
             var orientationLock by remember { mutableStateOf(repo.getOrientationLock()) }
             var brightness by remember { mutableFloatStateOf(repo.getBrightness()) }
@@ -248,6 +249,11 @@ class MainActivity : ComponentActivity() {
                                 hideTopBar = hide
                                 repo.saveHideTopBar(hide)
                             },
+                            landscapeHideTopBar = landscapeHideTopBar,
+                            onLandscapeHideTopBarChanged = { hide ->
+                                landscapeHideTopBar = hide
+                                repo.saveLandscapeHideTopBar(hide)
+                            },
                             autoHideSeconds = autoHideSeconds,
                             onAutoHideSecondsChanged = { seconds ->
                                 autoHideSeconds = seconds
@@ -388,6 +394,11 @@ class MainActivity : ComponentActivity() {
                             onHideTopBarChanged = { hide ->
                                 hideTopBar = hide
                                 repo.saveHideTopBar(hide)
+                            },
+                            landscapeHideTopBar = landscapeHideTopBar,
+                            onLandscapeHideTopBarChanged = { hide ->
+                                landscapeHideTopBar = hide
+                                repo.saveLandscapeHideTopBar(hide)
                             },
                             autoHideSeconds = autoHideSeconds,
                             onAutoHideSecondsChanged = { seconds ->
