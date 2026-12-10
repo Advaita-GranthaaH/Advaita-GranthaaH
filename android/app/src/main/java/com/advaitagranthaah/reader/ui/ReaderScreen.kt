@@ -153,6 +153,8 @@ fun ReaderScreen(
     readingTheme: ReadingTheme,
     uiLanguage: UiLanguage,
     onUiLanguageChanged: (UiLanguage) -> Unit,
+    uiScale: Float = DEFAULT_UI_SCALE,
+    onUiScaleChanged: (Float) -> Unit = {},
     bookmarks: List<BookmarkItem>,
     onBack: () -> Unit,
     onChapterChanged: (Int) -> Unit,
