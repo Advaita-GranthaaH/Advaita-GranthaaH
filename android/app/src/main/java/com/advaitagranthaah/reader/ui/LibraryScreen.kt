@@ -92,7 +92,7 @@ fun LibraryScreen(
     onSepiaWarmthChanged: (Float) -> Unit,
     onRemoveBookmark: (BookmarkItem) -> Unit,
     onSearchAll: suspend (String) -> List<GlobalSearchHit>,
-    onOpenBook: (CatalogItem, Int, String?, String?) -> Unit,
+    onOpenBook: (CatalogItem, Int, String?, String?, String?) -> Unit,
     onFontSizeChanged: (Float) -> Unit = {},
     onLineSpacingChanged: (Float) -> Unit = {},
     tapZonesEnabled: Boolean = true,
@@ -381,9 +381,9 @@ fun LibraryScreen(
                         continueItem = lastReadItem,
                         continueTarget = lastRead,
                         onContinue = { item, chapter, entryId ->
-                            onOpenBook(item, chapter, entryId, null)
+                            onOpenBook(item, chapter, entryId, null, null)
                         },
-                        onOpen = { item -> onOpenBook(item, 1, null, null) },
+                        onOpen = { item -> onOpenBook(item, 1, null, null, null) },
                         firstRowTarget = Modifier.tourTarget(TourTargetId.FIRST_BOOK)
                     )
                 }
@@ -394,7 +394,7 @@ fun LibraryScreen(
                     isTablet = isTablet,
                     onOpen = { bm ->
                         catalog.find { it.id == bm.bookId }?.let { book ->
-                            onOpenBook(book, bm.chapterNumber, bm.entryId, null)
+                            onOpenBook(book, bm.chapterNumber, bm.entryId, null, null)
                         }
                     },
                     onRemove = onRemoveBookmark
@@ -410,7 +410,13 @@ fun LibraryScreen(
                     catalogSize = catalog.size,
                     isTablet = isTablet,
                     onOpenHit = { hit ->
-                        onOpenBook(hit.catalogItem, hit.chapterNumber, hit.entry.id, query.trim())
+                        onOpenBook(
+                            hit.catalogItem,
+                            hit.chapterNumber,
+                            hit.entry.id,
+                            query.trim(),
+                            matchTeekaId(hit.entry, query)
+                        )
                     }
                 )
             }

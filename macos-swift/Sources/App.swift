@@ -43,10 +43,22 @@ final class AppModel: ObservableObject {
     /// The words around the match that was opened, shown at the head of the
     /// verse so the reader does not have to hunt for it in a long ṭīkā.
     @Published var openHitSnippet: String?
+    /// The paragraph of the verse the match sits in, so the page opens there.
+    @Published var hitScrollTarget: String?
+    /// The verse and chunk that hold the words that were opened.
+    @Published var openHitEntryId: String?
+    @Published var hitChunkId: String?
 
     /// A search can be minimized to a small floating bar, which stays open
     /// while the page is used, and comes back on a click.
     @Published var searchMinimized: Bool = false
+
+    /// Opening the search from anywhere brings it back, even if it was
+    /// minimized, so the icon in the bar always shows the answer.
+    func openSearch() {
+        searchMinimized = false
+        showSearchSheet = true
+    }
     @Published var searchQuery: String = ""
     @Published var searchCurrentBookOnly: Bool = false
     @Published var searchElapsedMs: Double = 0
@@ -108,6 +120,32 @@ final class AppModel: ObservableObject {
         if layer == "Bhashya" { showBhashya = true }
         if layer == "Moola" { showMoola = true }
         openHitSnippet = nil
+        hitScrollTarget = nil
+        hitChunkId = nil
+        openHitEntryId = nil
+        // Where in the verse it is: the paragraph holding the match.
+        let entry = flatEntries.first {
+            $0.chapterNumber == (chapter ?? 1) && $0.entry.entryIndex == entryIndex
+        }?.entry
+        if let entry {
+            openHitEntryId = entry.entryId
+            let layerText: String
+            if layer == "Moola" {
+                layerText = entry.moola
+            } else if layer == "Bhashya" {
+                layerText = entry.bhashya
+            } else if let layerId {
+                layerText = entry.teekas[layerId] ?? ""
+            } else {
+                layerText = ""
+            }
+            let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !layerText.isEmpty, let found = DevaSearch.ranges(in: layerText, query: query).first {
+                let prefix = (layerText as NSString).substring(to: found.location)
+                let paragraph = prefix.components(separatedBy: "\n\n").count - 1
+                hitScrollTarget = "hit-\(entry.entryId)-\(paragraph)-0"
+            }
+        }
 
         // Load every chapter's entries once into one flat, continuous list so the
         // reader can scroll across chapter boundaries without reloading.
@@ -878,7 +916,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func openSearchMenu(_ sender: Any?) {
-        model?.showSearchSheet = true
+        model?.openSearch()
     }
 
     @objc private func toggleKeyWindowFullScreen(_ sender: Any?) {
@@ -1015,7 +1053,7 @@ struct AdvaitaGranthaaHApp: App {
             }
             CommandGroup(after: .textEditing) {
                 Button(t("अन्वेषणम्", "Find")) {
-                    model.showSearchSheet = true
+                    model.openSearch()
                 }
                 .keyboardShortcut("f", modifiers: .command)
             }

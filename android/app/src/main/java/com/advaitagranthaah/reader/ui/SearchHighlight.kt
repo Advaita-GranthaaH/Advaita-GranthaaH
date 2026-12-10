@@ -130,6 +130,15 @@ fun highlightQueryText(
     }
 }
 
+/** The ṭīkā a query sits in, so opening a hit can show that ṭīkā. */
+fun matchTeekaId(entry: VerseEntry, rawQuery: String): String? {
+    val q = searchable(rawQuery.trim())
+    if (q.isEmpty()) return null
+    return entry.teekas.entries.firstOrNull { (_, text) ->
+        searchable(text).contains(q, ignoreCase = true)
+    }?.key
+}
+
 /**
  * The text a bhāṣya or ṭīkā quotes with ‘…’ — the mantra or sūtra words, which
  * the printed editions set in bold.

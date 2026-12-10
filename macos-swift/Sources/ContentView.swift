@@ -114,34 +114,42 @@ struct RootView: View {
         .onExitCommand {
             if model.showAaPanel { model.showAaPanel = false }
         }
-        .overlay(alignment: .bottomTrailing) {
+        .overlay(alignment: .bottom) {
             if model.showSearchSheet {
                 if model.searchMinimized {
-                    // Minimized: a small bar that stays open when the page is
-                    // clicked, and brings the answer back on a click.
-                    HStack(spacing: 8) {
-                        Image(systemName: "magnifyingglass")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(pal.accent)
-                        Text(model.searchHits.isEmpty
-                             ? t("अन्वेषणम्", "Search")
-                             : "\(num(model.searchHits.count)) · \(model.searchQuery)")
-                            .font(uiFont(12, weight: .semibold))
-                            .foregroundColor(pal.text)
-                            .lineLimit(1)
-                        Button { model.showSearchSheet = false } label: {
-                            Text("✕").font(uiFont(11, weight: .bold))
+                    // Minimized: a small bar against the right edge, above the
+                    // page footer. It stays when the page is clicked and comes
+                    // back on a click, or from the search icon in the bar.
+                    HStack(spacing: 0) {
+                        Spacer(minLength: 0)
+                        HStack(spacing: 8) {
+                            Image(systemName: "magnifyingglass")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(pal.accent)
+                            Text(model.searchHits.isEmpty
+                                 ? t("अन्वेषणम्", "Search")
+                                 : "\(num(model.searchHits.count)) · \(model.searchQuery)")
+                                .font(uiFont(12, weight: .semibold))
+                                .foregroundColor(pal.text)
+                                .lineLimit(1)
+                            Button {
+                                model.showSearchSheet = false
+                                model.searchMinimized = false
+                            } label: {
+                                Text("✕").font(uiFont(11, weight: .bold))
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundColor(pal.muted)
                         }
-                        .buttonStyle(.plain)
-                        .foregroundColor(pal.muted)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(pal.card)
+                        .cornerRadius(10)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(pal.border, lineWidth: 1))
+                        .onTapGesture { model.searchMinimized = false }
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(pal.card)
-                    .cornerRadius(10)
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(pal.border, lineWidth: 1))
-                    .padding(12)
-                    .onTapGesture { model.searchMinimized = false }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 56)
                 } else {
                     ZStack {
                         // A click outside closes the search, unless it was
@@ -215,7 +223,7 @@ struct LibraryView: View {
                     .buttonStyle(PillButtonStyle(active: model.tourStep == 5, pal: pal))
                 }
                 Button {
-                    model.showSearchSheet = true
+                    model.openSearch()
                     model.showAaPanel = false
                 } label: {
                     Image(systemName: "magnifyingglass")
@@ -673,7 +681,7 @@ struct ReaderView: View {
                 viewGroup(book: book)
                     .help(t("दर्शनीयांशं चिनुत", "Choose what to show"))
 
-                Button { model.showSearchSheet = true; model.showAaPanel = false } label: {
+                Button { model.openSearch(); model.showAaPanel = false } label: {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 13, weight: .semibold))
                 }
@@ -938,6 +946,16 @@ struct ReaderView: View {
                             if let target, target >= 0, target < model.flatEntries.count {
                                 suppressScrollFollowing()
                                 proxy.scrollTo(target, anchor: .top)
+                            }
+                            // A moment later the verse is laid out, so the
+                            // paragraph that matched can be brought to the
+                            // middle of the page.
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                                if let hit = model.hitChunkId ?? model.hitScrollTarget {
+                                    withAnimation(.easeInOut(duration: 0.2)) {
+                                        proxy.scrollTo(hit, anchor: .center)
+                                    }
+                                }
                             }
                         }
                         .onChange(of: model.flatEntries) { _ in
@@ -1210,6 +1228,7 @@ struct EntryCardView: View {
                 .foregroundColor(pal.accent)
             ChunkedDevaText(
                 text: entry.bhashya,
+                entryId: entry.entryId,
                 fontSize: fontSize,
                 lineSpacing: lineSpacing,
                 pal: pal
@@ -1229,6 +1248,7 @@ struct EntryCardView: View {
                 .foregroundColor(pal.accent)
             ChunkedDevaText(
                 text: teekaText,
+                entryId: entry.entryId,
                 fontSize: fontSize,
                 lineSpacing: lineSpacing,
                 pal: pal
@@ -1274,40 +1294,37 @@ func marked(_ raw: String, query: String, pal: AppPalette) -> Text {
 struct ChunkedDevaText: View {
     @EnvironmentObject var model: AppModel
     let text: String
+    let entryId: String
     let fontSize: CGFloat
     let lineSpacing: CGFloat
     let pal: AppPalette
 
-    private var chunks: [String] {
-        // Fast path for short strings
-        if text.count <= 2000 { return [text] }
-
-        var result: [String] = []
+    private var chunks: [(paragraph: Int, text: String)] {
+        var result: [(Int, String)] = []
         let paragraphs = text.components(separatedBy: "\n\n")
-        for para in paragraphs {
-            if para.count <= 2000 {
-                result.append(para)
+        for (paragraph, raw) in paragraphs.enumerated() {
+            if raw.count <= 2000 {
+                result.append((paragraph, raw))
                 continue
             }
-            for line in para.components(separatedBy: "\n") {
+            for line in raw.components(separatedBy: "\n") {
                 if line.count <= 2000 {
-                    result.append(line)
+                    result.append((paragraph, line))
                     continue
                 }
-                // Split very long single-line paragraphs on danda boundaries
                 var current = ""
                 let parts = line.components(separatedBy: "। ")
                 for (i, part) in parts.enumerated() {
                     let piece = (i < parts.count - 1) ? (part + "।") : part
                     if current.count + piece.count > 1800 && !current.isEmpty {
-                        result.append(current)
+                        result.append((paragraph, current))
                         current = piece
                     } else {
                         current = current.isEmpty ? piece : (current + " " + piece)
                     }
                 }
                 if !current.isEmpty {
-                    result.append(current)
+                    result.append((paragraph, current))
                 }
             }
         }
@@ -1316,11 +1333,21 @@ struct ChunkedDevaText: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: lineSpacing + 6) {
-            ForEach(Array(chunks.enumerated()), id: \.offset) { _, chunk in
-                marked(DevaBreak.breakable(chunk), query: model.searchQuery, pal: pal)
+            ForEach(Array(chunks.enumerated()), id: \.offset) { index, chunk in
+                marked(DevaBreak.breakable(chunk.text), query: model.searchQuery, pal: pal)
                     .font(devaFont(fontSize))
                     .lineSpacing(lineSpacing)
                     .textSelection(.enabled)
+                    .id("hit-\(entryId)-\(index)")
+                    // The verse that was opened reports the chunk its match is
+                    // in, and the page scrolls to it.
+                    .onAppear {
+                        guard model.openHitEntryId == entryId else { return }
+                        guard model.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).count >= 2 else { return }
+                        guard !DevaSearch.ranges(in: chunk.text, query: model.searchQuery).isEmpty else { return }
+                        let id = "hit-\(entryId)-\(index)"
+                        if model.hitChunkId == nil { model.hitChunkId = id }
+                    }
             }
         }
     }

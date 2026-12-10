@@ -158,6 +158,7 @@ fun ReaderScreen(
     initialChapter: Int,
     initialEntryId: String? = null,
     initialHighlightQuery: String? = null,
+    initialTeekaId: String? = null,
     fontSize: Float,
     sepiaWarmth: Float,
     lineSpacing: Float,
@@ -196,7 +197,7 @@ fun ReaderScreen(
     brightness: Float = -1f,
     onBrightnessChanged: (Float) -> Unit = {},
     onSearchAll: (suspend (String) -> List<GlobalSearchHit>)? = null,
-    onOpenBook: ((CatalogItem, Int, String?, String?) -> Unit)? = null,
+    onOpenBook: ((CatalogItem, Int, String?, String?, String?) -> Unit)? = null,
     onPageTurnHandlerChanged: (((Boolean) -> Unit)?) -> Unit = {}
 ) {
     val lang = uiLanguage
@@ -204,13 +205,19 @@ fun ReaderScreen(
     var showBhashya by remember { mutableStateOf(true) }
 
     val teekaOptions = remember(book.id) { book.teekaOptions }
-    var enabledTeekas by remember(book.id) {
+    var enabledTeekas by remember(book.id, initialTeekaId) {
         val defaultTeeka = when {
             teekaOptions.isEmpty() -> emptySet()
             book.id == "brahmasutra" && teekaOptions.any { it.id == "RP" } -> setOf("RP")
             else -> setOf(teekaOptions.first().id)
         }
-        mutableStateOf(defaultTeeka)
+        // A grantha opened from a search shows the ṭīkā the words were found
+        // in, which may not be the one this book usually opens with.
+        val wanted = initialTeekaId
+        mutableStateOf(
+            if (wanted != null && teekaOptions.any { it.id == wanted }) defaultTeeka + wanted
+            else defaultTeeka
+        )
     }
 
     var showSettingsSheet by remember { mutableStateOf(false) }
@@ -1218,7 +1225,10 @@ fun ReaderScreen(
                                                 group.item,
                                                 verse.chapterNumber,
                                                 verse.entry.id,
-                                                searchQuery
+                                                searchQuery,
+                                                verse.matches.firstOrNull {
+                                                    it.layerId.isNotBlank()
+                                                }?.layerId
                                             )
                                         }
                                     }
