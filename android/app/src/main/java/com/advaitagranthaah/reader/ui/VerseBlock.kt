@@ -86,15 +86,20 @@ private fun ScriptureText(
         modifier = modifier.drawWithContent {
             drawContent()
             val result = layout ?: return@drawWithContent
+            val firstBaseline = result.firstBaseline
+            if (firstBaseline.isNaN()) return@drawWithContent
             val shown = text.text
             for (line in 0 until result.lineCount) {
                 val end = result.getLineEnd(line, visibleEnd = true)
                 if (!breaksWord(shown, end)) continue
+                // Every line has the same height, so its baseline is the first
+                // line's, moved down by as many line tops.
+                val baseline = result.getLineTop(line) + firstBaseline
                 drawText(
                     textLayoutResult = hyphen,
                     topLeft = Offset(
                         result.getLineRight(line) + 1.dp.toPx(),
-                        result.getLineBaseline(line) - hyphen.firstBaseline
+                        baseline - hyphen.firstBaseline
                     )
                 )
             }
