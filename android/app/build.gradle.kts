@@ -16,6 +16,9 @@ android {
         targetSdk = 35
         versionCode = appVersionCode
         versionName = appVersionName
+        // The launcher label comes through here so a side-by-side build can
+        // rename itself without a second app_name resource.
+        manifestPlaceholders["appLabel"] = "@string/app_name"
     }
 
     base {
@@ -44,10 +47,21 @@ android {
                 "proguard-rules.pro"
             )
         }
+        // Alpha is the next version, built the way a release is — minified and
+        // shrunk, so its size on a phone is the real size — but signed with
+        // the debug key, so it installs beside the stable app with no keystore.
+        create("alpha") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".alpha"
+            versionNameSuffix = "-alpha"
+            manifestPlaceholders["appLabel"] = "Advaita GranthaaH Alpha"
+            signingConfig = signingConfigs.getByName("debug")
+        }
         create("beta") {
             initWith(getByName("release"))
             applicationIdSuffix = ".beta"
             versionNameSuffix = "-beta"
+            manifestPlaceholders["appLabel"] = "Advaita GranthaaH Beta"
             resValue("string", "app_name", "Advaita GranthaaH Beta")
         }
     }

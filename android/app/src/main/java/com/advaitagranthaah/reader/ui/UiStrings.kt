@@ -22,7 +22,7 @@ fun t(lang: UiLanguage, sa: String, en: String): String =
     if (lang == UiLanguage.EN) en else sa
 
 fun themeLabel(lang: UiLanguage, theme: ReadingTheme): String = when (theme) {
-    ReadingTheme.SYSTEM -> t(lang, "स्वतः", "System")
+    ReadingTheme.SYSTEM -> t(lang, "स्वतः", "Auto")
     ReadingTheme.SEPIA -> t(lang, "पत्रम्", "Sepia")
     ReadingTheme.LIGHT -> t(lang, "शुक्लम्", "Light")
     ReadingTheme.DARK -> t(lang, "रात्रिः", "Dark")

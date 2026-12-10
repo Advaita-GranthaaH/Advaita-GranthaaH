@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.WindowManager
@@ -17,32 +19,30 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Typography
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.PlatformTextStyle
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.advaitagranthaah.reader.data.LastReadPosition
 import com.advaitagranthaah.reader.data.OfflineRepository
 import com.advaitagranthaah.reader.data.OrientationLock
+import com.advaitagranthaah.reader.model.CatalogItem
+import com.advaitagranthaah.reader.model.GlobalSearchHit
 import com.advaitagranthaah.reader.model.ReadingTheme
 import com.advaitagranthaah.reader.model.ScriptureBook
-import com.advaitagranthaah.reader.ui.HomeScreen
+import com.advaitagranthaah.reader.ui.granthaTypography
+import com.advaitagranthaah.reader.ui.LibraryScreen
+import com.advaitagranthaah.reader.ui.LibraryTab
 import com.advaitagranthaah.reader.ui.LocalUiLanguage
 import com.advaitagranthaah.reader.ui.ReaderScreen
 import com.advaitagranthaah.reader.ui.UiLanguage
+import com.advaitagranthaah.reader.ui.granthaColorScheme
+import com.advaitagranthaah.reader.ui.resolveReadingTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -74,6 +74,16 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val repo = OfflineRepository(applicationContext)
 
+        // Paint the window with the saved page colour before Compose's first
+        // frame, so opening in Sepia or Dark does not flash a white window.
+        val savedTheme = repo.getTheme()
+        val systemIsDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        val pageTheme = resolveReadingTheme(savedTheme, systemIsDark)
+        window.setBackgroundDrawable(
+            ColorDrawable(granthaColorScheme(pageTheme, repo.getSepiaWarmth()).background.toArgb())
+        )
+
         setContent {
             val scope = rememberCoroutineScope()
             val catalog = remember { repo.loadCatalog() }
@@ -87,88 +97,30 @@ class MainActivity : ComponentActivity() {
                 mutableStateOf(if (repo.getUiLanguage() == "en") UiLanguage.EN else UiLanguage.SA)
             }
             var tapZonesEnabled by remember { mutableStateOf(repo.getTapZonesEnabled()) }
+            var hapticsEnabled by remember { mutableStateOf(repo.getHapticsEnabled()) }
+            var uiScale by remember { mutableFloatStateOf(repo.getUiScale()) }
             var pageAnimationEnabled by remember { mutableStateOf(repo.getPageAnimation()) }
             var volumeKeysEnabled by remember { mutableStateOf(repo.getVolumeKeysEnabled()) }
             var keepScreenOn by remember { mutableStateOf(repo.getKeepScreenOn()) }
             var hideTopBar by remember { mutableStateOf(repo.getHideTopBar()) }
+            var landscapeHideTopBar by remember { mutableStateOf(repo.getLandscapeHideTopBar()) }
             var autoHideSeconds by remember { mutableIntStateOf(repo.getAutoHideSeconds()) }
             var orientationLock by remember { mutableStateOf(repo.getOrientationLock()) }
             var brightness by remember { mutableFloatStateOf(repo.getBrightness()) }
-            val isSystemDark = isSystemInDarkTheme()
-            val effectiveTheme = when (readingTheme) {
-                ReadingTheme.SYSTEM -> if (isSystemDark) ReadingTheme.DARK else ReadingTheme.LIGHT
-                else -> readingTheme
-            }
+            // Auto (the default) follows the device's light or dark mode.
+            val effectiveTheme = resolveReadingTheme(readingTheme, isSystemInDarkTheme())
 
-            val colorScheme = when (effectiveTheme) {
-                ReadingTheme.SYSTEM, ReadingTheme.LIGHT -> {
-                    lightColorScheme(
-                        primary = Color(0xFF7B3F00),
-                        onPrimary = Color.White,
-                        primaryContainer = Color(0xFFF5E6D3),
-                        onPrimaryContainer = Color(0xFF3E1F05),
-                        secondaryContainer = Color(0xFFEDE4D8),
-                        onSecondaryContainer = Color(0xFF1A1C1E),
-                        background = Color(0xFFF8F9FA),
-                        onBackground = Color(0xFF1A1C1E),
-                        surface = Color(0xFFFFFFFF),
-                        onSurface = Color(0xFF1A1C1E),
-                        surfaceVariant = Color(0xFFECEEF1),
-                        onSurfaceVariant = Color(0xFF49454F),
-                        surfaceContainerLow = Color(0xFFFFFFFF),
-                        surfaceContainer = Color(0xFFF3F4F6),
-                        surfaceContainerHigh = Color(0xFFECEEF1)
-                    )
-                }
-                ReadingTheme.SEPIA -> {
-                    val bg = lerp(Color(0xFFF6EFE2), Color(0xFFD3BE97), sepiaWarmth)
-                    val surf = lerp(Color(0xFFFCF8F0), Color(0xFFDFCCA8), sepiaWarmth)
-                    val surfHigh = lerp(Color(0xFFEDE4D3), Color(0xFFCBB68E), sepiaWarmth)
-                    lightColorScheme(
-                        primary = Color(0xFF8B4513),
-                        onPrimary = Color.White,
-                        primaryContainer = lerp(Color(0xFFF3E2C7), Color(0xFFD8BE92), sepiaWarmth),
-                        onPrimaryContainer = Color(0xFF3E1F05),
-                        secondaryContainer = lerp(Color(0xFFEBD9BD), Color(0xFFCDB489), sepiaWarmth),
-                        onSecondaryContainer = Color(0xFF2B2118),
-                        background = bg,
-                        onBackground = Color(0xFF2B2118),
-                        surface = surf,
-                        onSurface = Color(0xFF2B2118),
-                        surfaceVariant = surfHigh,
-                        onSurfaceVariant = Color(0xFF5D4B3B),
-                        surfaceContainerLow = surf,
-                        surfaceContainer = surf,
-                        surfaceContainerHigh = surfHigh,
-                        outline = Color(0xFF9C8671)
-                    )
-                }
-                ReadingTheme.DARK -> {
-                    darkColorScheme(
-                        primary = Color(0xFFE0A96D),
-                        onPrimary = Color(0xFF2B1700),
-                        primaryContainer = Color(0xFF4A2E14),
-                        onPrimaryContainer = Color(0xFFF5DEC3),
-                        secondaryContainer = Color(0xFF35281C),
-                        onSecondaryContainer = Color(0xFFE6E1D6),
-                        background = Color(0xFF121212),
-                        onBackground = Color(0xFFE6E1D6),
-                        surface = Color(0xFF1E1E1E),
-                        onSurface = Color(0xFFE6E1D6),
-                        surfaceVariant = Color(0xFF2A2A2A),
-                        onSurfaceVariant = Color(0xFFB8B0A2),
-                        surfaceContainerLow = Color(0xFF1A1A1A),
-                        surfaceContainer = Color(0xFF1E1E1E),
-                        surfaceContainerHigh = Color(0xFF282828),
-                        outline = Color(0xFF5A534A)
-                    )
-                }
-            }
+            val colorScheme = granthaColorScheme(effectiveTheme, sepiaWarmth)
 
             val view = LocalView.current
             if (!view.isInEditMode) {
                 SideEffect {
                     val window = view.context.findActivity()?.window ?: return@SideEffect
+                    // The window stays behind the sheets and in the recents
+                    // thumbnail, so it follows the page colour, not the chrome.
+                    window.setBackgroundDrawable(
+                        ColorDrawable(colorScheme.background.toArgb())
+                    )
                     @Suppress("DEPRECATION")
                     window.statusBarColor = colorScheme.surface.toArgb()
                     @Suppress("DEPRECATION")
@@ -184,8 +136,15 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(LocalUiLanguage provides uiLanguage) {
                 MaterialTheme(
                     colorScheme = colorScheme,
-                    typography = DevanagariTypography
+                    typography = granthaTypography(scale = uiScale)
                 ) {
+                // The library keeps its tab, its query and the answer to it, so a
+                // grantha opened from a result returns to that same answer.
+                var libraryTab by remember { mutableStateOf(LibraryTab.LIBRARY) }
+                var libraryQuery by remember { mutableStateOf("") }
+                var libraryHits by remember { mutableStateOf<List<GlobalSearchHit>>(emptyList()) }
+                var libraryHitsQuery by remember { mutableStateOf("") }
+
                 var activeBook by remember { mutableStateOf<ScriptureBook?>(null) }
                 var activeBookFile by rememberSaveable { mutableStateOf<String?>(null) }
                 var initialChapter by rememberSaveable { mutableStateOf(1) }
@@ -208,6 +167,26 @@ class MainActivity : ComponentActivity() {
                     activeBook = null
                     activeBookFile = null
                 }
+
+                // Opening a grantha from anywhere: the library, or a hit in
+                // another grantha while reading one.
+                val openBook: (CatalogItem, Int, String?, String?) -> Unit =
+                    { item, chapterNum, entryId, highlightQuery ->
+                        if (!isLoadingBook) {
+                            isLoadingBook = true
+                            scope.launch {
+                                val loaded = withContext(Dispatchers.IO) { repo.loadBook(item.file) }
+                                if (loaded != null) {
+                                    initialChapter = chapterNum
+                                    initialEntryId = entryId
+                                    initialHighlightQuery = highlightQuery
+                                    activeBookFile = item.file
+                                    activeBook = loaded
+                                }
+                                isLoadingBook = false
+                            }
+                        }
+                    }
 
                 Box(modifier = Modifier.fillMaxSize()) {
                     val currentBook = activeBook
@@ -252,7 +231,7 @@ class MainActivity : ComponentActivity() {
                     }
 
                     if (currentBook == null) {
-                        HomeScreen(
+                        LibraryScreen(
                             catalog = catalog,
                             bookmarks = bookmarks,
                             lastRead = lastRead,
@@ -265,10 +244,20 @@ class MainActivity : ComponentActivity() {
                                 uiLanguage = lang
                                 repo.saveUiLanguage(lang.code)
                             },
+                            uiScale = uiScale,
+                            onUiScaleChanged = { scale ->
+                                uiScale = scale
+                                repo.saveUiScale(scale)
+                            },
                             tapZonesEnabled = tapZonesEnabled,
                             onTapZonesEnabledChanged = { enabled ->
                                 tapZonesEnabled = enabled
                                 repo.saveTapZonesEnabled(enabled)
+                            },
+                            hapticsEnabled = hapticsEnabled,
+                            onHapticsEnabledChanged = { enabled ->
+                                hapticsEnabled = enabled
+                                repo.saveHapticsEnabled(enabled)
                             },
                             pageAnimationEnabled = pageAnimationEnabled,
                             onPageAnimationEnabledChanged = { enabled ->
@@ -289,6 +278,11 @@ class MainActivity : ComponentActivity() {
                             onHideTopBarChanged = { hide ->
                                 hideTopBar = hide
                                 repo.saveHideTopBar(hide)
+                            },
+                            landscapeHideTopBar = landscapeHideTopBar,
+                            onLandscapeHideTopBarChanged = { hide ->
+                                landscapeHideTopBar = hide
+                                repo.saveLandscapeHideTopBar(hide)
                             },
                             autoHideSeconds = autoHideSeconds,
                             onAutoHideSecondsChanged = { seconds ->
@@ -331,23 +325,16 @@ class MainActivity : ComponentActivity() {
                                     repo.searchAllBooks(catalog, query)
                                 }
                             },
-                            onOpenBook = { item, chapterNum, entryId, highlightQuery ->
-                                if (!isLoadingBook) {
-                                    isLoadingBook = true
-                                    scope.launch {
-                                        val loaded = withContext(Dispatchers.IO) {
-                                            repo.loadBook(item.file)
-                                        }
-                                        if (loaded != null) {
-                                            initialChapter = chapterNum
-                                            initialEntryId = entryId
-                                            initialHighlightQuery = highlightQuery
-                                            activeBookFile = item.file
-                                            activeBook = loaded
-                                        }
-                                        isLoadingBook = false
-                                    }
-                                }
+                            onOpenBook = openBook,
+                            tab = libraryTab,
+                            onTabChanged = { libraryTab = it },
+                            query = libraryQuery,
+                            onQueryChanged = { libraryQuery = it },
+                            hits = libraryHits,
+                            hitsQuery = libraryHitsQuery,
+                            onHitsLoaded = { q, found ->
+                                libraryHitsQuery = q
+                                libraryHits = found
                             }
                         )
                     } else {
@@ -364,6 +351,11 @@ class MainActivity : ComponentActivity() {
                             onUiLanguageChanged = { lang ->
                                 uiLanguage = lang
                                 repo.saveUiLanguage(lang.code)
+                            },
+                            uiScale = uiScale,
+                            onUiScaleChanged = { scale ->
+                                uiScale = scale
+                                repo.saveUiScale(scale)
                             },
                             bookmarks = bookmarks,
                             onBack = {
@@ -401,6 +393,11 @@ class MainActivity : ComponentActivity() {
                                 tapZonesEnabled = enabled
                                 repo.saveTapZonesEnabled(enabled)
                             },
+                            hapticsEnabled = hapticsEnabled,
+                            onHapticsEnabledChanged = { enabled ->
+                                hapticsEnabled = enabled
+                                repo.saveHapticsEnabled(enabled)
+                            },
                             pageAnimationEnabled = pageAnimationEnabled,
                             onPageAnimationEnabledChanged = { enabled ->
                                 pageAnimationEnabled = enabled
@@ -421,6 +418,11 @@ class MainActivity : ComponentActivity() {
                                 hideTopBar = hide
                                 repo.saveHideTopBar(hide)
                             },
+                            landscapeHideTopBar = landscapeHideTopBar,
+                            onLandscapeHideTopBarChanged = { hide ->
+                                landscapeHideTopBar = hide
+                                repo.saveLandscapeHideTopBar(hide)
+                            },
                             autoHideSeconds = autoHideSeconds,
                             onAutoHideSecondsChanged = { seconds ->
                                 autoHideSeconds = seconds
@@ -438,7 +440,13 @@ class MainActivity : ComponentActivity() {
                             },
                             onPageTurnHandlerChanged = { handler ->
                                 readerPageTurn = handler
-                            }
+                            },
+                            onSearchAll = { query ->
+                                withContext(Dispatchers.IO) {
+                                    repo.searchAllBooks(catalog, query)
+                                }
+                            },
+                            onOpenBook = openBook
                         )
                     }
 
@@ -446,7 +454,7 @@ class MainActivity : ComponentActivity() {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.25f))
+                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
                                 .clickable(enabled = false) {},
                             contentAlignment = Alignment.Center
                         ) {
@@ -469,32 +477,4 @@ private fun Context.findActivity(): Activity? {
     return null
 }
 
-private val DevanagariPlatformStyle = PlatformTextStyle(includeFontPadding = true)
-private val DevanagariLineHeightStyle = LineHeightStyle(
-    alignment = LineHeightStyle.Alignment.Center,
-    trim = LineHeightStyle.Trim.None
-)
 
-private fun TextStyle.withDevanagariMetrics(): TextStyle = copy(
-    platformStyle = DevanagariPlatformStyle,
-    lineHeightStyle = DevanagariLineHeightStyle
-)
-
-private val BaseTypography = Typography()
-private val DevanagariTypography = Typography(
-    displayLarge = BaseTypography.displayLarge.withDevanagariMetrics(),
-    displayMedium = BaseTypography.displayMedium.withDevanagariMetrics(),
-    displaySmall = BaseTypography.displaySmall.withDevanagariMetrics(),
-    headlineLarge = BaseTypography.headlineLarge.withDevanagariMetrics(),
-    headlineMedium = BaseTypography.headlineMedium.withDevanagariMetrics(),
-    headlineSmall = BaseTypography.headlineSmall.withDevanagariMetrics(),
-    titleLarge = BaseTypography.titleLarge.withDevanagariMetrics(),
-    titleMedium = BaseTypography.titleMedium.withDevanagariMetrics(),
-    titleSmall = BaseTypography.titleSmall.withDevanagariMetrics(),
-    bodyLarge = BaseTypography.bodyLarge.withDevanagariMetrics(),
-    bodyMedium = BaseTypography.bodyMedium.withDevanagariMetrics(),
-    bodySmall = BaseTypography.bodySmall.withDevanagariMetrics(),
-    labelLarge = BaseTypography.labelLarge.withDevanagariMetrics(),
-    labelMedium = BaseTypography.labelMedium.withDevanagariMetrics(),
-    labelSmall = BaseTypography.labelSmall.withDevanagariMetrics(),
-)

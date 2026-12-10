@@ -9,6 +9,7 @@ import com.advaitagranthaah.reader.model.ReadingTheme
 import com.advaitagranthaah.reader.model.ScriptureBook
 import com.advaitagranthaah.reader.model.TeekaOption
 import com.advaitagranthaah.reader.model.VerseEntry
+import com.advaitagranthaah.reader.ui.searchable
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
@@ -25,6 +26,7 @@ enum class OrientationLock(val code: String) {
     }
 }
 
+const val DEFAULT_UI_SCALE = 1f
 const val DEFAULT_SEPIA_WARMTH = 0.15f
 const val DEFAULT_FONT_SIZE = 18f
 const val DEFAULT_LINE_SPACING = 1.55f
@@ -151,23 +153,22 @@ class OfflineRepository(private val context: Context) {
         }
     }
 
-    fun searchAllBooks(catalog: List<CatalogItem>, rawQuery: String, maxResults: Int = 80): List<GlobalSearchHit> {
+    fun searchAllBooks(catalog: List<CatalogItem>, rawQuery: String): List<GlobalSearchHit> {
         val query = rawQuery.trim()
         if (query.length < 2) return emptyList()
-        val hits = ArrayList<GlobalSearchHit>(maxResults)
+        val hits = ArrayList<GlobalSearchHit>()
         for (item in catalog) {
             val book = loadBook(item.file) ?: continue
             for (ch in book.chapters) {
                 for (entry in ch.entries) {
-                    val matched = entry.moola.contains(query, ignoreCase = true) ||
-                        entry.bhashya.contains(query, ignoreCase = true) ||
-                        entry.teeka.contains(query, ignoreCase = true) ||
-                        entry.teekas.values.any { it.contains(query, ignoreCase = true) } ||
-                        entry.heading.contains(query, ignoreCase = true) ||
-                        entry.adhikarana.contains(query, ignoreCase = true)
+                    val matched = searchable(entry.moola).contains(query, ignoreCase = true) ||
+                        searchable(entry.bhashya).contains(query, ignoreCase = true) ||
+                        searchable(entry.teeka).contains(query, ignoreCase = true) ||
+                        entry.teekas.values.any { searchable(it).contains(query, ignoreCase = true) } ||
+                        searchable(entry.heading).contains(query, ignoreCase = true) ||
+                        searchable(entry.adhikarana).contains(query, ignoreCase = true)
                     if (matched) {
                         hits.add(GlobalSearchHit(item, ch.number, ch.titleSa, entry))
-                        if (hits.size >= maxResults) return hits
                     }
                 }
             }
@@ -201,6 +202,13 @@ class OfflineRepository(private val context: Context) {
     fun getHideTopBar(): Boolean = prefs.getBoolean("reader_hide_top_bar", false)
     fun saveHideTopBar(hide: Boolean) = prefs.edit().putBoolean("reader_hide_top_bar", hide).apply()
 
+    /** Landscape only: the top bar goes with the bottom one, so a rotated page
+     *  is nothing but text. On by default; portrait keeps its top bar. */
+    fun getLandscapeHideTopBar(): Boolean =
+        prefs.getBoolean("reader_landscape_hide_top_bar", true)
+    fun saveLandscapeHideTopBar(hide: Boolean) =
+        prefs.edit().putBoolean("reader_landscape_hide_top_bar", hide).apply()
+
     fun getAutoHideSeconds(): Int {
         val value = prefs.getInt("reader_auto_hide_seconds", 0)
         return if (value == 3 || value == 5) value else 0
@@ -208,6 +216,15 @@ class OfflineRepository(private val context: Context) {
 
     fun saveAutoHideSeconds(seconds: Int) =
         prefs.edit().putInt("reader_auto_hide_seconds", if (seconds == 3 || seconds == 5) seconds else 0).apply()
+
+    /** 1.0 is the Material scale; the sheet offers a few steps above it. */
+    fun getUiScale(): Float = prefs.getFloat("ui_scale", DEFAULT_UI_SCALE).coerceIn(1f, 1.3f)
+    fun saveUiScale(scale: Float) =
+        prefs.edit().putFloat("ui_scale", scale.coerceIn(1f, 1.3f)).apply()
+
+    fun getHapticsEnabled(): Boolean = prefs.getBoolean("haptics", true)
+    fun saveHapticsEnabled(enabled: Boolean) =
+        prefs.edit().putBoolean("haptics", enabled).apply()
 
     fun getTapZonesEnabled(): Boolean = prefs.getBoolean("reader_tap_zones", true)
     fun saveTapZonesEnabled(enabled: Boolean) =
