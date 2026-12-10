@@ -195,6 +195,18 @@ fun LibraryScreen(
     Scaffold(
         topBar = {
             TopAppBar(
+                navigationIcon = {
+                    // Search is a page reached from the bar now that its tab is
+                    // gone, so it needs the way back that system back also gives.
+                    if (isSearchTab) {
+                        IconButton(onClick = { tab = LibraryTab.LIBRARY }) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = t(lang, "अन्वेषणं पिधेहि", "Close search")
+                            )
+                        }
+                    }
+                },
                 title = {
                     Column {
                         Text(
@@ -218,15 +230,18 @@ fun LibraryScreen(
                     }
                 },
                 actions = {
-                    // Settings took the empty slot the palette left, so it is one
-                    // tap to the sheet as before, and the tour still lands here.
+                    // Search took the slot settings left, so a query is one tap
+                    // from the collection; settings moved to the third tab.
                     IconButton(
-                        onClick = { showDisplay = true },
-                        modifier = Modifier.tourTarget(TourTargetId.THEME)
+                        onClick = {
+                            tab = LibraryTab.SEARCH
+                            searchFocusTick++
+                        },
+                        modifier = Modifier.tourTarget(TourTargetId.SEARCH)
                     ) {
                         Icon(
-                            Icons.Default.Settings,
-                            contentDescription = t(lang, "विन्यासः", "Settings")
+                            Icons.Default.Search,
+                            contentDescription = t(lang, "अन्वेषणम्", "Search")
                         )
                     }
                     Box {
@@ -315,14 +330,13 @@ fun LibraryScreen(
                     label = { NavLabel(t(lang, "चिह्नितानि", "Bookmarks")) }
                 )
                 NavigationBarItem(
-                    selected = tab == LibraryTab.SEARCH,
-                    modifier = Modifier.tourTarget(TourTargetId.SEARCH),
-                    onClick = {
-                        tab = LibraryTab.SEARCH
-                        searchFocusTick++
-                    },
-                    icon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    label = { NavLabel(t(lang, "अन्वेषणम्", "Search")) }
+                    // विन्यासः is a sheet, not a place of its own, so nothing
+                    // is marked while it is open.
+                    selected = false,
+                    modifier = Modifier.tourTarget(TourTargetId.THEME),
+                    onClick = { showDisplay = true },
+                    icon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                    label = { NavLabel(t(lang, "विन्यासः", "Settings")) }
                 )
             }
         }
