@@ -70,7 +70,7 @@ private const val WEBSITE_URL = "https://advaita-granthaah.github.io/"
 private const val GITHUB_URL = "https://github.com/GranthaSangraha/Advaita-GranthaaH"
 
 /** Bottom-bar destinations. Display and overflow are menus, not tabs. */
-internal enum class LibraryTab { LIBRARY, BOOKMARKS, SEARCH }
+enum class LibraryTab { LIBRARY, BOOKMARKS, SEARCH }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -123,7 +123,7 @@ fun LibraryScreen(
     onQueryChanged: (String) -> Unit = {},
     hits: List<GlobalSearchHit> = emptyList(),
     hitsQuery: String = "",
-    onHitsLoaded: (String, List<GlobalSearchHit>) -> Unit = {}
+    onHitsLoaded: (String, List<GlobalSearchHit>) -> Unit = { _, _ -> }
 ) {
     val lang = uiLanguage
     val context = LocalContext.current
