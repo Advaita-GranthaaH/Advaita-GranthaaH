@@ -386,6 +386,8 @@ fun LibraryScreen(
     if (showDisplay) {
         ReadingSettingsSheet(
             lang = lang,
+            uiLanguage = uiLanguage,
+            onUiLanguageChanged = onUiLanguageChanged,
             readingTheme = readingTheme,
             onThemeChanged = onThemeChanged,
             sepiaWarmth = sepiaWarmth,

@@ -1292,6 +1292,8 @@ fun ReaderScreen(
     if (showSettingsSheet) {
         ReadingSettingsSheet(
             lang = lang,
+            uiLanguage = uiLanguage,
+            onUiLanguageChanged = onUiLanguageChanged,
             readingTheme = readingTheme,
             onThemeChanged = onThemeChanged,
             sepiaWarmth = sepiaWarmth,
@@ -1480,7 +1482,30 @@ private fun ReaderBookmarksSheet(
                         }
                     }
                 }
-                Spacer(Modifier.height(20.dp))
+            // The language stays here as well as in the three dots: someone who
+            // cannot read the Sanskrit labels needs a way to switch without
+            // finding the menu first.
+            Spacer(Modifier.height(8.dp))
+            Text(
+                t(lang, "भाषा", "Language"),
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                UiLanguage.entries.forEach { choice ->
+                    AppFilterChip(
+                        selected = uiLanguage == choice,
+                        onClick = { onUiLanguageChanged(choice) },
+                        label = { Text(choice.label) }
+                    )
+                }
+            }
+            Spacer(Modifier.height(20.dp))
             }
         }
     }
@@ -1654,6 +1679,8 @@ data class ReaderLayersState(
 @Composable
 fun ReadingSettingsSheet(
     lang: UiLanguage,
+    uiLanguage: UiLanguage,
+    onUiLanguageChanged: (UiLanguage) -> Unit,
     readingTheme: ReadingTheme,
     onThemeChanged: (ReadingTheme) -> Unit,
     sepiaWarmth: Float,
