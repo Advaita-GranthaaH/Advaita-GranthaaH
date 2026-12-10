@@ -57,6 +57,10 @@ private func tourSteps() -> [(title: String, desc: String)] {
 struct RootView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.colorScheme) var systemScheme
+    /// Where the minimized search sits and the drag in hand. Kept in the model
+    /// so a window change does not lose it.
+    var barPosition: CGSize { model.searchBarPosition }
+    var barDragging: CGSize { model.searchBarDragging }
 
     var pal: AppPalette {
         AppPalette.resolve(mode: model.prefs.themeMode, warmth: model.prefs.sepiaWarmth, systemScheme: systemScheme)
@@ -114,14 +118,13 @@ struct RootView: View {
         .onExitCommand {
             if model.showAaPanel { model.showAaPanel = false }
         }
-        .overlay(alignment: .bottom) {
+        .overlay(alignment: .topLeading) {
             if model.showSearchSheet {
                 if model.searchMinimized {
-                    // Minimized: a small bar against the right edge, above the
-                    // page footer. It stays when the page is clicked and comes
-                    // back on a click, or from the search icon in the bar.
+                    // Minimized: a small bar at the top left, which can be
+                    // dragged where it suits. It stays when the page is
+                    // clicked, and comes back on a click or from the icon.
                     HStack(spacing: 0) {
-                        Spacer(minLength: 0)
                         HStack(spacing: 8) {
                             Image(systemName: "magnifyingglass")
                                 .font(.system(size: 12, weight: .semibold))
@@ -148,8 +151,23 @@ struct RootView: View {
                         .overlay(RoundedRectangle(cornerRadius: 10).stroke(pal.border, lineWidth: 1))
                         .onTapGesture { model.searchMinimized = false }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 56)
+                    .offset(
+                        x: 16 + barPosition.width + barDragging.width,
+                        y: 60 + barPosition.height + barDragging.height
+                    )
+                    .simultaneousGesture(
+                        DragGesture()
+                            .onChanged { value in
+                                model.searchBarDragging = value.translation
+                            }
+                            .onEnded { value in
+                                model.searchBarPosition = CGSize(
+                                    width: model.searchBarPosition.width + value.translation.width,
+                                    height: model.searchBarPosition.height + value.translation.height
+                                )
+                                model.searchBarDragging = .zero
+                            }
+                    )
                 } else {
                     ZStack {
                         // A click outside closes the search, unless it was
@@ -1171,29 +1189,8 @@ struct EntryCardView: View {
                 .buttonStyle(PillButtonStyle(active: isBookmarked, pal: pal))
             }
 
-            if isActive, let snippet = model.openHitSnippet, !snippet.isEmpty {
-                HStack(alignment: .top, spacing: 8) {
-                    Text(t("अन्वेषितम्", "Found"))
-                        .font(uiFont(10, weight: .semibold))
-                        .foregroundColor(pal.accent)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 1)
-                        .background(pal.accentSoft)
-                        .cornerRadius(5)
-                    marked(snippet, query: model.searchQuery, pal: pal)
-                        .font(devaFont(14))
-                        .foregroundColor(pal.text)
-                        .lineLimit(3)
-                }
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(pal.bg)
-                .cornerRadius(10)
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(pal.accent.opacity(0.4), lineWidth: 1))
-            }
-
             if showMoola && !entry.moola.isEmpty {
-                marked(DevaBreak.breakable(entry.moola), query: model.searchQuery, pal: pal)
+                marked(entry.moola, query: model.searchQuery, pal: pal)
                     .font(devaFont(fontSize * 1.15, weight: .semibold))
                     .lineSpacing(lineSpacing)
                     .textSelection(.enabled)
@@ -1275,18 +1272,23 @@ func marked(_ raw: String, query: String, pal: AppPalette) -> Text {
 
     var out = AttributedString()
     var cursor = 0
+    func plain(_ text: String) {
+        // The break marks are put in after the match is found, never before,
+        // or they would split the very word being marked.
+        out += AttributedString(DevaBreak.breakable(text))
+    }
     for found in ranges {
         if found.location > cursor {
-            out += AttributedString(ns.substring(with: NSRange(location: cursor, length: found.location - cursor)))
+            plain(ns.substring(with: NSRange(location: cursor, length: found.location - cursor)))
         }
-        var hit = AttributedString(ns.substring(with: found))
+        var hit = AttributedString(DevaBreak.breakable(ns.substring(with: found)))
         hit.backgroundColor = Color(red: 1.0, green: 0.92, blue: 0.23)
         hit.foregroundColor = Color(red: 0.10, green: 0.07, blue: 0.04)
         out += hit
         cursor = found.location + found.length
     }
     if cursor < ns.length {
-        out += AttributedString(ns.substring(from: cursor))
+        plain(ns.substring(from: cursor))
     }
     return Text(out)
 }
@@ -1334,7 +1336,7 @@ struct ChunkedDevaText: View {
     var body: some View {
         VStack(alignment: .leading, spacing: lineSpacing + 6) {
             ForEach(Array(chunks.enumerated()), id: \.offset) { index, chunk in
-                marked(DevaBreak.breakable(chunk.text), query: model.searchQuery, pal: pal)
+                marked(chunk.text, query: model.searchQuery, pal: pal)
                     .font(devaFont(fontSize))
                     .lineSpacing(lineSpacing)
                     .textSelection(.enabled)

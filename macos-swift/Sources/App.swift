@@ -53,6 +53,10 @@ final class AppModel: ObservableObject {
     /// while the page is used, and comes back on a click.
     @Published var searchMinimized: Bool = false
 
+    /// Where the reader has dragged the minimized search.
+    @Published var searchBarPosition: CGSize = .zero
+    @Published var searchBarDragging: CGSize = .zero
+
     /// Opening the search from anywhere brings it back, even if it was
     /// minimized, so the icon in the bar always shows the answer.
     func openSearch() {
