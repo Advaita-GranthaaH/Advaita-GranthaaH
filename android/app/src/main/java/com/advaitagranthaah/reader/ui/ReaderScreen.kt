@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -249,7 +249,7 @@ fun ReaderScreen(
     var showResults by remember { mutableStateOf(false) }
     val showingResults = searchQuery.isNotBlank() && showResults
 
-    val listState = rememberLazyListState()
+    val listState = remember(book.id) { LazyListState() }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
@@ -398,7 +398,7 @@ fun ReaderScreen(
 
     // Initial position: the saved verse if any, otherwise the start of the
     // initial chapter.
-    LaunchedEffect(Unit) {
+    LaunchedEffect(book.id, initialEntryId, initialChapter) {
         val targetIndex = if (initialEntryId != null) {
             flatEntries.indexOfFirst { it.entry.id == initialEntryId }
         } else {
@@ -1189,7 +1189,19 @@ fun ReaderScreen(
                                     textColor = textColor,
                                     onClick = {
                                         val open = onOpenBook
-                                        if (open != null) {
+                                        if (group.item.id == book.id || open == null) {
+                                            jumpToEntryInChapter(
+                                                chapNum = verse.chapterNumber,
+                                                entryId = verse.entry.id,
+                                                highlightQuery = searchQuery
+                                            )
+                                        } else {
+                                            // Another grantha: close the answer
+                                            // so the verse it names is what
+                                            // comes up.
+                                            showResults = false
+                                            showSearch = false
+                                            activeHighlightQuery = searchQuery
                                             open(
                                                 group.item,
                                                 verse.chapterNumber,

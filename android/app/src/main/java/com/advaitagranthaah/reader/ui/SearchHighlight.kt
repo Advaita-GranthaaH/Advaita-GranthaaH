@@ -108,8 +108,8 @@ fun highlightQueryText(
         }
     }
     val quoted = if (boldQuotes && BOLD_MANTRA_QUOTES) quoteSpans(text) else emptyList()
-    if (hits.isEmpty() && quoted.isEmpty()) return AnnotatedString(text)
-
+    // Always drawn through the decoration, even with no query and no quotation,
+    // so a paragraph whose compound is wider than the line still gets its marks.
     val body = decorateLongWords(text)
     return buildAnnotatedString {
         append(body.text)

@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -36,7 +37,12 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,9 +57,65 @@ import com.advaitagranthaah.reader.model.VerseEntry
  * long press on the heading.
  */
 /**
+ * One layer of the page, with the hyphen a printed book sets where a line breaks
+ * inside a long compound.
+ *
+ * The platform draws no hyphen of its own for that break, so it is drawn here:
+ * wherever a line ends on one of the marks the reader put in a long compound, a
+ * hyphen follows the last word, in the text's own colour and on its baseline.
+ * Nothing in the text, the JSON or the database changes — only the page.
+ */
+@Composable
+private fun ScriptureText(
+    text: AnnotatedString,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val measurer = rememberTextMeasurer()
+    val hyphenStyle = remember(style, color) { style.copy(color = color) }
+    val hyphen = remember(measurer, hyphenStyle) {
+        measurer.measure(AnnotatedString(BREAK_HYPHEN), hyphenStyle)
+    }
+    Text(
+        text = text,
+        style = style,
+        color = color,
+        onTextLayout = { layout = it },
+        modifier = modifier.drawWithContent {
+            drawContent()
+            val result = layout ?: return@drawWithContent
+            val shown = text.text
+            for (line in 0 until result.lineCount) {
+                val end = result.getLineEnd(line, visibleEnd = true)
+                if (!breaksWord(shown, end)) continue
+                drawText(
+                    textLayoutResult = hyphen,
+                    topLeft = Offset(
+                        result.getLineRight(line) + 1.dp.toPx(),
+                        result.getLineBaseline(line) - hyphen.firstBaseline
+                    )
+                )
+            }
+        }
+    )
+}
+
+/** True when a line ends on a break mark inside a long compound. */
+private fun breaksWord(text: String, end: Int): Boolean {
+    if (end <= 0 || end >= text.length) return false
+    return text[end] in BREAK_MARKS || text[end - 1] in BREAK_MARKS
+}
+
+/**
  * The share each column of side-by-side scripture takes, and the strip of the rule
  * that answers a finger. Half and half unless the reader drags the rule.
  */
+/** What the reader puts inside a long compound, and what the page prints then. */
+private const val BREAK_MARKS = "\u200B\u00AD"
+private const val BREAK_HYPHEN = "\u2010"
+
 private const val MIN_SPLIT = 0.32f
 private const val MAX_SPLIT = 0.68f
 private val COLUMN_GAP = 14.dp
@@ -242,7 +304,7 @@ internal fun VerseBlock(
 
         if (showMoola && entry.moola.isNotBlank()) {
             Spacer(Modifier.height(10.dp))
-            Text(
+            ScriptureText(
                 text = highlightQueryText(entry.moola, highlightQuery),
                 style = scriptureMoolaStyle(fontSize, lineSpacing),
                 color = textColor,
@@ -285,7 +347,7 @@ internal fun VerseBlock(
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(Modifier.height(4.dp))
-                    Text(
+                    ScriptureText(
                         text = highlightQueryText(entry.bhashya, highlightQuery, boldQuotes = true),
                         style = scriptureProseStyle(fontSize, lineSpacing),
                         color = textColor
@@ -319,7 +381,7 @@ internal fun VerseBlock(
                                     fontWeight = FontWeight.Bold
                                 )
                                 Spacer(Modifier.height(4.dp))
-                                Text(
+                                ScriptureText(
                                     text = highlightQueryText(teekaText, highlightQuery, boldQuotes = true),
                                     style = scriptureTeekaStyle(fontSize, lineSpacing),
                                     color = textColor.copy(alpha = 0.9f)
@@ -338,6 +400,7 @@ internal fun VerseBlock(
                 // the page's own ink, never in the accent, and only thickens
                 // while a finger is actually on it.
                 val fraction = splitFraction.coerceIn(MIN_SPLIT, MAX_SPLIT)
+                val liveFraction by rememberUpdatedState(fraction)
                 var dragging by remember { mutableStateOf(false) }
                 var lastTapUp by remember { mutableLongStateOf(0L) }
                 val gripWidth by animateFloatAsState(
@@ -362,13 +425,14 @@ internal fun VerseBlock(
                                 cornerRadius = CornerRadius(bar, bar)
                             )
                         }
-                        .pointerInput(fraction) {
+                        .pointerInput(Unit) {
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
                                 val width = size.width.toFloat().coerceAtLeast(1f)
+                                val start = liveFraction
                                 // Only a touch on the rule itself takes it, so
                                 // a drag over the text still reads the page.
-                                if (abs(down.position.x - width * fraction) >
+                                if (abs(down.position.x - width * start) >
                                     SPLIT_GRIP_ZONE.toPx()
                                 ) {
                                     return@awaitEachGesture
@@ -387,7 +451,7 @@ internal fun VerseBlock(
                                             tapped = false
                                             dragging = true
                                             onSplitFractionChanged(
-                                                (fraction + travelled / width)
+                                                (start + travelled / width)
                                                     .coerceIn(MIN_SPLIT, MAX_SPLIT)
                                             )
                                         }
