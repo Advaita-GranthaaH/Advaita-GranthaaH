@@ -6,7 +6,10 @@ else:
 
 1. a verse number is one unit: ``॥ १ ॥`` becomes ``॥१॥``;
 2. no space at all before ``,`` ``;`` ``|``;
-3. one **non-breaking** space between a word and a following daṇḍa
+3. in bhashya and teeka only, a single newline becomes a space, so the text
+   flows and the phone decides where a line ends; a blank line stays a
+   paragraph, and moola keeps its pāda breaks;
+4. one **non-breaking** space between a word and a following daṇḍa
    (``।`` / ``॥``). The space is kept — it is how the corpus is set — but it
    cannot be a line-break opportunity, so a line can never begin with a bare
    daṇḍa on a phone.
@@ -25,8 +28,21 @@ VERSE_NUMBER = re.compile(r"॥[ \u00A0]*([०-९0-9](?:[\u200C\u200D]?[०-९
 SPACE_AFTER_DANDA_NUMBER = re.compile(r"([।॥])[ \u00A0]+(?=[०-९0-9])")
 SPACE_BEFORE_WESTERN = re.compile(r"[ \u00A0]+(?=[,;|])")
 DANDA = "।॥"
+PROSE = {"bhashya", "teeka"}
 
 counts = {"verse numbers tightened": 0, "spaces removed after a daṇḍa before a number": 0, "spaces removed before , ; |": 0, "daṇḍa spaces made non-breaking": 0}
+
+
+def join_prose(text: str) -> str:
+    """Join a prose commentary into paragraphs; moola is never passed here."""
+    paragraphs = re.split(r"\n[ \t\u00A0]*\n", text)
+    joined = []
+    for paragraph in paragraphs:
+        joined_line = re.sub(r"[ \t\u00A0]*\n[ \t\u00A0]*", " ", paragraph)
+        joined_line = re.sub(r" {2,}", " ", joined_line).strip()
+        if joined_line:
+            joined.append(joined_line)
+    return "\n\n".join(joined)
 
 
 def fix_text(text: str) -> str:
@@ -54,7 +70,10 @@ def fix(node):
     if isinstance(node, list):
         return [fix(x) for x in node]
     if isinstance(node, dict):
-        return {k: fix(v) for k, v in node.items()}
+        return {
+            k: join_prose(v) if k in PROSE and isinstance(v, str) else fix(v)
+            for k, v in node.items()
+        }
     return node
 
 
