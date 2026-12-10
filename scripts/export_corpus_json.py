@@ -13,7 +13,11 @@ Usage:
 import argparse
 import json
 import sqlite3
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from corpus_text import format_entry  # noqa: E402
 
 
 def export_corpus(db_path: Path, out_dir: Path) -> tuple[int, int]:
@@ -65,17 +69,23 @@ def export_corpus(db_path: Path, out_dir: Path) -> tuple[int, int]:
             entries_by_chapter: dict[int, list[dict]] = {}
             for row in entries_rows:
                 ch_num = row["chapter_number"]
+                teekas = json.loads(row["teekas_json"] or "{}")
+                # `teeka` is the first commentary, as the app reads it; the
+                # column in the database holds every commentary joined, for search.
+                first_teeka = next(iter(teekas.values()), row["teeka"])
                 entries_by_chapter.setdefault(ch_num, []).append(
-                    {
-                        "id": row["entry_id"],
-                        "heading": row["heading"],
-                        "subSection": row["sub_section"],
-                        "adhikarana": row["adhikarana"],
-                        "moola": row["moola"],
-                        "bhashya": row["bhashya"],
-                        "teeka": row["teeka"],
-                        "teekas": json.loads(row["teekas_json"] or "{}"),
-                    }
+                    format_entry(
+                        {
+                            "id": row["entry_id"],
+                            "heading": row["heading"],
+                            "subSection": row["sub_section"],
+                            "adhikarana": row["adhikarana"],
+                            "moola": row["moola"],
+                            "bhashya": row["bhashya"],
+                            "teeka": first_teeka,
+                            "teekas": teekas,
+                        }
+                    )
                 )
                 total_entries += 1
 
@@ -101,8 +111,11 @@ def export_corpus(db_path: Path, out_dir: Path) -> tuple[int, int]:
                 "proseLabelSa": book["prose_label_sa"],
                 "teekaNameSa": book["teeka_name_sa"],
                 "teekaOptions": teeka_options,
-                "chapters": chapters,
             }
+            if book_id == "vishnu_sahasranama":
+                book_payload["chapterUnitSa"] = "विभागः"
+                book_payload["chapterUnitPluralSa"] = "विभागाः"
+            book_payload["chapters"] = chapters
             catalog_entry = {
                 "id": book_id,
                 "collection": book["collection"],
@@ -113,24 +126,22 @@ def export_corpus(db_path: Path, out_dir: Path) -> tuple[int, int]:
                 "teekaNameSa": book["teeka_name_sa"],
                 "teekaNames": teeka_names,
                 "chapterCount": book["chapter_count"],
-                "file": f"{book_id}.json",
             }
             if book_id == "vishnu_sahasranama":
-                book_payload["chapterUnitSa"] = "विभागः"
-                book_payload["chapterUnitPluralSa"] = "विभागाः"
                 catalog_entry["chapterUnitSa"] = "विभागः"
                 catalog_entry["chapterUnitPluralSa"] = "विभागाः"
+            catalog_entry["file"] = f"{book_id}.json"
 
             filename = f"{book_id}.json"
             (out_dir / filename).write_text(
-                json.dumps(book_payload, ensure_ascii=False, indent=2) + "\n",
+                json.dumps(book_payload, ensure_ascii=False, indent=2),
                 encoding="utf-8",
             )
 
             catalog.append(catalog_entry)
 
         (out_dir / "catalog.json").write_text(
-            json.dumps(catalog, ensure_ascii=False, indent=2) + "\n",
+            json.dumps(catalog, ensure_ascii=False, indent=2),
             encoding="utf-8",
         )
         return len(catalog), total_entries

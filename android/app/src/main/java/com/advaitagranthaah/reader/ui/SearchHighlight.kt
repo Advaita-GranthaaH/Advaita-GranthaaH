@@ -201,7 +201,9 @@ fun matchLayer(entry: VerseEntry, rawQuery: String): Pair<String, String>? {
 data class VerseMatch(
     val layerSa: String,
     val layerEn: String,
-    val snippet: String
+    val snippet: String,
+    /** The ṭīkā the match sits in, so opening it can switch that ṭīkā on. */
+    val layerId: String = ""
 )
 
 /**
@@ -220,7 +222,7 @@ fun verseMatches(
     if (q.isEmpty()) return emptyList()
     val out = ArrayList<VerseMatch>()
 
-    fun scan(labelSa: String, labelEn: String, text: String) {
+    fun scan(labelSa: String, labelEn: String, text: String, layerId: String = "") {
         if (text.isBlank()) return
         val hay = searchable(text)
         var at = 0
@@ -232,7 +234,7 @@ fun verseMatches(
             val prefix = if (start > 0) "…" else ""
             val suffix = if (end < text.length) "…" else ""
             val body = text.substring(start, end).replace('\n', ' ').trim()
-            out.add(VerseMatch(labelSa, labelEn, prefix + body + suffix))
+            out.add(VerseMatch(labelSa, labelEn, prefix + body + suffix, layerId))
             at = index + q.length
         }
     }
@@ -243,7 +245,7 @@ fun verseMatches(
         scan("टीका", "Teeka", entry.teeka)
     } else {
         for ((id, text) in entry.teekas) {
-            scan(teekaNames[id] ?: "टीका", "Teeka", text)
+            scan(teekaNames[id] ?: "टीका", "Teeka", text, id)
         }
     }
     return out

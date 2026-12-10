@@ -45,6 +45,15 @@ final class AppModel: ObservableObject {
     @Published var searchElapsedMs: Double = 0
     @Published var searchHits: [SearchHit] = []
 
+    /// True while a scan is running, so the window says so instead of looking
+    /// frozen on a big text.
+    @Published var isSearching = false
+
+    /// How many verses those occurrences sit in, as the Android reader counts it.
+    var searchVerseCount: Int {
+        Set(searchHits.map { "\($0.bookId)-\($0.chapterNumber)-\($0.entryIndex)" }).count
+    }
+
     @Published var tourStep: Int?
     @Published var toastMsg: String = ""
 
@@ -70,12 +79,27 @@ final class AppModel: ObservableObject {
         NotificationCenter.default.post(name: .uiLanguageChanged, object: nil)
     }
 
-    func openBook(_ bookId: String, chapter: Int? = nil, entryIndex: Int = 0) {
+    /// `layerId` is the ṭīkā a search hit was found in: opening such a hit
+    /// shows that ṭīkā, which may not be the one open before, or may be off.
+    func openBook(
+        _ bookId: String,
+        chapter: Int? = nil,
+        entryIndex: Int = 0,
+        layerId: String? = nil,
+        layer: String? = nil
+    ) {
         guard let book = catalog.first(where: { $0.id == bookId }) else { return }
         activeBook = book
         showBookmarks = false
         chapters = db.getChapters(bookId: bookId)
-        activeTeekaId = book.teekaOptions.first?.id ?? ""
+        if let layerId, !layerId.isEmpty {
+            activeTeekaId = layerId
+            showTeeka = true
+        } else {
+            activeTeekaId = book.teekaOptions.first?.id ?? ""
+        }
+        if layer == "Bhashya" { showBhashya = true }
+        if layer == "Moola" { showMoola = true }
 
         // Load every chapter's entries once into one flat, continuous list so the
         // reader can scroll across chapter boundaries without reloading.
@@ -329,17 +353,43 @@ final class AppModel: ObservableObject {
         chapters = []
     }
 
+    /// Typing must not wait for the corpus. The search runs a moment after the
+    /// last keystroke, on a queue of its own, and only the answer for the query
+    /// that is still in the field is shown.
+    private let searchQueue = DispatchQueue(label: "corpus.search")
+    private var pendingSearch: DispatchWorkItem?
+
+    func scheduleSearch(delay: TimeInterval = 0.08) {
+        pendingSearch?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.runSearch() }
+        pendingSearch = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
     func runSearch() {
+        pendingSearch?.cancel()
         let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        if q.isEmpty {
+        // Two characters, as the Android reader asks: one letter matches
+        // nearly every verse and is not worth a scan.
+        if q.count < 2 {
             searchHits = []
             searchElapsedMs = 0
+            isSearching = false
             return
         }
         let filter = (searchCurrentBookOnly && activeBook != nil) ? activeBook?.id : nil
-        let (ms, hits) = db.searchCorpus(rawQuery: q, bookIdFilter: filter, limit: 40)
-        searchElapsedMs = ms
-        searchHits = hits
+        isSearching = true
+        searchQueue.async { [weak self] in
+            guard let self else { return }
+            let (ms, hits) = self.db.searchCorpus(rawQuery: q, bookIdFilter: filter)
+            DispatchQueue.main.async {
+                // The field may have moved on while this scan was running.
+                guard q == self.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
+                self.searchElapsedMs = ms
+                self.searchHits = hits
+                self.isSearching = false
+            }
+        }
     }
 
     func toggleBookmark(for entry: EntryRecord, chapterNumber: Int) {
@@ -421,6 +471,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         openUpdatesWindow?()
     }
 
+    /// Closing the last window quits. Without this the window went away and the
+    /// process stayed in the Dock, so the app had to be forced to quit.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        true
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
         let nc = NotificationCenter.default
@@ -428,6 +484,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             nc.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) { [weak self] _ in
                 self?.pruneMainMenu()
                 DispatchQueue.main.async { self?.pruneMainMenu() }
+            }
+        )
+        // The app has two window scenes, so AppKit does not report "the last
+        // window closed" and the red button left the process running. Close the
+        // last window on screen and quit.
+        observers.append(
+            nc.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { _ in
+                DispatchQueue.main.async {
+                    let left = NSApp.windows.filter { $0.isVisible && $0.level == .normal }
+                    if left.isEmpty { NSApp.terminate(nil) }
+                }
             }
         )
         observers.append(
@@ -885,6 +952,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
 private struct PrunedAppMenuCommands: Commands {
     var body: some Commands {
+        CommandGroup(replacing: .appTermination) {
+            Button(t("पिदधातु", "Quit")) { NSApp.terminate(nil) }
+                .keyboardShortcut("q")
+        }
         CommandGroup(replacing: .appSettings) {}
         CommandGroup(replacing: .systemServices) {}
         CommandGroup(replacing: .saveItem) {}

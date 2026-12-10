@@ -13,7 +13,11 @@ import argparse
 import json
 import os
 import sqlite3
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from corpus_text import format_entry  # noqa: E402
 
 DEVA_MARKS = "".join(
     chr(c)
@@ -334,6 +338,7 @@ def ingest_book(conn: sqlite3.Connection, book: dict, sort_order: int):
         )
 
         for idx, entry in enumerate(entries):
+            entry = format_entry(entry)
             teekas_map = entry.get("teekas", {})
             teeka_primary = entry.get("teeka", "")
             if not teekas_map and teeka_primary:

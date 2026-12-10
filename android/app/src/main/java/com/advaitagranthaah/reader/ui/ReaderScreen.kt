@@ -1190,6 +1190,10 @@ fun ReaderScreen(
                                     onClick = {
                                         val open = onOpenBook
                                         if (group.item.id == book.id || open == null) {
+                                            enabledTeekas = enabledTeekas +
+                                                verse.matches.mapNotNull { m ->
+                                                    m.layerId.takeIf { it.isNotBlank() }
+                                                }
                                             jumpToEntryInChapter(
                                                 chapNum = verse.chapterNumber,
                                                 entryId = verse.entry.id,
@@ -1223,6 +1227,12 @@ fun ReaderScreen(
                                 accentColor = accentColor,
                                 textColor = textColor,
                                 onClick = {
+                                    // The text may sit in a ṭīkā that is off;
+                                    // switch on every ṭīkā the verse matched.
+                                    enabledTeekas = enabledTeekas +
+                                        verse.matches.mapNotNull { m ->
+                                            m.layerId.takeIf { it.isNotBlank() }
+                                        }
                                     jumpToEntryInChapter(
                                         chapNum = verse.chapterNumber,
                                         entryId = verse.entry.id,

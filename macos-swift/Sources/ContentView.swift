@@ -114,9 +114,21 @@ struct RootView: View {
         .onExitCommand {
             if model.showAaPanel { model.showAaPanel = false }
         }
-        .sheet(isPresented: $model.showSearchSheet) {
-            SearchSheetView(pal: pal, lang: model.prefs.lang)
-                .environmentObject(model)
+        .overlay {
+            if model.showSearchSheet {
+                ZStack {
+                    // A click outside the search closes it, as a panel does.
+                    Color.black.opacity(0.35)
+                        .ignoresSafeArea()
+                        .onTapGesture { model.showSearchSheet = false }
+                    SearchSheetView(
+                        pal: pal,
+                        lang: model.prefs.lang,
+                        onClose: { model.showSearchSheet = false }
+                    )
+                    .environmentObject(model)
+                }
+            }
         }
     }
 }
@@ -1108,7 +1120,7 @@ struct EntryCardView: View {
             }
 
             if showMoola && !entry.moola.isEmpty {
-                Text(entry.moola)
+                Text(DevaBreak.breakable(entry.moola))
                     .font(devaFont(fontSize * 1.15, weight: .semibold))
                     .lineSpacing(lineSpacing)
                     .textSelection(.enabled)
@@ -1219,7 +1231,7 @@ struct ChunkedDevaText: View {
     var body: some View {
         VStack(alignment: .leading, spacing: lineSpacing + 6) {
             ForEach(Array(chunks.enumerated()), id: \.offset) { _, chunk in
-                Text(chunk)
+                Text(DevaBreak.breakable(chunk))
                     .font(devaFont(fontSize))
                     .lineSpacing(lineSpacing)
                     .textSelection(.enabled)
@@ -1318,9 +1330,9 @@ struct AaPopover: View {
 
 struct SearchSheetView: View {
     @EnvironmentObject var model: AppModel
-    @Environment(\.dismiss) var dismiss
     let pal: AppPalette
     let lang: UILanguage
+    let onClose: () -> Void
 
     var body: some View {
         VStack(spacing: 10) {
@@ -1333,7 +1345,7 @@ struct SearchSheetView: View {
                     .background(pal.bg)
                     .cornerRadius(10)
                     .overlay(RoundedRectangle(cornerRadius: 10).stroke(pal.border, lineWidth: 1))
-                    .onChange(of: model.searchQuery) { _ in model.runSearch() }
+                    .onChange(of: model.searchQuery) { _ in model.scheduleSearch() }
 
                 if model.activeBook != nil {
                     Toggle(t("अस्मिन् ग्रन्थे", "This text only"), isOn: $model.searchCurrentBookOnly)
@@ -1341,15 +1353,25 @@ struct SearchSheetView: View {
                         .onChange(of: model.searchCurrentBookOnly) { _ in model.runSearch() }
                 }
 
-                Button { dismiss() } label: {
+                Button { onClose() } label: {
                     Text(t("पिदधातु", "Close")).font(uiFont(12.5, weight: .semibold))
                 }
                 .buttonStyle(PillButtonStyle(active: false, pal: pal))
+                // Escape closes the search, as the ✕ and the outside click do.
+                .keyboardShortcut(.cancelAction)
+                Button { onClose() } label: {
+                    Text("✕").font(uiFont(14, weight: .bold))
+                }
+                .buttonStyle(PillButtonStyle(active: false, pal: pal))
+                .help(t("पिदधातु", "Close"))
+                .keyboardShortcut(.cancelAction)
             }
 
             HStack {
-                Text(t("\(num(model.searchHits.count)) परिणामानि (\(num(String(format: "%.2f", model.searchElapsedMs))) मिलिसेकण्ड्)",
-                       "\(model.searchHits.count) results (\(String(format: "%.2f", model.searchElapsedMs)) ms)"))
+                Text(model.isSearching
+                     ? t("अन्वेष्यते…", "Searching…")
+                     : t("\(num(model.searchHits.count)) उद्धरणानि · \(num(model.searchVerseCount)) मन्त्रेषु (\(num(String(format: "%.2f", model.searchElapsedMs))) मिलिसेकण्ड्)",
+                         "\(model.searchHits.count) matches · \(model.searchVerseCount) verses (\(String(format: "%.2f", model.searchElapsedMs)) ms)"))
                     .font(uiFont(12))
                     .foregroundColor(pal.muted)
                 Spacer()
@@ -1364,8 +1386,14 @@ struct SearchSheetView: View {
                 LazyVStack(spacing: 8) {
                     ForEach(model.searchHits) { hit in
                         Button {
-                            dismiss()
-                            model.openBook(hit.bookId, chapter: hit.chapterNumber, entryIndex: hit.entryIndex)
+                            model.openBook(
+                                hit.bookId,
+                                chapter: hit.chapterNumber,
+                                entryIndex: hit.entryIndex,
+                                layerId: hit.layerId,
+                                layer: hit.layerEn
+                            )
+                            onClose()
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack {
@@ -1377,9 +1405,18 @@ struct SearchSheetView: View {
                                         .font(uiFont(12))
                                         .foregroundColor(pal.muted)
                                 }
-                                highlightedSnippet(hit.snippetText)
-                                    .font(devaFont(14))
-                                    .foregroundColor(pal.text)
+                                HStack(alignment: .top, spacing: 8) {
+                                    Text(hit.layerSa)
+                                        .font(uiFont(10, weight: .semibold))
+                                        .foregroundColor(pal.accent)
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 1)
+                                        .background(pal.accentSoft)
+                                        .cornerRadius(5)
+                                    highlightedSnippet(hit.snippetText, query: model.searchQuery)
+                                        .font(devaFont(14))
+                                        .foregroundColor(pal.text)
+                                }
                             }
                             .padding(12)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1398,23 +1435,26 @@ struct SearchSheetView: View {
         .foregroundColor(pal.text)
     }
 
-    func highlightedSnippet(_ raw: String) -> Text {
+    /// Marked with the same code-unit match the search used, so what is bold
+    /// here is exactly what was counted.
+    func highlightedSnippet(_ raw: String, query: String) -> Text {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return Text(raw) }
+        let ns = raw as NSString
+        let ranges = DevaSearch.ranges(in: raw, query: trimmed)
+        if ranges.isEmpty { return Text(raw) }
         var result = Text("")
-        var rest = raw[...]
-        while let openIdx = rest.firstIndex(of: "«") {
-            let before = String(rest[..<openIdx])
-            if !before.isEmpty { result = result + Text(before) }
-            let afterOpen = rest[rest.index(after: openIdx)...]
-            if let closeIdx = afterOpen.firstIndex(of: "»") {
-                let match = String(afterOpen[..<closeIdx])
-                result = result + Text(match).bold().foregroundColor(pal.accent)
-                rest = afterOpen[afterOpen.index(after: closeIdx)...]
-            } else {
-                result = result + Text(String(afterOpen))
-                return result
+        var cursor = 0
+        for found in ranges {
+            if found.location > cursor {
+                result = result + Text(ns.substring(with: NSRange(location: cursor, length: found.location - cursor)))
             }
+            result = result + Text(ns.substring(with: found)).bold().foregroundColor(pal.accent)
+            cursor = found.location + found.length
         }
-        if !rest.isEmpty { result = result + Text(String(rest)) }
+        if cursor < ns.length {
+            result = result + Text(ns.substring(from: cursor))
+        }
         return result
     }
 }

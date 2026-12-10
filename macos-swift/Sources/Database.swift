@@ -48,8 +48,10 @@ struct EntryRecord: Identifiable, Hashable {
     let teekas: [String: String]
 }
 
+/// One place the query occurs — not one per verse — so a word that sits three
+/// times in a ṭīkā answers three times, as the Android reader answers.
 struct SearchHit: Identifiable, Hashable {
-    var id: String { "\(bookId)-\(chapterNumber)-\(entryIndex)" }
+    var id: String { "\(bookId)-\(chapterNumber)-\(entryIndex)-\(layerEn)-\(matchIndex)" }
     let bookId: String
     let bookTitleSa: String
     let collection: String
@@ -57,6 +59,11 @@ struct SearchHit: Identifiable, Hashable {
     let entryIndex: Int
     let entryId: String
     let heading: String
+    let layerSa: String
+    let layerEn: String
+    /// The ṭīkā the match sits in, so opening it can show that ṭīkā.
+    let layerId: String
+    let matchIndex: Int
     let snippetText: String
 }
 
@@ -412,63 +419,101 @@ final class AppDatabase {
         return entries
     }
 
-    func searchCorpus(rawQuery: String, bookIdFilter: String? = nil, limit: Int = 40) -> (Double, [SearchHit]) {
+    /// Every place the query occurs, in this grantha or in all of them. Substring
+    /// matching, because the FTS tokenizer would only find a word that starts
+    /// with the query and miss `परब्रह्म`; Android matches substrings, and the
+    /// two apps must answer with the same number.
+    func searchCorpus(rawQuery: String, bookIdFilter: String? = nil) -> (Double, [SearchHit]) {
         let start = CFAbsoluteTimeGetCurrent()
-        let ftsQuery = buildFtsQuery(rawQuery)
-        if ftsQuery.isEmpty { return (0, []) }
+        let query = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        if query.isEmpty { return (0, []) }
+
+        let sql = """
+        SELECT f.book_id, b.title_sa, b.collection, f.chapter_number, f.entry_index, f.entry_id,
+               f.heading, f.adhikarana, f.moola, f.bhashya, f.teeka, f.teekas_json,
+               b.teeka_options_json
+        FROM entries f
+        JOIN books b ON b.id = f.book_id
+        WHERE (f.moola LIKE ?1 OR f.bhashya LIKE ?1 OR f.teeka LIKE ?1 OR f.teekas_json LIKE ?1
+               OR f.heading LIKE ?1 OR f.adhikarana LIKE ?1)
+        """
+            + (bookIdFilter != nil ? " AND f.book_id = ?2\n" : "\n")
+            + "ORDER BY b.sort_order ASC, f.chapter_number ASC, f.entry_index ASC"
 
         var hits: [SearchHit] = []
         var stmt: OpaquePointer?
-        let sql: String
-        if bookIdFilter != nil {
-            sql = """
-            SELECT f.book_id, b.title_sa, b.collection, f.chapter_number, f.entry_index, f.entry_id, f.heading,
-                   COALESCE(
-                       NULLIF(snippet(entries_fts, 6, '«', '»', '…', 14), ''),
-                       NULLIF(snippet(entries_fts, 7, '«', '»', '…', 14), ''),
-                       snippet(entries_fts, 8, '«', '»', '…', 14)
-                   ) AS snip
-            FROM entries_fts f
-            JOIN books b ON b.id = f.book_id
-            WHERE entries_fts MATCH ? AND f.book_id = ?
-            ORDER BY bm25(entries_fts, 0.0, 0.0, 0.0, 0.0, 2.0, 2.0, 5.0, 2.0, 1.0)
-            LIMIT ?
-            """
-        } else {
-            sql = """
-            SELECT f.book_id, b.title_sa, b.collection, f.chapter_number, f.entry_index, f.entry_id, f.heading,
-                   COALESCE(
-                       NULLIF(snippet(entries_fts, 6, '«', '»', '…', 14), ''),
-                       NULLIF(snippet(entries_fts, 7, '«', '»', '…', 14), ''),
-                       snippet(entries_fts, 8, '«', '»', '…', 14)
-                   ) AS snip
-            FROM entries_fts f
-            JOIN books b ON b.id = f.book_id
-            WHERE entries_fts MATCH ?
-            ORDER BY bm25(entries_fts, 0.0, 0.0, 0.0, 0.0, 2.0, 2.0, 5.0, 2.0, 1.0)
-            LIMIT ?
-            """
-        }
-
         if sqlite3_prepare_v2(corpusDb, sql, -1, &stmt, nil) == SQLITE_OK {
-            sqlite3_bind_text(stmt, 1, ftsQuery, -1, SQLITE_TRANSIENT)
+            sqlite3_bind_text(stmt, 1, "%\(query)%", -1, SQLITE_TRANSIENT)
             if let bid = bookIdFilter {
                 sqlite3_bind_text(stmt, 2, bid, -1, SQLITE_TRANSIENT)
-                sqlite3_bind_int(stmt, 3, Int32(limit))
-            } else {
-                sqlite3_bind_int(stmt, 2, Int32(limit))
             }
             while sqlite3_step(stmt) == SQLITE_ROW {
-                hits.append(SearchHit(
-                    bookId: colText(stmt, 0),
-                    bookTitleSa: colText(stmt, 1),
-                    collection: colText(stmt, 2),
-                    chapterNumber: Int(sqlite3_column_int(stmt, 3)),
-                    entryIndex: Int(sqlite3_column_int(stmt, 4)),
-                    entryId: colText(stmt, 5),
-                    heading: colText(stmt, 6),
-                    snippetText: colText(stmt, 7)
-                ))
+                let bookId = colText(stmt, 0)
+                let bookTitleSa = colText(stmt, 1)
+                let collection = colText(stmt, 2)
+                let chapterNumber = Int(sqlite3_column_int(stmt, 3))
+                let entryIndex = Int(sqlite3_column_int(stmt, 4))
+                let entryId = colText(stmt, 5)
+                let heading = colText(stmt, 6)
+                let adhikarana = colText(stmt, 7)
+                let moola = colText(stmt, 8)
+                let bhashya = colText(stmt, 9)
+                let teeka = colText(stmt, 10)
+                let teekasJson = colText(stmt, 11)
+                let optionsJson = colText(stmt, 12)
+
+                var teekas: [(String, String, String)] = []
+                var teekaOptions = ""
+                if let data = teekasJson.data(using: .utf8),
+                   let map = try? JSONSerialization.jsonObject(with: data) as? [String: String] {
+                    var names: [String: String] = [:]
+                    if let oData = optionsJson.data(using: .utf8),
+                       let options = try? JSONSerialization.jsonObject(with: oData) as? [[String: Any]] {
+                        for option in options {
+                            if let id = option["id"] as? String, let name = option["nameSa"] as? String {
+                                names[id] = name
+                            }
+                        }
+                    }
+                    for (id, text) in map.sorted(by: { $0.key < $1.key }) {
+                        teekas.append((id, names[id] ?? "टीका", text))
+                    }
+                    teekaOptions = map.keys.sorted().first ?? ""
+                }
+                if teekas.isEmpty && !teeka.isEmpty {
+                    teekas = [(teekaOptions, "टीका", teeka)]
+                }
+
+                // Code unit by code unit, as Android and the database do: a
+                // Swift character is a whole cluster, and its comparison also
+                // uses canonical equivalence, so `ब्रह्म` was missed inside
+                // `ब्रह्मो` and in three places of one bhāṣya.
+                func expand(_ layerSa: String, _ layerEn: String, _ text: String, _ layerId: String = "") {
+                    if text.isEmpty { return }
+                    let ns = text as NSString
+                    for (matchIndex, found) in DevaSearch.ranges(in: text, query: query).enumerated() {
+                        hits.append(SearchHit(
+                            bookId: bookId,
+                            bookTitleSa: bookTitleSa,
+                            collection: collection,
+                            chapterNumber: chapterNumber,
+                            entryIndex: entryIndex,
+                            entryId: entryId,
+                            heading: heading,
+                            layerSa: layerSa,
+                            layerEn: layerEn,
+                            layerId: layerId,
+                            matchIndex: matchIndex,
+                            snippetText: Self.snippet(ns, around: found)
+                        ))
+                    }
+                }
+
+                expand("मूलम्", "Moola", moola)
+                expand("भाष्यम्", "Bhashya", bhashya)
+                for (id, name, text) in teekas {
+                    expand(name, "Teeka", text, id)
+                }
             }
         }
         sqlite3_finalize(stmt)
@@ -476,13 +521,16 @@ final class AppDatabase {
         return (elapsedMs, hits)
     }
 
-    private func buildFtsQuery(_ raw: String) -> String {
-        raw.split(whereSeparator: \.isWhitespace).compactMap { tok in
-            let cleaned = tok.filter { ch in
-                ch.isLetter || ch.isNumber || (ch >= "\u{0900}" && ch <= "\u{097F}")
-            }
-            return cleaned.isEmpty ? nil : "\"\(cleaned)\"*"
-        }.joined(separator: " AND ")
+    /// The words around one occurrence, with the line breaks of the page flattened.
+    private static func snippet(_ text: NSString, around range: NSRange, radius: Int = 60) -> String {
+        let start = max(0, range.location - radius)
+        let end = min(text.length, range.location + range.length + radius)
+        let body = text.substring(with: NSRange(location: start, length: end - start))
+            .replacingOccurrences(of: "\n", with: " ")
+            .replacingOccurrences(of: "  ", with: " ")
+        let prefix = start > 0 ? "…" : ""
+        let suffix = end < text.length ? "…" : ""
+        return prefix + body + suffix
     }
 
     func getBookmarks() -> [BookmarkItem] {
