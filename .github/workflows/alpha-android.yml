@@ -1,5 +1,9 @@
 name: Alpha Android APK
 
+# A run started on request is named for the change it was asked to build, so the
+# history reads like the commit it came from instead of repeating the workflow.
+run-name: ${{ inputs.title || format('Alpha APK · {0}', github.ref_name) }}
+
 # Builds the alpha APK on request, from whatever the `alpha` branch holds.
 # No GitHub Release, no tag.
 # The alpha build type is the next version built the way a release is (minified
@@ -10,6 +14,11 @@ on:
   # Manual only. Builds used to start on every push, which meant a wait per
   # small change; several changes can now be made first and built in one go.
   workflow_dispatch:
+    inputs:
+      title:
+        description: 'What this build is for (use the commit subject)'
+        required: false
+        type: string
 
 permissions:
   contents: read
