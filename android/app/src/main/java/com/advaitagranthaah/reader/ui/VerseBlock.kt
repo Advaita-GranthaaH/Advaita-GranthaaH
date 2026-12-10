@@ -33,6 +33,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -40,11 +41,10 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isUnspecified
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import com.advaitagranthaah.reader.model.TeekaOption
@@ -62,8 +62,12 @@ import com.advaitagranthaah.reader.model.VerseEntry
  *
  * The platform draws no hyphen of its own for that break, so it is drawn here:
  * wherever a line ends on one of the marks the reader put in a long compound, a
- * hyphen follows the last word, in the text's own colour and on its baseline.
- * Nothing in the text, the JSON or the database changes — only the page.
+ * short stroke follows the last word, in the text's own colour and just above
+ * its baseline. Nothing in the text, the JSON or the database changes — only
+ * the page. The stroke is drawn directly, with no text measurer: measuring the
+ * hyphen with unconstrained constraints was the crash
+ * ("Can't represent a size … in Constraints") seen once on the first search
+ * inside a grantha.
  */
 @Composable
 private fun ScriptureText(
@@ -72,12 +76,9 @@ private fun ScriptureText(
     color: Color,
     modifier: Modifier = Modifier
 ) {
-    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    val measurer = rememberTextMeasurer()
-    val hyphenStyle = remember(style, color) { style.copy(color = color) }
-    val hyphen = remember(measurer, hyphenStyle) {
-        measurer.measure(AnnotatedString(BREAK_HYPHEN), hyphenStyle)
-    }
+    // Keyed to the text and style, so a layout from the previous wording is
+    // never drawn against the new one while the search answer changes.
+    var layout by remember(text, style) { mutableStateOf<TextLayoutResult?>(null) }
     Text(
         text = text,
         style = style,
@@ -86,21 +87,27 @@ private fun ScriptureText(
         modifier = modifier.drawWithContent {
             drawContent()
             val result = layout ?: return@drawWithContent
+            // A layout still carrying the previous text must not be drawn.
+            if (result.layoutInput.text.text != text.text) return@drawWithContent
             val firstBaseline = result.firstBaseline
             if (firstBaseline.isNaN()) return@drawWithContent
             val shown = text.text
+            val fontSizePx = if (style.fontSize.isUnspecified) 16.sp.toPx()
+                else style.fontSize.toPx()
             for (line in 0 until result.lineCount) {
                 val end = result.getLineEnd(line, visibleEnd = true)
                 if (!breaksWord(shown, end)) continue
                 // Every line has the same height, so its baseline is the first
                 // line's, moved down by as many line tops.
                 val baseline = result.getLineTop(line) + firstBaseline
-                drawText(
-                    textLayoutResult = hyphen,
-                    topLeft = Offset(
-                        result.getLineRight(line) + 1.dp.toPx(),
-                        baseline - hyphen.firstBaseline
-                    )
+                val x = result.getLineRight(line) + 1.dp.toPx()
+                val y = baseline - fontSizePx * 0.26f
+                drawLine(
+                    color = color,
+                    start = Offset(x, y),
+                    end = Offset(x + fontSizePx * 0.34f, y),
+                    strokeWidth = maxOf(fontSizePx * 0.07f, 1f),
+                    cap = StrokeCap.Round
                 )
             }
         }
@@ -117,9 +124,8 @@ private fun breaksWord(text: String, end: Int): Boolean {
  * The share each column of side-by-side scripture takes, and the strip of the rule
  * that answers a finger. Half and half unless the reader drags the rule.
  */
-/** What the reader puts inside a long compound, and what the page prints then. */
+/** What the reader puts inside a long compound, and where the page prints a hyphen then. */
 private const val BREAK_MARKS = "\u200B\u00AD"
-private const val BREAK_HYPHEN = "\u2010"
 
 private const val MIN_SPLIT = 0.32f
 private const val MAX_SPLIT = 0.68f
