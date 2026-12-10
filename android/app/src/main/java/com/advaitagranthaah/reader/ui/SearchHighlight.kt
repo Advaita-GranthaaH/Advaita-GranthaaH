@@ -7,6 +7,14 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import com.advaitagranthaah.reader.model.VerseEntry
 
+/**
+ * The text as a search sees it. The corpus keeps the traditional space before
+ * a daṇḍa as a non-breaking space so a line cannot begin with one; for matching
+ * and highlighting that is just a space, and both sides are normalised so the
+ * offsets stay where they were (one character for one).
+ */
+internal fun searchable(text: String): String = text.replace('\u00A0', ' ')
+
 fun highlightQueryText(
     text: String,
     query: String,
@@ -15,14 +23,15 @@ fun highlightQueryText(
     highlightBg: Color = Color(0xFFFFEB3B),
     highlightFg: Color = Color(0xFF1A120B)
 ): AnnotatedString {
-    val q = query.trim()
-    if (q.isEmpty() || text.isEmpty()) return AnnotatedString(text)
+    val q = searchable(query.trim())
+    val hay = searchable(text)
+    if (q.isEmpty() || hay.isEmpty()) return AnnotatedString(text)
 
     return buildAnnotatedString {
         append(text)
         var startIndex = 0
-        while (startIndex < text.length) {
-            val matchIndex = text.indexOf(q, startIndex = startIndex, ignoreCase = true)
+        while (startIndex < hay.length) {
+            val matchIndex = hay.indexOf(q, startIndex = startIndex, ignoreCase = true)
             if (matchIndex < 0) break
             addStyle(
                 style = SpanStyle(
@@ -39,7 +48,7 @@ fun highlightQueryText(
 }
 
 fun extractMatchSnippet(entry: VerseEntry, rawQuery: String, radius: Int = 70): String {
-    val q = rawQuery.trim()
+    val q = searchable(rawQuery.trim())
     val candidates = buildList {
         add(entry.moola)
         add(entry.bhashya)
@@ -48,7 +57,7 @@ fun extractMatchSnippet(entry: VerseEntry, rawQuery: String, radius: Int = 70): 
     }
     if (q.isNotEmpty()) {
         for (field in candidates) {
-            val idx = field.indexOf(q, ignoreCase = true)
+            val idx = searchable(field).indexOf(q, ignoreCase = true)
             if (idx >= 0) {
                 val start = maxOf(0, idx - radius)
                 val end = minOf(field.length, idx + q.length + radius)
@@ -67,9 +76,9 @@ fun extractMatchSnippet(entry: VerseEntry, rawQuery: String, radius: Int = 70): 
  * the reader should know before opening the book.
  */
 fun matchLayer(entry: VerseEntry, rawQuery: String): Pair<String, String>? {
-    val q = rawQuery.trim()
+    val q = searchable(rawQuery.trim())
     if (q.isEmpty()) return null
-    fun has(text: String) = text.contains(q, ignoreCase = true)
+    fun has(text: String) = searchable(text).contains(q, ignoreCase = true)
     return when {
         has(entry.moola) -> "मूलम्" to "moola"
         has(entry.bhashya) -> "भाष्यम्" to "bhashya"

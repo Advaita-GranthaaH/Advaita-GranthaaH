@@ -286,12 +286,12 @@ fun ReaderScreen(
             for (ch in book.chapters) {
                 for (entry in ch.entries) {
                     if (
-                        entry.moola.contains(q, ignoreCase = true) ||
-                        entry.bhashya.contains(q, ignoreCase = true) ||
-                        entry.teeka.contains(q, ignoreCase = true) ||
-                        entry.teekas.values.any { it.contains(q, ignoreCase = true) } ||
-                        entry.heading.contains(q, ignoreCase = true) ||
-                        entry.adhikarana.contains(q, ignoreCase = true)
+                        searchable(entry.moola).contains(q, ignoreCase = true) ||
+                        searchable(entry.bhashya).contains(q, ignoreCase = true) ||
+                        searchable(entry.teeka).contains(q, ignoreCase = true) ||
+                        entry.teekas.values.any { searchable(it).contains(q, ignoreCase = true) } ||
+                        searchable(entry.heading).contains(q, ignoreCase = true) ||
+                        searchable(entry.adhikarana).contains(q, ignoreCase = true)
                     ) {
                         add(BookSearchHit(ch.number, ch.titleSa, entry))
                     }

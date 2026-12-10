@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
-"""Tighten the space before , ; । ॥ | in a corpus JSON directory.
+"""Set the space around punctuation in a corpus JSON directory.
 
-Only string values are touched — ids, keys, numbers and the file layout stay
-exactly as they were (the round trip is byte-identical when nothing matches),
-so the diff is only the spacing.
+Three rules, applied to string values only, so the diff is spacing and nothing
+else:
+
+1. a verse number is one unit: ``॥ १ ॥`` becomes ``॥१॥``;
+2. no space at all before ``,`` ``;`` ``|``;
+3. one **non-breaking** space between a word and a following daṇḍa
+   (``।`` / ``॥``). The space is kept — it is how the corpus is set — but it
+   cannot be a line-break opportunity, so a line can never begin with a bare
+   daṇḍa on a phone.
 
     python3 scripts/tighten_punctuation.py android/app/src/main/assets/advaita_granthaah
     python3 scripts/tighten_punctuation.py --dry-run <dir>
@@ -14,29 +20,45 @@ import pathlib
 import re
 import sys
 
-MARKS = {",": "comma", ";": "semicolon", "।": "single daṇḍa", "॥": "double daṇḍa", "|": "pipe"}
-SPACE_BEFORE = re.compile(r"[ \u00A0]+(?=[,;।॥|])")
-SPACE_BEFORE_MARK = {m: re.compile(r"[ \u00A0]+" + re.escape(m)) for m in MARKS}
+NBSP = "\u00A0"
+VERSE_NUMBER = re.compile(r"॥[ \u00A0]*([०-९0-9]+)[ \u00A0]*॥")
+SPACE_BEFORE_WESTERN = re.compile(r"[ \u00A0]+(?=[,;|])")
+DANDA = "।॥"
 
-catalogue = {"texts": 0, "files": 0, "by mark": {name: 0 for name in MARKS.values()}}
+counts = {"verse numbers tightened": 0, "spaces removed before , ; |": 0, "daṇḍa spaces made non-breaking": 0}
 
 
-def tighten(node):
-    """Return the node with every string's spaces before punctuation removed."""
+def fix_text(text: str) -> str:
+    text, counts["verse numbers tightened"] = VERSE_NUMBER.subn(r"॥\1॥", text)
+    text, counts["spaces removed before , ; |"] = SPACE_BEFORE_WESTERN.subn("", text)
+    out = []
+    made = 0
+    for ch in text:
+        if ch in DANDA:
+            while out and out[-1] in (" ", NBSP):
+                out.pop()
+            prev = out[-1] if out else "\n"
+            if prev not in "\n\r" and not prev.isspace() and not ("०" <= prev <= "९") and not prev.isdigit():
+                out.append(NBSP)
+                made += 1
+        out.append(ch)
+    counts["daṇḍa spaces made non-breaking"] += made
+    return "".join(out)
+
+
+def fix(node):
     if isinstance(node, str):
-        for mark, rx in SPACE_BEFORE_MARK.items():
-            catalogue["by mark"][MARKS[mark]] += len(rx.findall(node))
-        return SPACE_BEFORE.sub("", node)
+        return fix_text(node)
     if isinstance(node, list):
-        return [tighten(x) for x in node]
+        return [fix(x) for x in node]
     if isinstance(node, dict):
-        return {k: tighten(v) for k, v in node.items()}
+        return {k: fix(v) for k, v in node.items()}
     return node
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("directory", nargs="?", default="corpus_dir")
+    parser.add_argument("directory")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
@@ -45,24 +67,22 @@ def main() -> int:
         print(f"Not a directory: {directory}", file=sys.stderr)
         return 1
 
+    changed = texts = 0
     for path in sorted(directory.glob("*.json")):
         if path.name == "catalog.json":
             continue
         before = path.read_text(encoding="utf-8")
-        data = json.loads(before)
-        tightened = tighten(data)
-        after = json.dumps(tightened, ensure_ascii=False, indent=2)
-        catalogue["texts"] += 1
+        after = json.dumps(fix(json.loads(before)), ensure_ascii=False, indent=2)
+        texts += 1
         if after != before:
-            catalogue["files"] += 1
+            changed += 1
             if not args.dry_run:
                 path.write_text(after, encoding="utf-8")
 
     verb = "would change" if args.dry_run else "changed"
-    print(f"{verb} {catalogue['files']} of {catalogue['texts']} texts")
-    for name, count in catalogue["by mark"].items():
-        print(f"  {name:14s} {count}")
-    print(f"  {'total':14s} {sum(catalogue['by mark'].values())}")
+    print(f"{verb} {changed} of {texts} texts")
+    for name, count in counts.items():
+        print(f"  {name:36s} {count}")
     return 0
 
 

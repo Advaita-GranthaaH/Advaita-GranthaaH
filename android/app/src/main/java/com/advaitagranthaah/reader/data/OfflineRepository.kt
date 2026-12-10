@@ -9,6 +9,7 @@ import com.advaitagranthaah.reader.model.ReadingTheme
 import com.advaitagranthaah.reader.model.ScriptureBook
 import com.advaitagranthaah.reader.model.TeekaOption
 import com.advaitagranthaah.reader.model.VerseEntry
+import com.advaitagranthaah.reader.ui.searchable
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
@@ -159,12 +160,12 @@ class OfflineRepository(private val context: Context) {
             val book = loadBook(item.file) ?: continue
             for (ch in book.chapters) {
                 for (entry in ch.entries) {
-                    val matched = entry.moola.contains(query, ignoreCase = true) ||
-                        entry.bhashya.contains(query, ignoreCase = true) ||
-                        entry.teeka.contains(query, ignoreCase = true) ||
-                        entry.teekas.values.any { it.contains(query, ignoreCase = true) } ||
-                        entry.heading.contains(query, ignoreCase = true) ||
-                        entry.adhikarana.contains(query, ignoreCase = true)
+                    val matched = searchable(entry.moola).contains(query, ignoreCase = true) ||
+                        searchable(entry.bhashya).contains(query, ignoreCase = true) ||
+                        searchable(entry.teeka).contains(query, ignoreCase = true) ||
+                        entry.teekas.values.any { searchable(it).contains(query, ignoreCase = true) } ||
+                        searchable(entry.heading).contains(query, ignoreCase = true) ||
+                        searchable(entry.adhikarana).contains(query, ignoreCase = true)
                     if (matched) {
                         hits.add(GlobalSearchHit(item, ch.number, ch.titleSa, entry))
                     }
