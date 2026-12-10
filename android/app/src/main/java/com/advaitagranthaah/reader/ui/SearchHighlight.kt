@@ -20,15 +20,21 @@ internal fun searchable(text: String): String = text.replace('\u00A0', ' ')
  *
  * A Sanskrit compound can be wider than a whole line, and the line breaker then
  * moves it down whole, stranding the short word before it — `विद्या` ends the
- * line, `न` sits alone on the next one, and the rest of the line is empty. A
- * zero-width space between two clusters is invisible and costs the data
- * nothing: the breaker gains somewhere to put the rest of the compound, so the
- * line fills and the word is split where it had to be split anyway.
+ * line, `न` sits alone on the next one, and the rest of the line is empty. A soft
+ * hyphen between two clusters is invisible until the line actually breaks there,
+ * and then it prints a hyphen, exactly as English does at a word break. The data
+ * is untouched: this is the drawn string only, never the corpus.
  *
- * Only words longer than the narrowest line get the marks, so ordinary words
- * are never cut.
+ * Only words longer than the narrowest line get the marks, so ordinary words are
+ * never cut.
  */
 private const val BREAKABLE_FROM = 24
+
+/**
+ * The quotation a bhāṣya or ṭīkā makes of the mantra, in bold as the printed
+ * editions set it. One line here turns it off again.
+ */
+const val BOLD_MANTRA_QUOTES = true
 
 internal fun breakableLongWords(text: String): String {
     if (text.length < BREAKABLE_FROM) return text
@@ -47,7 +53,7 @@ internal fun breakableLongWords(text: String): String {
         } else {
             out.append(text[i])
             for (k in i + 1 until end) {
-                if (canBreakBefore(text, k)) out.append('\u200B')
+                if (canBreakBefore(text, k)) out.append('\u00AD')
                 out.append(text[k])
             }
         }
@@ -72,15 +78,29 @@ fun highlightQueryText(
     // Bright yellow on dark ink: the one mark that reads in all four
     // modes and cannot be mistaken for the page's accent.
     highlightBg: Color = Color(0xFFFFEB3B),
-    highlightFg: Color = Color(0xFF1A120B)
+    highlightFg: Color = Color(0xFF1A120B),
+    // Bhāṣya and ṭīkā only: the mantra they quote is set in bold.
+    boldQuotes: Boolean = false
 ): AnnotatedString {
     val body = breakableLongWords(text)
     val q = searchable(query.trim())
     val hay = searchable(body)
-    if (q.isEmpty() || hay.isEmpty()) return AnnotatedString(body)
+    val quoted = if (boldQuotes && BOLD_MANTRA_QUOTES) quoteSpans(body) else emptyList()
+    if (q.isEmpty() || hay.isEmpty()) {
+        if (quoted.isEmpty()) return AnnotatedString(body)
+        return buildAnnotatedString {
+            append(body)
+            for ((start, end) in quoted) {
+                addStyle(SpanStyle(fontWeight = FontWeight.Bold), start, end)
+            }
+        }
+    }
 
     return buildAnnotatedString {
         append(body)
+        for ((start, end) in quoted) {
+            addStyle(SpanStyle(fontWeight = FontWeight.Bold), start, end)
+        }
         var startIndex = 0
         while (startIndex < hay.length) {
             val matchIndex = hay.indexOf(q, startIndex = startIndex, ignoreCase = true)
@@ -97,6 +117,30 @@ fun highlightQueryText(
             startIndex = matchIndex + q.length
         }
     }
+}
+
+/**
+ * The text a bhāṣya or ṭīkā quotes with ‘…’ — the mantra or sūtra words, which
+ * the printed editions set in bold.
+ *
+ * A paragraph whose marks do not pair up is left plain: a stray ’ would
+ * otherwise set the whole rest of the paragraph in bold, and there are entries
+ * that carry one.
+ */
+private fun quoteSpans(text: String): List<Pair<Int, Int>> {
+    if (text.count { it == '\u2018' } != text.count { it == '\u2019' }) return emptyList()
+    val spans = ArrayList<Pair<Int, Int>>()
+    var open = -1
+    for (i in text.indices) {
+        when (text[i]) {
+            '\u2018' -> if (open < 0) open = i
+            '\u2019' -> if (open >= 0) {
+                if (i > open + 1) spans.add((open + 1) to i)
+                open = -1
+            }
+        }
+    }
+    return spans
 }
 
 fun extractMatchSnippet(entry: VerseEntry, rawQuery: String, radius: Int = 70): String {
@@ -139,4 +183,57 @@ fun matchLayer(entry: VerseEntry, rawQuery: String): Pair<String, String>? {
         has(entry.adhikarana) -> "अधिकरणम्" to "adhikarana"
         else -> null
     }
+}
+
+
+/** One place a query occurs: which layer it sits in, and the words around it. */
+data class VerseMatch(
+    val layerSa: String,
+    val layerEn: String,
+    val snippet: String
+)
+
+/**
+ * Every place a query occurs in one verse, one entry per occurrence, in the order
+ * the layers are read. A word that sits three times in a ṭīkā answers with three
+ * lines, not with one line for the verse.
+ */
+fun verseMatches(
+    entry: VerseEntry,
+    rawQuery: String,
+    proseLabelSa: String,
+    teekaNames: Map<String, String>,
+    radius: Int = 60
+): List<VerseMatch> {
+    val q = searchable(rawQuery.trim())
+    if (q.isEmpty()) return emptyList()
+    val out = ArrayList<VerseMatch>()
+
+    fun scan(labelSa: String, labelEn: String, text: String) {
+        if (text.isBlank()) return
+        val hay = searchable(text)
+        var at = 0
+        while (true) {
+            val index = hay.indexOf(q, at, ignoreCase = true)
+            if (index < 0) return
+            val start = maxOf(0, index - radius)
+            val end = minOf(text.length, index + q.length + radius)
+            val prefix = if (start > 0) "…" else ""
+            val suffix = if (end < text.length) "…" else ""
+            val body = text.substring(start, end).replace('\n', ' ').trim()
+            out.add(VerseMatch(labelSa, labelEn, prefix + body + suffix))
+            at = index + q.length
+        }
+    }
+
+    scan("मूलम्", "Moola", entry.moola)
+    scan(proseLabelSa, "Bhashya", entry.bhashya)
+    if (entry.teekas.isEmpty()) {
+        scan("टीका", "Teeka", entry.teeka)
+    } else {
+        for ((id, text) in entry.teekas) {
+            scan(teekaNames[id] ?: "टीका", "Teeka", text)
+        }
+    }
+    return out
 }

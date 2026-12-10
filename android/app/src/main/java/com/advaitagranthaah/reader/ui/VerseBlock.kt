@@ -266,7 +266,7 @@ internal fun VerseBlock(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = highlightQueryText(entry.bhashya, highlightQuery),
+                        text = highlightQueryText(entry.bhashya, highlightQuery, boldQuotes = true),
                         style = scriptureProseStyle(fontSize, lineSpacing),
                         color = textColor
                     )
@@ -300,7 +300,7 @@ internal fun VerseBlock(
                                 )
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    text = highlightQueryText(teekaText, highlightQuery),
+                                    text = highlightQueryText(teekaText, highlightQuery, boldQuotes = true),
                                     style = scriptureTeekaStyle(fontSize, lineSpacing),
                                     color = textColor.copy(alpha = 0.9f)
                                 )

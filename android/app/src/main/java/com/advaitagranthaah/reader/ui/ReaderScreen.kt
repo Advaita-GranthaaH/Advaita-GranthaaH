@@ -54,6 +54,8 @@ import com.advaitagranthaah.reader.data.DEFAULT_SEPIA_WARMTH
 import com.advaitagranthaah.reader.data.DEFAULT_UI_SCALE
 import com.advaitagranthaah.reader.data.OrientationLock
 import com.advaitagranthaah.reader.model.BookmarkItem
+import com.advaitagranthaah.reader.model.CatalogItem
+import com.advaitagranthaah.reader.model.GlobalSearchHit
 import com.advaitagranthaah.reader.model.ReadingTheme
 import com.advaitagranthaah.reader.model.ScriptureBook
 import com.advaitagranthaah.reader.model.TeekaOption
@@ -68,11 +70,18 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
-private data class BookSearchHit(
+/** One verse the search found, with every place the query occurs in it. */
+private data class VerseSearchHit(
     val chapterNumber: Int,
     val chapterTitleSa: String,
-    val entry: VerseEntry
+    val entry: VerseEntry,
+    val matches: List<VerseMatch>
 )
+
+/** The verses of one grantha, for a search that was widened to all of them. */
+private class GranthaSearchGroup(val item: CatalogItem) {
+    val verses = ArrayList<VerseSearchHit>()
+}
 
 private data class FlatEntry(val chapterNumber: Int, val entry: VerseEntry)
 
@@ -185,6 +194,8 @@ fun ReaderScreen(
     onOrientationLockChanged: (OrientationLock) -> Unit = {},
     brightness: Float = -1f,
     onBrightnessChanged: (Float) -> Unit = {},
+    onSearchAll: (suspend (String) -> List<GlobalSearchHit>)? = null,
+    onOpenBook: ((CatalogItem, Int, String?, String?) -> Unit)? = null,
     onPageTurnHandlerChanged: (((Boolean) -> Unit)?) -> Unit = {}
 ) {
     val lang = uiLanguage
@@ -290,27 +301,71 @@ fun ReaderScreen(
     }
     val bookBookmarks = remember(bookmarks, book.id) { bookmarks.filter { it.bookId == book.id } }
 
-    // Whole-book search across all chapters when searchQuery is non-blank
-    val wholeBookHits = remember(book, searchQuery) {
-        val q = searchQuery.trim()
-        if (q.isEmpty()) emptyList()
-        else buildList {
-            for (ch in book.chapters) {
-                for (entry in ch.entries) {
-                    if (
-                        searchable(entry.moola).contains(q, ignoreCase = true) ||
-                        searchable(entry.bhashya).contains(q, ignoreCase = true) ||
-                        searchable(entry.teeka).contains(q, ignoreCase = true) ||
-                        entry.teekas.values.any { searchable(it).contains(q, ignoreCase = true) } ||
-                        searchable(entry.heading).contains(q, ignoreCase = true) ||
-                        searchable(entry.adhikarana).contains(q, ignoreCase = true)
-                    ) {
-                        add(BookSearchHit(ch.number, ch.titleSa, entry))
+    // Search answers with every place the query occurs — in this grantha by
+    // default, in all of them on request — one line per occurrence, so a word
+    // that sits three times in a ṭīkā answers three times.
+    val proseLabelSa = book.proseLabelSa.ifBlank { "श्रीशाङ्करभाष्यम्" }
+    val teekaNameById = remember(book.id) {
+        book.teekaOptions.associate { it.id to it.nameSa }
+    }
+    var searchAllGranthas by remember { mutableStateOf(false) }
+    var otherHits by remember { mutableStateOf<List<GlobalSearchHit>>(emptyList()) }
+    var isSearchingOther by remember { mutableStateOf(false) }
+
+    // A pause while the query is being typed, so a whole-grantha search is not
+    // repeated for every letter.
+    var settledQuery by remember { mutableStateOf("") }
+    LaunchedEffect(searchQuery) {
+        if (searchQuery.isNotEmpty()) delay(140)
+        settledQuery = searchQuery
+    }
+
+    LaunchedEffect(searchAllGranthas, settledQuery) {
+        val q = settledQuery.trim()
+        val run = onSearchAll
+        if (!searchAllGranthas || q.length < 2 || run == null) {
+            otherHits = emptyList()
+            return@LaunchedEffect
+        }
+        isSearchingOther = true
+        otherHits = run(q)
+        isSearchingOther = false
+    }
+
+    val bookSearch = remember(book, settledQuery, proseLabelSa) {
+        if (settledQuery.isBlank()) {
+            emptyList()
+        } else {
+            buildList {
+                for (ch in book.chapters) {
+                    for (entry in ch.entries) {
+                        val matches = verseMatches(entry, settledQuery, proseLabelSa, teekaNameById)
+                        if (matches.isNotEmpty()) {
+                            add(VerseSearchHit(ch.number, ch.titleSa, entry, matches))
+                        }
                     }
                 }
             }
         }
     }
+
+    val otherSearch = remember(otherHits, settledQuery) {
+        val groups = ArrayList<GranthaSearchGroup>()
+        for (hit in otherHits) {
+            val matches = verseMatches(hit.entry, settledQuery, "भाष्यम्", emptyMap())
+            if (matches.isEmpty()) continue
+            val group = groups.firstOrNull { it.item.id == hit.catalogItem.id }
+                ?: GranthaSearchGroup(hit.catalogItem).also { groups.add(it) }
+            group.verses.add(
+                VerseSearchHit(hit.chapterNumber, hit.chapterTitleSa, hit.entry, matches)
+            )
+        }
+        groups
+    }
+    val bookVerses = bookSearch.size
+    val bookMatches = bookSearch.sumOf { it.matches.size }
+    val otherVerses = otherSearch.sumOf { it.verses.size }
+    val otherMatches = otherSearch.sumOf { g -> g.verses.sumOf { it.matches.size } }
 
     val subSections = remember(chapter) {
         val seen = LinkedHashSet<String>()
@@ -1037,62 +1092,115 @@ fun ReaderScreen(
             }
 
             if (searchQuery.isNotBlank()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AppFilterChip(
+                        selected = !searchAllGranthas,
+                        onClick = { searchAllGranthas = false },
+                        label = { Text(t(lang, "अस्मिन् ग्रन्थे", "This text")) }
+                    )
+                    if (onSearchAll != null) {
+                        AppFilterChip(
+                            selected = searchAllGranthas,
+                            onClick = { searchAllGranthas = true },
+                            label = { Text(t(lang, "सर्वे ग्रन्थाः", "All texts")) }
+                        )
+                    }
+                }
+                val verses = if (searchAllGranthas) otherVerses else bookVerses
+                val matches = if (searchAllGranthas) otherMatches else bookMatches
                 Text(
-                    text = t(
-                        lang,
-                        "${wholeBookHits.size} फलानि • ${book.titleSa}",
-                        "${wholeBookHits.size} results • ${book.titleSa}"
-                    ),
+                    text = if (searchAllGranthas) {
+                        t(
+                            lang,
+                            "$matches उद्धरणानि · $verses मन्त्रेषु · ${otherSearch.size} ग्रन्थेषु",
+                            "$matches matches · $verses verses · ${otherSearch.size} texts"
+                        )
+                    } else {
+                        t(
+                            lang,
+                            "$matches उद्धरणानि · $verses मन्त्रेषु · ${book.titleSa}",
+                            "$matches matches · $verses verses · ${book.titleEn}"
+                        )
+                    },
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
                     color = accentColor,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                 )
+                if (isSearchingOther) {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .height(2.dp),
+                        color = accentColor,
+                        trackColor = accentColor.copy(alpha = 0.15f)
+                    )
+                }
                 LazyColumn(
                     contentPadding = PaddingValues(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    items(wholeBookHits, key = { "${it.chapterNumber}_${it.entry.id}" }) { hit ->
-                        val snippet = remember(hit.entry.id, searchQuery) {
-                            extractMatchSnippet(hit.entry, searchQuery)
+                    if (searchAllGranthas) {
+                        for (group in otherSearch) {
+                            item(key = "grantha_${group.item.id}") {
+                                Text(
+                                    text = group.item.titleSa,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = accentColor,
+                                    modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 2.dp)
+                                )
+                            }
+                            items(
+                                group.verses,
+                                key = { "${group.item.id}_${it.chapterNumber}_${it.entry.id}" }
+                            ) { verse ->
+                                SearchVerseCard(
+                                    verse = verse,
+                                    bookTitleSa = "",
+                                    query = settledQuery,
+                                    cardColor = cardColor,
+                                    accentColor = accentColor,
+                                    textColor = textColor,
+                                    onClick = {
+                                        val open = onOpenBook
+                                        if (open != null) {
+                                            open(
+                                                group.item,
+                                                verse.chapterNumber,
+                                                verse.entry.id,
+                                                searchQuery
+                                            )
+                                        }
+                                    }
+                                )
+                            }
                         }
-                        ElevatedCard(
-                            colors = CardDefaults.elevatedCardColors(containerColor = cardColor),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
+                    } else {
+                        items(bookSearch, key = { "${it.chapterNumber}_${it.entry.id}" }) { verse ->
+                            SearchVerseCard(
+                                verse = verse,
+                                bookTitleSa = "",
+                                query = settledQuery,
+                                cardColor = cardColor,
+                                accentColor = accentColor,
+                                textColor = textColor,
+                                onClick = {
                                     jumpToEntryInChapter(
-                                        chapNum = hit.chapterNumber,
-                                        entryId = hit.entry.id,
+                                        chapNum = verse.chapterNumber,
+                                        entryId = verse.entry.id,
                                         highlightQuery = searchQuery
                                     )
                                 }
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp)) {
-                                Text(
-                                    text = "${if (lang == UiLanguage.EN) book.divisionSingularEn() else book.divisionSingular()} ${hit.chapterNumber} (${hit.chapterTitleSa}) • ${hit.entry.heading}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = accentColor,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                if (hit.entry.adhikarana.isNotBlank()) {
-                                    Text(
-                                        text = highlightQueryText(hit.entry.adhikarana, searchQuery),
-                                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                                        color = textColor.copy(alpha = 0.75f)
-                                    )
-                                }
-                                if (snippet.isNotBlank()) {
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        text = highlightQueryText(snippet, searchQuery),
-                                        maxLines = 3,
-                                        overflow = TextOverflow.Ellipsis,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = textColor
-                                    )
-                                }
-                            }
+                            )
                         }
                     }
                 }
@@ -2081,6 +2189,71 @@ private fun SettingLabelWithReset(
             )
         }
         Spacer(Modifier.weight(1f))
+    }
+}
+
+/**
+ * One verse in the search answer: where it is, then a line per place the query
+ * occurs, each named for the layer it was found in.
+ */
+@Composable
+private fun SearchVerseCard(
+    verse: VerseSearchHit,
+    bookTitleSa: String,
+    query: String,
+    cardColor: Color,
+    accentColor: Color,
+    textColor: Color,
+    onClick: () -> Unit
+) {
+    ElevatedCard(
+        colors = CardDefaults.elevatedCardColors(containerColor = cardColor),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                text = buildString {
+                    if (bookTitleSa.isNotBlank()) {
+                        append(bookTitleSa)
+                        append(" · ")
+                    }
+                    append("${verse.chapterNumber} (${verse.chapterTitleSa})")
+                    if (verse.entry.heading.isNotBlank()) {
+                        append(" • ")
+                        append(verse.entry.heading)
+                    }
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = accentColor,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            for (match in verse.matches) {
+                Row(
+                    modifier = Modifier.padding(top = 6.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Text(
+                        text = match.layerSa,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        color = accentColor,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .background(accentColor.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = highlightQueryText(match.snippet, query),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = textColor
+                    )
+                }
+            }
+        }
     }
 }
 

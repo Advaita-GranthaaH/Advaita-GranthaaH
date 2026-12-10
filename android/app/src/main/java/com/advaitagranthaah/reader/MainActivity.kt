@@ -31,6 +31,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.advaitagranthaah.reader.data.LastReadPosition
 import com.advaitagranthaah.reader.data.OfflineRepository
 import com.advaitagranthaah.reader.data.OrientationLock
+import com.advaitagranthaah.reader.model.CatalogItem
 import com.advaitagranthaah.reader.model.ReadingTheme
 import com.advaitagranthaah.reader.model.ScriptureBook
 import com.advaitagranthaah.reader.ui.granthaTypography
@@ -157,6 +158,26 @@ class MainActivity : ComponentActivity() {
                     activeBook = null
                     activeBookFile = null
                 }
+
+                // Opening a grantha from anywhere: the library, or a hit in
+                // another grantha while reading one.
+                val openBook: (CatalogItem, Int, String?, String?) -> Unit =
+                    { item, chapterNum, entryId, highlightQuery ->
+                        if (!isLoadingBook) {
+                            isLoadingBook = true
+                            scope.launch {
+                                val loaded = withContext(Dispatchers.IO) { repo.loadBook(item.file) }
+                                if (loaded != null) {
+                                    initialChapter = chapterNum
+                                    initialEntryId = entryId
+                                    initialHighlightQuery = highlightQuery
+                                    activeBookFile = item.file
+                                    activeBook = loaded
+                                }
+                                isLoadingBook = false
+                            }
+                        }
+                    }
 
                 Box(modifier = Modifier.fillMaxSize()) {
                     val currentBook = activeBook
@@ -295,24 +316,7 @@ class MainActivity : ComponentActivity() {
                                     repo.searchAllBooks(catalog, query)
                                 }
                             },
-                            onOpenBook = { item, chapterNum, entryId, highlightQuery ->
-                                if (!isLoadingBook) {
-                                    isLoadingBook = true
-                                    scope.launch {
-                                        val loaded = withContext(Dispatchers.IO) {
-                                            repo.loadBook(item.file)
-                                        }
-                                        if (loaded != null) {
-                                            initialChapter = chapterNum
-                                            initialEntryId = entryId
-                                            initialHighlightQuery = highlightQuery
-                                            activeBookFile = item.file
-                                            activeBook = loaded
-                                        }
-                                        isLoadingBook = false
-                                    }
-                                }
-                            }
+                            onOpenBook = openBook
                         )
                     } else {
                         ReaderScreen(
@@ -417,7 +421,13 @@ class MainActivity : ComponentActivity() {
                             },
                             onPageTurnHandlerChanged = { handler ->
                                 readerPageTurn = handler
-                            }
+                            },
+                            onSearchAll = { query ->
+                                withContext(Dispatchers.IO) {
+                                    repo.searchAllBooks(catalog, query)
+                                }
+                            },
+                            onOpenBook = openBook
                         )
                     }
 
