@@ -100,7 +100,7 @@ private fun ScriptureText(
             val result = layout ?: return@LaunchedEffect
             if (result.layoutInput.text.text != text.text) return@LaunchedEffect
             val query = searchable(anchor.query)
-            val at = searchable(text.text).indexOf(query, ignoreCase: true)
+            val at = searchable(text.text).indexOf(query, startIndex = 0, ignoreCase = true)
             if (at < 0) return@LaunchedEffect
             val line = result.getLineForOffset(at)
             anchor.lineTop = windowTop + result.getLineTop(line)
