@@ -454,21 +454,22 @@ fun ReaderScreen(
                     anchor.viewportHeight = pageHeight
                     anchor.jump?.invoke()
                 }
-                // The ask shows the line on the page; the page's own geometry
-                // then says how far from the middle it stands, so the last step
-                // is the small distance that would otherwise be scrolled by hand.
-                for (wait in listOf(250L, 250L)) {
-                    delay(wait)
+                // The ask shows the line on the page, but not in the middle of
+                // it: the page now closes the rest in steps, each one less than
+                // the distance left. Moving by a part of what is left arrives
+                // whatever the measurement says — a fresh one lands, a stale one
+                // is divided by the step — and it can never overshoot, which is
+                // what the small scroll by hand was for.
+                for (step in 1..8) {
+                    delay(120)
                     val top = anchor.lineTop
                     val height = anchor.lineHeight
                     val viewportTop = pageTopWindow
                     val viewportHeight = pageHeight
                     if (top.isNaN() || viewportHeight <= 0f) continue
                     val delta = top + height / 2f - (viewportTop + viewportHeight / 2f)
-                    // Only a small correction: a large one means the geometry
-                    // has not caught up yet, and moving by it would overshoot.
-                    if (abs(delta) < 2f || abs(delta) > viewportHeight / 2f) continue
-                    listState.scrollBy(delta)
+                    if (abs(delta) < 6f) break
+                    listState.scrollBy(delta * 0.6f)
                 }
             }
         }
