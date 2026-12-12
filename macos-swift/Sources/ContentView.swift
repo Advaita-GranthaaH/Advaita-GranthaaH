@@ -110,66 +110,17 @@ struct RootView: View {
                             .cornerRadius(10)
                             .padding(18)
                     }
-                }
             }
+        }
         }
         .foregroundColor(pal.text)
         .focusEffectDisabled()
         .onExitCommand {
             if model.showAaPanel { model.showAaPanel = false }
         }
-        .overlay(alignment: .topLeading) {
-            if model.showSearchSheet {
-                if model.searchMinimized {
-                    // Minimized: a small bar at the top left, which can be
-                    // dragged where it suits. It stays when the page is
-                    // clicked, and comes back on a click or from the icon.
-                    HStack(spacing: 0) {
-                        HStack(spacing: 8) {
-                            Image(systemName: "magnifyingglass")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(pal.accent)
-                            Text(model.searchHits.isEmpty
-                                 ? t("अन्वेषणम्", "Search")
-                                 : "\(num(model.searchHits.count)) · \(model.searchQuery)")
-                                .font(uiFont(12, weight: .semibold))
-                                .foregroundColor(pal.text)
-                                .lineLimit(1)
-                            Button {
-                                model.showSearchSheet = false
-                                model.searchMinimized = false
-                            } label: {
-                                Text("✕").font(uiFont(11, weight: .bold))
-                            }
-                            .buttonStyle(.plain)
-                            .foregroundColor(pal.muted)
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(pal.card)
-                        .cornerRadius(10)
-                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(pal.border, lineWidth: 1))
-                        .onTapGesture { model.searchMinimized = false }
-                    }
-                    .offset(
-                        x: 16 + barPosition.width + barDragging.width,
-                        y: 60 + barPosition.height + barDragging.height
-                    )
-                    .simultaneousGesture(
-                        DragGesture()
-                            .onChanged { value in
-                                model.searchBarDragging = value.translation
-                            }
-                            .onEnded { value in
-                                model.searchBarPosition = CGSize(
-                                    width: model.searchBarPosition.width + value.translation.width,
-                                    height: model.searchBarPosition.height + value.translation.height
-                                )
-                                model.searchBarDragging = .zero
-                            }
-                    )
-                } else {
-                    ZStack {
+        .overlay {
+            if model.showSearchSheet && !model.searchMinimized {
+                ZStack {
                         // A click outside closes the search, unless it was
                         // minimized first.
                         Color.black.opacity(0.35)
@@ -188,7 +139,6 @@ struct RootView: View {
                     }
                 }
             }
-        }
     }
 }
 
@@ -240,15 +190,46 @@ struct LibraryView: View {
                     }
                     .buttonStyle(PillButtonStyle(active: model.tourStep == 5, pal: pal))
                 }
-                Button {
-                    model.openSearch()
-                    model.showAaPanel = false
-                } label: {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 13, weight: .semibold))
+                if model.showSearchSheet && model.searchMinimized {
+                    // Minimized: the search stays in the bar itself, so it is
+                    // never lost and one click brings the answer back.
+                    HStack(spacing: 6) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(pal.accent)
+                        Text(model.searchHits.isEmpty
+                             ? t("अन्वेषणम्", "Search")
+                             : "\(num(model.searchHits.count)) · \(model.searchQuery)")
+                            .font(uiFont(12, weight: .semibold))
+                            .foregroundColor(pal.text)
+                            .lineLimit(1)
+                        Button {
+                            model.showSearchSheet = false
+                            model.searchMinimized = false
+                        } label: {
+                            Text("✕").font(uiFont(11, weight: .bold))
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundColor(pal.muted)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(pal.card)
+                    .cornerRadius(8)
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(pal.accent.opacity(0.5), lineWidth: 1))
+                    .onTapGesture { model.searchMinimized = false }
+                    .help(t("अन्वेषणं पुनः उद्घाटय", "Open the search again"))
+                } else {
+                    Button {
+                        model.openSearch()
+                        model.showAaPanel = false
+                    } label: {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 13, weight: .semibold))
+                    }
+                    .help(t("अन्वेषणम् (⌘F)", "Search (⌘F)"))
+                    .buttonStyle(PillButtonStyle(active: model.tourStep == 1, pal: pal))
                 }
-                .help(t("अन्वेषणम् (⌘F)", "Search (⌘F)"))
-                .buttonStyle(PillButtonStyle(active: model.tourStep == 1, pal: pal))
 
                 Button {
                     openWindow(id: "main")
@@ -623,6 +604,27 @@ struct ReaderView: View {
         }
     }
 
+    /// Bring the piece a search hit was found in to the middle of the page, so
+    /// the marked word is on the screen the moment the verse opens.
+    ///
+    /// The verses are drawn in a lazy list and the pieces inside a verse are
+    /// only built once that verse is on the page, so the anchor does not exist
+    /// yet at the instant a hit is opened. The jump is therefore asked for a
+    /// few times, a moment apart: the attempts that find no anchor move
+    /// nothing, and the one that finds it lands. Asking for the same anchor
+    /// again afterwards moves nothing either, so the page stays where it is.
+    private func scrollToMatch(_ proxy: ScrollViewProxy) {
+        for delay in [0.05, 0.25, 0.6] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                guard let id = model.hitChunkId else { return }
+                suppressScrollFollowing()
+                withAnimation(.easeInOut(duration: 0.18)) {
+                    proxy.scrollTo(id, anchor: UnitPoint(x: 0.5, y: model.hitChunkFraction))
+                }
+            }
+        }
+    }
+
     /// Analyse the frames reported by the visible entry cards: highlight the row
     /// at the top edge of the viewport and let the sidebar follow it. There is no
     /// edge / threshold auto-advance — the next chapter simply follows below.
@@ -960,20 +962,13 @@ struct ReaderView: View {
                         .onPreferenceChange(ReaderEntryFramesKey.self) { frames in
                             handleEntryFrames(frames)
                         }
+                        .onChange(of: model.hitScrollToken) { _ in
+                            scrollToMatch(proxy)
+                        }
                         .onChange(of: model.scrollTargetIndex) { target in
                             if let target, target >= 0, target < model.flatEntries.count {
                                 suppressScrollFollowing()
                                 proxy.scrollTo(target, anchor: .top)
-                            }
-                            // A moment later the verse is laid out, so the
-                            // paragraph that matched can be brought to the
-                            // middle of the page.
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                                if let hit = model.hitChunkId ?? model.hitScrollTarget {
-                                    withAnimation(.easeInOut(duration: 0.2)) {
-                                        proxy.scrollTo(hit, anchor: .center)
-                                    }
-                                }
                             }
                         }
                         .onChange(of: model.flatEntries) { _ in
@@ -1301,37 +1296,9 @@ struct ChunkedDevaText: View {
     let lineSpacing: CGFloat
     let pal: AppPalette
 
-    private var chunks: [(paragraph: Int, text: String)] {
-        var result: [(Int, String)] = []
-        let paragraphs = text.components(separatedBy: "\n\n")
-        for (paragraph, raw) in paragraphs.enumerated() {
-            if raw.count <= 2000 {
-                result.append((paragraph, raw))
-                continue
-            }
-            for line in raw.components(separatedBy: "\n") {
-                if line.count <= 2000 {
-                    result.append((paragraph, line))
-                    continue
-                }
-                var current = ""
-                let parts = line.components(separatedBy: "। ")
-                for (i, part) in parts.enumerated() {
-                    let piece = (i < parts.count - 1) ? (part + "।") : part
-                    if current.count + piece.count > 1800 && !current.isEmpty {
-                        result.append((paragraph, current))
-                        current = piece
-                    } else {
-                        current = current.isEmpty ? piece : (current + " " + piece)
-                    }
-                }
-                if !current.isEmpty {
-                    result.append((paragraph, current))
-                }
-            }
-        }
-        return result
-    }
+    /// The pieces this text is drawn in, cut by `DevaChunks` so the piece a
+    /// search hit is opened on is the same one the search found it in.
+    private var chunks: [(paragraph: Int, text: String)] { DevaChunks.split(text) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: lineSpacing + 6) {
@@ -1341,14 +1308,17 @@ struct ChunkedDevaText: View {
                     .lineSpacing(lineSpacing)
                     .textSelection(.enabled)
                     .id("hit-\(entryId)-\(index)")
-                    // The verse that was opened reports the chunk its match is
+                    // The verse that was opened reports the piece its match is
                     // in, and the page scrolls to it.
                     .onAppear {
                         guard model.openHitEntryId == entryId else { return }
                         guard model.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).count >= 2 else { return }
                         guard !DevaSearch.ranges(in: chunk.text, query: model.searchQuery).isEmpty else { return }
-                        let id = "hit-\(entryId)-\(index)"
-                        if model.hitChunkId == nil { model.hitChunkId = id }
+                        // The model names the piece when the hit is opened; this
+                        // is only the fallback for when it could not.
+                        guard model.hitChunkId == nil else { return }
+                        model.hitChunkId = "hit-\(entryId)-\(index)"
+                        model.hitScrollToken += 1
                     }
             }
         }
@@ -1509,8 +1479,10 @@ struct SearchSheetView: View {
                                 hit.bookId,
                                 chapter: hit.chapterNumber,
                                 entryIndex: hit.entryIndex,
+                                entryId: hit.entryId,
                                 layerId: hit.layerId,
-                                layer: hit.layerEn
+                                layer: hit.layerEn,
+                                matchIndex: hit.matchIndex
                             )
                             model.openHitSnippet = hit.snippetText
                             onClose()

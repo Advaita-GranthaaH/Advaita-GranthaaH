@@ -43,11 +43,16 @@ final class AppModel: ObservableObject {
     /// The words around the match that was opened, shown at the head of the
     /// verse so the reader does not have to hunt for it in a long ṭīkā.
     @Published var openHitSnippet: String?
-    /// The paragraph of the verse the match sits in, so the page opens there.
-    @Published var hitScrollTarget: String?
-    /// The verse and chunk that hold the words that were opened.
+    /// The verse and the piece of it that hold the words that were opened.
     @Published var openHitEntryId: String?
     @Published var hitChunkId: String?
+    /// How far into that piece the word sits (0 at its start, 1 at its end), so
+    /// the page lands on the word and not on the top of a long paragraph.
+    @Published var hitChunkFraction: Double = 0.5
+    /// Bumped each time a verse is opened from the search. Opening the same
+    /// result twice has to jump again, and a value that does not change is not
+    /// a change the reader reacts to.
+    @Published var hitScrollToken: Int = 0
 
     /// A search can be minimized to a small floating bar, which stays open
     /// while the page is used, and comes back on a click.
@@ -104,12 +109,16 @@ final class AppModel: ObservableObject {
 
     /// `layerId` is the ṭīkā a search hit was found in: opening such a hit
     /// shows that ṭīkā, which may not be the one open before, or may be off.
+    /// `matchIndex` is which occurrence in that layer the result stood for, so
+    /// two results on the same word in one verse open on their own places.
     func openBook(
         _ bookId: String,
         chapter: Int? = nil,
         entryIndex: Int = 0,
+        entryId: String? = nil,
         layerId: String? = nil,
-        layer: String? = nil
+        layer: String? = nil,
+        matchIndex: Int = 0
     ) {
         guard let book = catalog.first(where: { $0.id == bookId }) else { return }
         activeBook = book
@@ -124,32 +133,8 @@ final class AppModel: ObservableObject {
         if layer == "Bhashya" { showBhashya = true }
         if layer == "Moola" { showMoola = true }
         openHitSnippet = nil
-        hitScrollTarget = nil
         hitChunkId = nil
         openHitEntryId = nil
-        // Where in the verse it is: the paragraph holding the match.
-        let entry = flatEntries.first {
-            $0.chapterNumber == (chapter ?? 1) && $0.entry.entryIndex == entryIndex
-        }?.entry
-        if let entry {
-            openHitEntryId = entry.entryId
-            let layerText: String
-            if layer == "Moola" {
-                layerText = entry.moola
-            } else if layer == "Bhashya" {
-                layerText = entry.bhashya
-            } else if let layerId {
-                layerText = entry.teekas[layerId] ?? ""
-            } else {
-                layerText = ""
-            }
-            let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !layerText.isEmpty, let found = DevaSearch.ranges(in: layerText, query: query).first {
-                let prefix = (layerText as NSString).substring(to: found.location)
-                let paragraph = prefix.components(separatedBy: "\n\n").count - 1
-                hitScrollTarget = "hit-\(entry.entryId)-\(paragraph)-0"
-            }
-        }
 
         // Load every chapter's entries once into one flat, continuous list so the
         // reader can scroll across chapter boundaries without reloading.
@@ -161,8 +146,42 @@ final class AppModel: ObservableObject {
         }
         flatEntries = flat
 
+        // Which piece of the verse the match is in. It has to be looked up in
+        // the list built above: the verse is in the book that is opening, not in
+        // the one that was open before it, which is still what a lookup before
+        // this point would search.
+        let verse = flat.first {
+            if let entryId { return $0.entry.entryId == entryId }
+            return $0.chapterNumber == (chapter ?? 1) && $0.entry.entryIndex == entryIndex
+        }?.entry
+        if let verse {
+            openHitEntryId = verse.entryId
+            let layerText: String
+            if layer == "Moola" {
+                layerText = verse.moola
+            } else if layer == "Bhashya" {
+                layerText = verse.bhashya
+            } else if let layerId {
+                layerText = verse.teekas[layerId] ?? ""
+            } else {
+                layerText = ""
+            }
+            let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+            // The mūla of a verse is drawn whole at the head of its card, so
+            // the verse itself is already the anchor; only a bhāṣya or a ṭīkā
+            // runs on for pages and needs the piece found for it.
+            if layer != "Moola", !layerText.isEmpty, !query.isEmpty,
+               let piece = DevaChunks.piece(holding: matchIndex, of: query, in: layerText) {
+                hitChunkId = "hit-\(verse.entryId)-\(piece.index)"
+                hitChunkFraction = piece.fraction
+            }
+        }
+
         let targetChap = chapter ?? chapters.first?.number ?? 1
         loadReadingPosition(chapter: targetChap, entryIndex: entryIndex, scroll: true)
+        // After the verse is on the page: the reader now opens the piece the
+        // match is in, and lands on the word.
+        hitScrollToken += 1
     }
 
     /// Move the reading position to a chapter/entry, refresh the sidebar, and
