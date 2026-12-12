@@ -135,7 +135,8 @@ private fun ScriptureText(
                     windowTop = coords.positionInWindow().y
                     // Kept as well as the number: the page asks it where the
                     // line is at the moment it moves, not when it was drawn.
-                    anchor.coords = coords
+                    // The requester exists only when there is an anchor.
+                    anchor?.coords = coords
                 }
                 .bringIntoViewRequester(requester)
         } else {
