@@ -451,22 +451,24 @@ fun ReaderScreen(
                 // Asking is absolute, so the last ask is where it lands.
                 for (wait in listOf(300L, 250L, 350L)) {
                     delay(wait)
+                    anchor.viewportHeight = pageHeight
                     anchor.jump?.invoke()
                 }
-                // If the page did not take the rect, its own geometry says how
-                // far the line is from the middle.
-                if (anchor.jump == null) {
-                    for (wait in listOf(200L, 250L)) {
-                        delay(wait)
-                        val top = anchor.lineTop
-                        val height = anchor.lineHeight
-                        val viewportTop = pageTopWindow
-                        val viewportHeight = pageHeight
-                        if (top.isNaN() || viewportHeight <= 0f) continue
-                        val delta = top + height / 2f - (viewportTop + viewportHeight / 2f)
-                        if (abs(delta) < 2f) continue
-                        listState.scrollBy(delta)
-                    }
+                // The ask shows the line on the page; the page's own geometry
+                // then says how far from the middle it stands, so the last step
+                // is the small distance that would otherwise be scrolled by hand.
+                for (wait in listOf(250L, 250L)) {
+                    delay(wait)
+                    val top = anchor.lineTop
+                    val height = anchor.lineHeight
+                    val viewportTop = pageTopWindow
+                    val viewportHeight = pageHeight
+                    if (top.isNaN() || viewportHeight <= 0f) continue
+                    val delta = top + height / 2f - (viewportTop + viewportHeight / 2f)
+                    // Only a small correction: a large one means the geometry
+                    // has not caught up yet, and moving by it would overshoot.
+                    if (abs(delta) < 2f || abs(delta) > viewportHeight / 2f) continue
+                    listState.scrollBy(delta)
                 }
             }
         }

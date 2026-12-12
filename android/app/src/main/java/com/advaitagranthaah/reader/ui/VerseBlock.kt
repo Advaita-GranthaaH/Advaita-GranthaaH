@@ -106,10 +106,14 @@ private fun ScriptureText(
             anchor.lineTop = windowTop + result.getLineTop(line)
             anchor.lineHeight = result.getLineBottom(line) - result.getLineTop(line)
             // A little of the text above and below the line comes with it, so
-            // the verse it quotes can be read around the marked word.
-            val pad = result.size.height.toFloat().coerceAtLeast(result.getLineBottom(line) - result.getLineTop(line))
-            val top = (result.getLineTop(line) - pad / 3f).coerceAtLeast(0f)
-            val bottom = result.getLineBottom(line) + pad / 3f
+            // the verse it quotes can be read around the marked word — but no
+            // more than the page can hold: a taller rect is aligned by its top
+            // and leaves the line below the fold, which is the jump that fell
+            // short.
+            val page = if (anchor.viewportHeight > 0f) anchor.viewportHeight else result.size.height.toFloat()
+            val pad = page * 0.3f
+            val top = (result.getLineTop(line) - pad).coerceAtLeast(0f)
+            val bottom = result.getLineBottom(line) + pad
             anchor.jump = {
                 requester.bringIntoView(
                     Rect(0f, top, result.size.width.toFloat(), bottom)
@@ -189,6 +193,11 @@ private val SPLIT_GRIP_ZONE = 36.dp
 class HitAnchor(val query: String, val layerId: String = "") {
     var lineTop: Float = Float.NaN
     var lineHeight: Float = 0f
+
+    /// How tall the page is, filled in before the jump is asked for: the text
+    /// above and below the line that comes with it has to fit on the page, or
+    /// the ask lands on the top of a taller rect and falls short of the word.
+    var viewportHeight: Float = 0f
 
     /// Brings the line into the page, once the text that draws it has been
     /// laid out. Absolute rather than a distance, so asking twice lands in the
