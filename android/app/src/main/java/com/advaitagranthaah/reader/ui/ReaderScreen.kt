@@ -262,11 +262,11 @@ fun ReaderScreen(
     var foundSnippetEntryId by remember { mutableStateOf<String?>(null) }
     // Opening a hit lands on the line its words stand on, even a pageful down
     // inside a long ṭīkā, so they are read rather than hunted for.
-    var hitAnchor by remember(book.id, initialEntryId, initialHighlightQuery) {
+    var hitAnchor by remember(book.id, initialEntryId, initialHighlightQuery, initialTeekaId) {
         mutableStateOf(
             initialHighlightQuery
                 ?.takeIf { initialEntryId != null && it.isNotBlank() }
-                ?.let { HitAnchor(it.trim()) }
+                ?.let { HitAnchor(it.trim(), initialTeekaId.orEmpty()) }
         )
     }
     var hitAnchorEntryId by remember(book.id, initialEntryId) {
@@ -735,11 +735,17 @@ fun ReaderScreen(
     }
 
     @Suppress("UNUSED_PARAMETER")
-    fun jumpToEntryInChapter(chapNum: Int, entryId: String, highlightQuery: String? = null) {
+    fun jumpToEntryInChapter(
+        chapNum: Int,
+        entryId: String,
+        highlightQuery: String? = null,
+        layerId: String? = null
+    ) {
         if (!highlightQuery.isNullOrBlank()) {
             activeHighlightQuery = highlightQuery.trim()
-            // The words that were searched for are the line the page opens on.
-            hitAnchor = HitAnchor(highlightQuery.trim())
+            // The words that were searched for are the line the page opens on,
+            // and the tika they were found in is the one it shows.
+            hitAnchor = HitAnchor(highlightQuery.trim(), layerId.orEmpty())
             hitAnchorEntryId = entryId
         } else {
             hitAnchor = null
@@ -1271,7 +1277,10 @@ fun ReaderScreen(
                                             jumpToEntryInChapter(
                                                 chapNum = verse.chapterNumber,
                                                 entryId = verse.entry.id,
-                                                highlightQuery = searchQuery
+                                                highlightQuery = searchQuery,
+                                                layerId = verse.matches.firstOrNull {
+                                                    it.layerId.isNotBlank()
+                                                }?.layerId
                                             )
                                         } else {
                                             // Another grantha: close the answer
@@ -1317,7 +1326,10 @@ fun ReaderScreen(
                                     jumpToEntryInChapter(
                                         chapNum = verse.chapterNumber,
                                         entryId = verse.entry.id,
-                                        highlightQuery = searchQuery
+                                        highlightQuery = searchQuery,
+                                        layerId = verse.matches.firstOrNull {
+                                            it.layerId.isNotBlank()
+                                        }?.layerId
                                     )
                                 }
                             )

@@ -9,8 +9,8 @@ import com.advaitagranthaah.reader.model.ReadingTheme
 import com.advaitagranthaah.reader.model.ScriptureBook
 import com.advaitagranthaah.reader.model.TeekaOption
 import com.advaitagranthaah.reader.model.VerseEntry
-import com.advaitagranthaah.reader.ui.countMatches
 import com.advaitagranthaah.reader.ui.searchable
+import com.advaitagranthaah.reader.ui.verseMatches
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
@@ -160,22 +160,29 @@ class OfflineRepository(private val context: Context) {
         val hits = ArrayList<GlobalSearchHit>()
         for (item in catalog) {
             val book = loadBook(item.file) ?: continue
+            val teekaNames = book.teekaOptions.associate { it.id to it.nameSa }
             for (ch in book.chapters) {
                 for (entry in ch.entries) {
-                    val matched = searchable(entry.moola).contains(query, ignoreCase = true) ||
-                        searchable(entry.bhashya).contains(query, ignoreCase = true) ||
-                        searchable(entry.teeka).contains(query, ignoreCase = true) ||
-                        entry.teekas.values.any { searchable(it).contains(query, ignoreCase = true) } ||
-                        searchable(entry.heading).contains(query, ignoreCase = true) ||
-                        searchable(entry.adhikarana).contains(query, ignoreCase = true)
-                    if (matched) {
-                        // One row per verse, but the count is of places: the
-                        // search says how many words were found, as macOS does,
-                        // and not how many verses they sit in.
-                        val matchCount = countMatches(entry, query)
-                        if (matchCount > 0) {
-                            hits.add(GlobalSearchHit(item, ch.number, ch.titleSa, entry, matchCount))
-                        }
+                    // One row per place, as macOS lists them: the words in the
+                    // moola, in the bhashya, and in each tika, each row naming
+                    // the layer it was found in. A verse that only matched in
+                    // its heading or adhikarana carries no line to read, so it
+                    // answers with no row, as on macOS.
+                    val places = verseMatches(entry, query, book.proseLabelSa, teekaNames)
+                    for ((index, place) in places.withIndex()) {
+                        hits.add(
+                            GlobalSearchHit(
+                                catalogItem = item,
+                                chapterNumber = ch.number,
+                                chapterTitleSa = ch.titleSa,
+                                entry = entry,
+                                layerSa = place.layerSa,
+                                layerEn = place.layerEn,
+                                layerId = place.layerId,
+                                matchIndex = index,
+                                snippet = place.snippet
+                            )
+                        )
                     }
                 }
             }

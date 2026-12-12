@@ -159,9 +159,12 @@ private val SPLIT_GRIP_ZONE = 36.dp
  * coordinates, so the page can move on to that line instead of leaving the
  * reader at the top of a verse whose tika runs on for pages.
  *
+ * `layerId` is the tika the words were found in, so the page opens on that
+ * text and not on whichever block of the verse happens to hold the word first.
+ *
  * The line is filled in by the text that draws it, once it has been laid out.
  */
-class HitAnchor(val query: String) {
+class HitAnchor(val query: String, val layerId: String = "") {
     var lineTop: Float = Float.NaN
     var lineHeight: Float = 0f
 }
@@ -379,11 +382,20 @@ internal fun VerseBlock(
             }
         }
 
-        // The line the words of an opened search hit stand on: the first block
-        // of the verse that holds them and is on the page, so the page moves on
-        // to that line instead of stopping at the verse's top.
+        // The line the words of an opened search hit stand on: the block the
+        // search found them in when it says which tika that was, otherwise the
+        // first block of the verse that holds them and is on the page, so the
+        // page moves on to that line instead of stopping at the verse's top.
         val anchorText: String? = hitAnchor?.query?.let { q ->
+            val layerText = hitAnchor.layerId
+                .takeIf { it.isNotBlank() }
+                ?.let { id ->
+                    teekaOptions.firstOrNull { it.id == id }?.let { opt ->
+                        entry.teekas[opt.id] ?: if (opt.id == teekaOptions.first().id) entry.teeka else null
+                    }
+                }
             when {
+                layerText != null && layerText.contains(q, ignoreCase = true) -> layerText
                 showMoola && entry.moola.contains(q, ignoreCase = true) -> entry.moola
                 showBhashya && entry.bhashya.contains(q, ignoreCase = true) -> entry.bhashya
                 isCollapsed -> null

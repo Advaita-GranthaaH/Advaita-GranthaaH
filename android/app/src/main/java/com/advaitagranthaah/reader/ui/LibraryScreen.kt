@@ -410,12 +410,15 @@ fun LibraryScreen(
                     catalogSize = catalog.size,
                     isTablet = isTablet,
                     onOpenHit = { hit ->
+                        // The tika the words were found in travels with the
+                        // row, so the page shows that tika and not only the
+                        // one the grantha usually opens with.
                         onOpenBook(
                             hit.catalogItem,
                             hit.chapterNumber,
                             hit.entry.id,
                             query.trim(),
-                            matchTeekaId(hit.entry, query)
+                            hit.layerId.ifBlank { null }
                         )
                     }
                 )
@@ -947,12 +950,13 @@ private fun SearchPane(
                         // Words first, then the verses they sit in: the count
                         // is of places, as the reader counts them and macOS
                         // shows them, not of rows.
-                        val places = hits.sumOf { it.matchCount }
+                        val verses = hits.map { "${it.catalogItem.id}-${it.chapterNumber}-${it.entry.id}" }
+                            .toSet().size
                         Text(
                             text = t(
                                 lang,
-                                "${localizedDigits(lang, places)} उद्धरणानि · ${localizedDigits(lang, hits.size)} मन्त्रेषु",
-                                "$places matches · ${hits.size} verses"
+                                "${localizedDigits(lang, hits.size)} उद्धरणानि · ${localizedDigits(lang, verses)} मन्त्रेषु",
+                                "${hits.size} matches · $verses verses"
                             ),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
@@ -961,7 +965,9 @@ private fun SearchPane(
                     }
                     items(
                         hits,
-                        key = { "hit_${it.catalogItem.id}_${it.chapterNumber}_${it.entry.id}" }
+                        key = {
+                            "hit_${it.catalogItem.id}_${it.chapterNumber}_${it.entry.id}_${it.layerId}_${it.matchIndex}"
+                        }
                     ) { hit ->
                         ElevatedCard(
                             onClick = { onOpenHit(hit) },
@@ -979,10 +985,13 @@ private fun SearchPane(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                matchLayer(hit.entry, query.trim())?.let { (layerSa, layerEn) ->
+                                if (hit.layerSa.isNotBlank()) {
                                     Spacer(Modifier.height(4.dp))
+                                    // The layer the words were found in names
+                                    // itself, so a grantha with four tikas
+                                    // says which one holds them.
                                     Text(
-                                        text = t(lang, layerSa, layerEn),
+                                        text = t(lang, hit.layerSa, hit.layerEn),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.primary,
                                         fontWeight = FontWeight.Bold
@@ -990,10 +999,7 @@ private fun SearchPane(
                                 }
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    text = highlightQueryText(
-                                        extractMatchSnippet(hit.entry, query.trim()),
-                                        query
-                                    ),
+                                    text = highlightQueryText(hit.snippet, query),
                                     style = MaterialTheme.typography.bodySmall,
                                     maxLines = 3,
                                     overflow = TextOverflow.Ellipsis
