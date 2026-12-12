@@ -253,10 +253,12 @@ public partial class MainWindow : Window
         _showAaPanel = false;
         AaPopoverHost.Visibility = Visibility.Collapsed;
         AaOverlay.Visibility = Visibility.Collapsed;
-        var query = _state.SearchQuery.Trim();
         var dlg = new SearchWindow(_state, CurrentPalette) { Owner = this };
         if (dlg.ShowDialog() == true && dlg.SelectedHit is { } hit)
         {
+            // The query as it stands when the result is chosen: the reader's own
+            // field was typed into while the window was open.
+            var query = _state.SearchQuery.Trim();
             _state.OpenBook(hit.BookId, hit.ChapterNumber, hit.EntryIndex);
             RenderAll();
             // The verse is opened at its top, and the words that were searched
