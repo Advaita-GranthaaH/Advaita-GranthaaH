@@ -1384,6 +1384,26 @@ struct AaPopover: View {
                 themeBtn(t("रात्रिः", "Dark"), "dark")
             }
 
+            VStack(alignment: .leading, spacing: 5) {
+                Text(t("अक्षर-वंशः", "Typeface"))
+                    .font(uiFont(10.5, weight: .semibold))
+                    .foregroundColor(pal.muted)
+                HStack(spacing: 6) {
+                    // The page in the bundled serif, or in the device's own
+                    // Devanagari. The chrome keeps the device's face either
+                    // way, so only the scripture is set in the serif.
+                    faceBtn(t("ग्रन्थाक्षरम्", "Grantha serif"), on: model.prefs.granthaFont)
+                    faceBtn(t("यन्त्राक्षरम्", "Device face"), on: !model.prefs.granthaFont)
+                }
+                // A line in the chosen face, so the difference is seen as it is
+                // chosen rather than after closing the panel.
+                Text("ब्रह्मसत्यं जगन्मिथ्या जीवो ब्रह्मैव नापरः ॥")
+                    .font(devaFont(14))
+                    .foregroundColor(pal.text)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+
             if model.prefs.themeMode == "sepia" {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("\(t("पत्रोष्णता", "Sepia warmth")) : \(num(Int(model.prefs.sepiaWarmth * 100)))%")
@@ -1426,6 +1446,16 @@ struct AaPopover: View {
             Text(language.label).font(uiFont(12.5, weight: .semibold)).frame(maxWidth: .infinity)
         }
         .buttonStyle(PillButtonStyle(active: active, pal: pal, solid: active))
+    }
+
+    /// One face of the page: the bundled serif, or the device's Devanagari.
+    func faceBtn(_ label: String, on: Bool) -> some View {
+        Button {
+            model.setGranthaFont(label == t("ग्रन्थाक्षरम्", "Grantha serif"))
+        } label: {
+            Text(label).font(uiFont(12.5, weight: .semibold)).frame(maxWidth: .infinity)
+        }
+        .buttonStyle(PillButtonStyle(active: on, pal: pal, solid: on))
     }
 
     func themeBtn(_ label: String, _ mode: String) -> some View {

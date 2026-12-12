@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -162,6 +163,8 @@ fun ReaderScreen(
     initialEntryId: String? = null,
     initialHighlightQuery: String? = null,
     initialTeekaId: String? = null,
+    granthaFont: Boolean = true,
+    onGranthaFontChanged: (Boolean) -> Unit = {},
     fontSize: Float,
     sepiaWarmth: Float,
     lineSpacing: Float,
@@ -288,6 +291,9 @@ fun ReaderScreen(
     // Bumped by a tap on the found words, so the page jumps there again.
     var hitJumpTick by remember { mutableIntStateOf(0) }
     val showingResults = searchQuery.isNotBlank() && showResults
+
+    // The page in the face the reader chose: the bundled serif, or the phone's.
+    val pageFamily = scriptureFamily(granthaFont)
 
     val listState = remember(book.id) { LazyListState() }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -1480,6 +1486,7 @@ fun ReaderScreen(
                             VerseBlock(
                                 entry = entry,
                                 proseLabelSa = book.proseLabelSa.ifBlank { "श्रीशाङ्करभाष्यम्" },
+                                scriptureFamily = pageFamily,
                                 teekaOptions = teekaOptions,
                                 enabledTeekas = enabledTeekas,
                                 showMoola = showMoola,
@@ -1596,6 +1603,9 @@ fun ReaderScreen(
 
     if (showSettingsSheet) {
         ReadingSettingsSheet(
+            scriptureFamily = pageFamily,
+            granthaFont = granthaFont,
+            onGranthaFontChanged = onGranthaFontChanged,
             lang = lang,
             uiLanguage = uiLanguage,
             onUiLanguageChanged = onUiLanguageChanged,
@@ -1964,6 +1974,9 @@ data class ReaderLayersState(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReadingSettingsSheet(
+    scriptureFamily: FontFamily = ScriptureFontFamily,
+    granthaFont: Boolean = true,
+    onGranthaFontChanged: (Boolean) -> Unit = {},
     lang: UiLanguage,
     uiLanguage: UiLanguage,
     onUiLanguageChanged: (UiLanguage) -> Unit,
@@ -2018,6 +2031,23 @@ fun ReadingSettingsSheet(
                 fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(10.dp))
+            SettingsSectionTitle(t(lang, "अक्षर-वंशः", "Typeface"))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                AppFilterChip(
+                    selected = granthaFont,
+                    onClick = { onGranthaFontChanged(true) },
+                    label = { Text(t(lang, "ग्रन्थाक्षरम्", "Grantha serif")) }
+                )
+                AppFilterChip(
+                    selected = !granthaFont,
+                    onClick = { onGranthaFontChanged(false) },
+                    label = { Text(t(lang, "यन्त्राक्षरम्", "Device face")) }
+                )
+            }
+            Spacer(Modifier.height(10.dp))
             // A line in the chosen mode, size and spacing, so the sliders can
             // be judged here instead of after leaving the sheet.
             val previewPalette = readingPalette(
@@ -2035,7 +2065,7 @@ fun ReadingSettingsSheet(
                     Text(
                         text = "॥ ब्रह्मसत्यं जगन्मिथ्या जीवो ब्रह्मैव नापरः ॥\n" +
                             "अतो ब्रह्म जिज्ञासस्व । तत्त्वमसि ॥",
-                        style = scriptureMoolaStyle(fontSize, lineSpacing),
+                        style = scriptureMoolaStyle(fontSize, lineSpacing, scriptureFamily),
                         color = previewPalette.text
                     )
                     Spacer(Modifier.height(6.dp))
@@ -2047,7 +2077,7 @@ fun ReadingSettingsSheet(
                             "As line spacing grows the lines stand further apart, as in a printed book. " +
                                 "Text size grows the letters themselves."
                         ),
-                        style = scriptureProseStyle(fontSize - 1f, lineSpacing),
+                        style = scriptureProseStyle(fontSize - 1f, lineSpacing, family = scriptureFamily),
                         color = previewPalette.muted
                     )
                 }

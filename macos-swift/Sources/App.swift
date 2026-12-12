@@ -88,6 +88,8 @@ final class AppModel: ObservableObject {
     init() {
         let p = db.getPrefs()
         self.prefs = p
+        // The page's face, before anything is drawn.
+        GranthaFace.scripture = p.granthaFont ? GranthaFace.serif : GranthaFace.device
         L10n.set(p.lang)
         self.catalog = db.getCatalog()
         self.bookmarks = db.getBookmarks()
@@ -97,6 +99,16 @@ final class AppModel: ObservableObject {
 
     func savePrefs() {
         db.savePrefs(prefs)
+    }
+
+    /// The page's face: the bundled serif, or the device's own Devanagari.
+    /// Only the scripture changes; the chrome keeps the device's face.
+    func setGranthaFont(_ on: Bool) {
+        guard prefs.granthaFont != on else { return }
+        prefs.granthaFont = on
+        GranthaFace.scripture = on ? GranthaFace.serif : GranthaFace.device
+        savePrefs()
+        NotificationCenter.default.post(name: .uiLanguageChanged, object: nil)
     }
 
     func setLanguage(_ language: UILanguage) {

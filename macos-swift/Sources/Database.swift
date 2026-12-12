@@ -92,6 +92,9 @@ struct UserPrefs: Equatable {
     var lineSpacing: Double
     var tourCompleted: Bool
     var uiLanguage: String = "sa" // "sa" | "en"
+    /// The page is set in the bundled Noto Serif Devanagari unless this is off,
+    /// in which case it is set in the device's own Devanagari.
+    var granthaFont: Bool = true
 
     var lang: UILanguage { uiLanguage == "en" ? .en : .sa }
 }
@@ -249,6 +252,7 @@ final class AppDatabase {
         ensureColumn(table: "prefs", column: "line_spacing", definition: "REAL NOT NULL DEFAULT 6.0")
         ensureColumn(table: "prefs", column: "tour_completed", definition: "INTEGER NOT NULL DEFAULT 0")
         ensureColumn(table: "prefs", column: "ui_language", definition: "TEXT NOT NULL DEFAULT 'sa'")
+        ensureColumn(table: "prefs", column: "grantha_font", definition: "INTEGER NOT NULL DEFAULT 1")
         ensureColumn(table: "bookmarks", column: "collection", definition: "TEXT NOT NULL DEFAULT ''")
     }
 
@@ -278,7 +282,7 @@ final class AppDatabase {
     func getPrefs() -> UserPrefs {
         var stmt: OpaquePointer?
         var prefs = UserPrefs(themeMode: "system", sepiaWarmth: 0.5, fontSize: 19.0, lineSpacing: 6.0, tourCompleted: false)
-        if sqlite3_prepare_v2(userDb, "SELECT theme_mode, sepia_warmth, font_size, line_spacing, tour_completed, ui_language FROM prefs WHERE id = 1", -1, &stmt, nil) == SQLITE_OK {
+        if sqlite3_prepare_v2(userDb, "SELECT theme_mode, sepia_warmth, font_size, line_spacing, tour_completed, ui_language, grantha_font FROM prefs WHERE id = 1", -1, &stmt, nil) == SQLITE_OK {
             if sqlite3_step(stmt) == SQLITE_ROW {
                 prefs.themeMode = colText(stmt, 0)
                 prefs.sepiaWarmth = sqlite3_column_double(stmt, 1)
@@ -287,6 +291,7 @@ final class AppDatabase {
                 prefs.tourCompleted = sqlite3_column_int(stmt, 4) != 0
                 let lang = colText(stmt, 5)
                 prefs.uiLanguage = lang == "en" ? "en" : "sa"
+                prefs.granthaFont = sqlite3_column_int(stmt, 6) != 0
             }
         }
         sqlite3_finalize(stmt)
@@ -296,15 +301,16 @@ final class AppDatabase {
     func savePrefs(_ p: UserPrefs) {
         var stmt: OpaquePointer?
         let sql = """
-        INSERT INTO prefs (id, theme_mode, sepia_warmth, font_size, line_spacing, tour_completed, ui_language)
-        VALUES (1, ?, ?, ?, ?, ?, ?)
+        INSERT INTO prefs (id, theme_mode, sepia_warmth, font_size, line_spacing, tour_completed, ui_language, grantha_font)
+        VALUES (1, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
             theme_mode = excluded.theme_mode,
             sepia_warmth = excluded.sepia_warmth,
             font_size = excluded.font_size,
             line_spacing = excluded.line_spacing,
             tour_completed = excluded.tour_completed,
-            ui_language = excluded.ui_language
+            ui_language = excluded.ui_language,
+            grantha_font = excluded.grantha_font
         """
         if sqlite3_prepare_v2(userDb, sql, -1, &stmt, nil) == SQLITE_OK {
             sqlite3_bind_text(stmt, 1, p.themeMode, -1, SQLITE_TRANSIENT)
@@ -313,6 +319,7 @@ final class AppDatabase {
             sqlite3_bind_double(stmt, 4, p.lineSpacing)
             sqlite3_bind_int(stmt, 5, p.tourCompleted ? 1 : 0)
             sqlite3_bind_text(stmt, 6, p.uiLanguage, -1, SQLITE_TRANSIENT)
+            sqlite3_bind_int(stmt, 7, p.granthaFont ? 1 : 0)
             sqlite3_step(stmt)
         }
         sqlite3_finalize(stmt)

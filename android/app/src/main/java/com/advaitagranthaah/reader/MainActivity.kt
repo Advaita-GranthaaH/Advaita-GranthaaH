@@ -99,6 +99,8 @@ class MainActivity : ComponentActivity() {
             var tapZonesEnabled by remember { mutableStateOf(repo.getTapZonesEnabled()) }
             var hapticsEnabled by remember { mutableStateOf(repo.getHapticsEnabled()) }
             var uiScale by remember { mutableFloatStateOf(repo.getUiScale()) }
+    // The page's face: the bundled serif, or the device's own Devanagari.
+    var granthaFont by remember { mutableStateOf(repo.getGranthaFont()) }
             var pageAnimationEnabled by remember { mutableStateOf(repo.getPageAnimation()) }
             var volumeKeysEnabled by remember { mutableStateOf(repo.getVolumeKeysEnabled()) }
             var keepScreenOn by remember { mutableStateOf(repo.getKeepScreenOn()) }
@@ -359,6 +361,11 @@ class MainActivity : ComponentActivity() {
                             onUiScaleChanged = { scale ->
                                 uiScale = scale
                                 repo.saveUiScale(scale)
+                            },
+                            granthaFont = granthaFont,
+                            onGranthaFontChanged = { on ->
+                                granthaFont = on
+                                repo.saveGranthaFont(on)
                             },
                             bookmarks = bookmarks,
                             onBack = {

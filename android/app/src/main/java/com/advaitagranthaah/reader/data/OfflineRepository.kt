@@ -232,6 +232,11 @@ class OfflineRepository(private val context: Context) {
         prefs.edit().putInt("reader_auto_hide_seconds", if (seconds == 3 || seconds == 5) seconds else 0).apply()
 
     /** 1.0 is the Material scale; the sheet offers a few steps above it. */
+    /** The bundled Noto Serif Devanagari is the page's face unless this is off. */
+    fun getGranthaFont(): Boolean = prefs.getBoolean("grantha_font", true)
+
+    fun saveGranthaFont(on: Boolean) = prefs.edit().putBoolean("grantha_font", on).apply()
+
     fun getUiScale(): Float = prefs.getFloat("ui_scale", DEFAULT_UI_SCALE).coerceIn(1f, 1.3f)
     fun saveUiScale(scale: Float) =
         prefs.edit().putFloat("ui_scale", scale.coerceIn(1f, 1.3f)).apply()

@@ -668,6 +668,34 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>The page's face: the bundled Noto Serif Devanagari, or the
+    /// device's own Devanagari. Only the scripture changes.</summary>
+    private void ApplyGranthaFont(bool grantha)
+    {
+        if (_state.Prefs.GranthaFont == grantha) return;
+        _state.Prefs.GranthaFont = grantha;
+        ScheduleSavePrefs();
+        UiHelpers.DevaFamily = grantha
+            ? new FontFamily(new Uri("pack://application:,,,/"), "./Fonts/#Noto Serif Devanagari")
+            : new FontFamily("Nirmala UI, Sanskrit Text, Mangal, Segoe UI");
+        // The window's own font comes from the resource, so it follows here.
+        if (Application.Current is { } app)
+        {
+            app.Resources["DevaFont"] = UiHelpers.DevaFamily;
+        }
+        FontFamily = UiHelpers.DevaFamily;
+        if (_state.ActiveBook is not null)
+        {
+            var pal = CurrentPalette;
+            ApplyReaderPalette(pal);
+            RenderAaPopover(pal);
+        }
+        else
+        {
+            RenderAll();
+        }
+    }
+
     private void ApplyThemeModeChange(string mode)
     {
         _state.Prefs.ThemeMode = mode;
@@ -2154,6 +2182,44 @@ public partial class MainWindow : Window
             themeGrid.Children.Add(btn);
         }
         stack.Children.Add(themeGrid);
+
+        // The page's face: the bundled serif, or the device's own Devanagari.
+        var faceStack = new StackPanel { Orientation = Orientation.Vertical, Margin = new Thickness(0, 0, 0, 12) };
+        faceStack.Children.Add(new TextBlock
+        {
+            Text = L.T("अक्षर-वंशः", "Typeface"),
+            FontFamily = UiHelpers.DevaFont,
+            FontSize = 10.5,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = pal.Muted,
+            Margin = new Thickness(0, 0, 0, 5)
+        });
+        var faceGrid = new UniformGrid { Columns = 2 };
+        foreach (var (lbl, grantha) in new[]
+                 {
+                     (L.T("ग्रन्थाक्षरम्", "Grantha serif"), true),
+                     (L.T("यन्त्राक्षरम्", "Device face"), false)
+                 })
+        {
+            bool active = _state.Prefs.GranthaFont == grantha;
+            var btn = UiHelpers.CreatePillButton(lbl, pal, active: active, solid: active, fontSize: 12.5, weight: FontWeights.SemiBold);
+            btn.Margin = new Thickness(0, 0, 4, 0);
+            bool on = grantha;
+            btn.Click += (_, _) => ApplyGranthaFont(on);
+            faceGrid.Children.Add(btn);
+        }
+        faceStack.Children.Add(faceGrid);
+        // A line in the chosen face, so the difference is seen as it is chosen.
+        faceStack.Children.Add(new TextBlock
+        {
+            Text = "ब्रह्मसत्यं जगन्मिथ्या जीवो ब्रह्मैव नापरः ॥",
+            FontFamily = UiHelpers.DevaFont,
+            FontSize = _state.Prefs.FontSize * 0.8,
+            Foreground = pal.Text,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            Margin = new Thickness(0, 8, 0, 0)
+        });
+        stack.Children.Add(faceStack);
 
         // Sepia Warmth
         if (needsWarmthRow)
