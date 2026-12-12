@@ -253,12 +253,120 @@ public partial class MainWindow : Window
         _showAaPanel = false;
         AaPopoverHost.Visibility = Visibility.Collapsed;
         AaOverlay.Visibility = Visibility.Collapsed;
+        var query = _state.SearchQuery.Trim();
         var dlg = new SearchWindow(_state, CurrentPalette) { Owner = this };
         if (dlg.ShowDialog() == true && dlg.SelectedHit is { } hit)
         {
             _state.OpenBook(hit.BookId, hit.ChapterNumber, hit.EntryIndex);
             RenderAll();
+            // The verse is opened at its top, and the words that were searched
+            // for stand a pageful down inside a long tika: the page is moved on
+            // to the line that holds them, so they are read, not hunted for.
+            if (!string.IsNullOrEmpty(query))
+            {
+                var flatIndex = FlatIndexOfEntry(hit.ChapterNumber, hit.EntryIndex);
+                if (flatIndex >= 0)
+                {
+                    Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => ScrollToMatchedWords(flatIndex, query));
+                }
+            }
         }
+    }
+
+    /// <summary>The flat row of a chapter's verse, or -1 when it is not built.</summary>
+    private int FlatIndexOfEntry(int chapterNumber, int entryIndex)
+    {
+        var header = _readerItems
+            .OfType<ReaderEntryHeaderRow>()
+            .FirstOrDefault(x => x.ChapterNumber == chapterNumber && x.EntryIndex == entryIndex);
+        return header?.FlatIndex ?? -1;
+    }
+
+    /// <summary>
+    /// Brings the prose that holds the searched words to the middle of the page.
+    /// The verse is drawn as slices, each its own row, and the words stand in
+    /// one of them: that row is scrolled to, and the chunk inside it is centred,
+    /// so the line the match sits on is on the screen without a scroll.
+    /// </summary>
+    private void ScrollToMatchedWords(int flatIndex, string query)
+    {
+        if (_entriesListBox is null || _readerItems.Count == 0) return;
+        var row = FindRowContaining(flatIndex, query);
+        if (row is null) return;
+
+        _suppressScrollFollow = true;
+        try
+        {
+            var scrollViewer = FindVisualChild<ScrollViewer>(_entriesListBox);
+            _entriesListBox.ScrollIntoView(row);
+            _entriesListBox.UpdateLayout();
+            if (scrollViewer is null) return;
+            if (_entriesListBox.ItemContainerGenerator.ContainerFromItem(row) is not FrameworkElement container) return;
+
+            var chunk = FindChunkContaining(container, query);
+            var element = chunk is null ? container : (FrameworkElement)chunk;
+            var pos = element.TransformToAncestor(scrollViewer).Transform(new Point(0, 0));
+            double desiredY = Math.Max(0, (scrollViewer.ViewportHeight - element.ActualHeight) / 2);
+            if (Math.Abs(pos.Y - desiredY) > 2)
+            {
+                scrollViewer.ScrollToVerticalOffset(Math.Max(0, scrollViewer.VerticalOffset + pos.Y - desiredY));
+            }
+        }
+        finally
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => _suppressScrollFollow = false);
+        }
+    }
+
+    /// <summary>The row of a verse whose prose holds the query, if any holds it.</summary>
+    private object? FindRowContaining(int flatIndex, string query)
+    {
+        foreach (var item in _readerItems)
+        {
+            switch (item)
+            {
+                case ReaderProseSliceRow row when row.FlatIndex == flatIndex:
+                    if (SliceHasQuery(row.Slice, query)) return row;
+                    break;
+                case ReaderSplitSliceRow row when row.FlatIndex == flatIndex:
+                    if ((row.BhashyaSlice is not null && SliceHasQuery(row.BhashyaSlice, query)) ||
+                        (row.TeekaSlice is not null && SliceHasQuery(row.TeekaSlice, query)))
+                    {
+                        return row;
+                    }
+                    break;
+            }
+        }
+        return null;
+    }
+
+    private static bool SliceHasQuery(ProseSlice slice, string query)
+    {
+        var needle = query.Replace('\u00A0', ' ');
+        foreach (var paragraph in slice.Paragraphs)
+        {
+            if (paragraph.Replace('\u00A0', ' ').Contains(needle, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>The drawn chunk that holds the query, in reading order.</summary>
+    private static SelectableDevaChunk? FindChunkContaining(DependencyObject root, string query)
+    {
+        var needle = query.Replace('\u00A0', ' ');
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is SelectableDevaChunk chunk &&
+                chunk.Text.Replace('\u00A0', ' ').Contains(needle, StringComparison.OrdinalIgnoreCase))
+            {
+                return chunk;
+            }
+            var found = FindChunkContaining(child, query);
+            if (found is not null) return found;
+        }
+        return null;
     }
 
     private void AaOverlay_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)

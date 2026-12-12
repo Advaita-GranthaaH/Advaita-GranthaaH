@@ -40,6 +40,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -258,6 +260,22 @@ fun ReaderScreen(
     // so a long ṭīkā does not have to be scrolled to find them.
     var foundSnippet by remember { mutableStateOf<String?>(null) }
     var foundSnippetEntryId by remember { mutableStateOf<String?>(null) }
+    // Opening a hit lands on the line its words stand on, even a pageful down
+    // inside a long ṭīkā, so they are read rather than hunted for.
+    var hitAnchor by remember(book.id, initialEntryId, initialHighlightQuery) {
+        mutableStateOf(
+            initialHighlightQuery
+                ?.takeIf { initialEntryId != null && it.isNotBlank() }
+                ?.let { HitAnchor(it.trim()) }
+        )
+    }
+    var hitAnchorEntryId by remember(book.id, initialEntryId) {
+        mutableStateOf(if (hitAnchor != null) initialEntryId else null)
+    }
+    // Where the page itself stands, so a line's place on the screen can be read
+    // as how far the page has to move.
+    var pageTopWindow by remember { mutableFloatStateOf(0f) }
+    var pageHeight by remember { mutableFloatStateOf(0f) }
     val showingResults = searchQuery.isNotBlank() && showResults
 
     val listState = remember(book.id) { LazyListState() }
@@ -325,6 +343,22 @@ fun ReaderScreen(
     val proseLabelSa = book.proseLabelSa.ifBlank { "श्रीशाङ्करभाष्यम्" }
     val teekaNameById = remember(book.id) {
         book.teekaOptions.associate { it.id to it.nameSa }
+    }
+
+    // Opened from a search: the words that matched are worked out here too, so a
+    // hit opened from the library shows them at the head of its verse.
+    LaunchedEffect(book.id, initialEntryId, initialTeekaId) {
+        val wantedId = initialEntryId ?: return@LaunchedEffect
+        val entry = flatEntries.firstOrNull { it.entry.id == wantedId }?.entry
+            ?: return@LaunchedEffect
+        val q = (initialHighlightQuery ?: searchQuery).trim()
+        if (q.length < 2) return@LaunchedEffect
+        val matches = verseMatches(entry, q, proseLabelSa, teekaNameById)
+        val match = matches.firstOrNull { it.layerId == initialTeekaId }
+            ?: matches.firstOrNull()
+            ?: return@LaunchedEffect
+        foundSnippet = match.snippet
+        foundSnippetEntryId = wantedId
     }
     var searchAllGranthas by remember { mutableStateOf(false) }
     var otherHits by remember { mutableStateOf<List<GlobalSearchHit>>(emptyList()) }
@@ -404,6 +438,25 @@ fun ReaderScreen(
         if (targetIndex >= 0) {
             listState.scrollToItem(targetIndex)
             pendingScrollEntryId = null
+            // The verse is on the page; the line its words stand on is a pageful
+            // further down in a long ṭīkā, so the page moves on to that line.
+            // The layout reports where the line is a moment after the jump, so
+            // the move is asked for again until the line is where it goes.
+            val anchor = hitAnchor
+            if (anchor != null) {
+                // A moment after the jump, and again while the verse settles.
+                for (wait in listOf(250L, 200L, 200L, 200L)) {
+                    delay(wait)
+                    val top = anchor.lineTop
+                    val height = anchor.lineHeight
+                    val viewportTop = pageTopWindow
+                    val viewportHeight = pageHeight
+                    if (top.isNaN() || viewportHeight <= 0f) continue
+                    val delta = top + height / 2f - (viewportTop + viewportHeight / 2f)
+                    if (abs(delta) < 2f) continue
+                    listState.scrollBy(delta)
+                }
+            }
         }
     }
 
@@ -685,6 +738,12 @@ fun ReaderScreen(
     fun jumpToEntryInChapter(chapNum: Int, entryId: String, highlightQuery: String? = null) {
         if (!highlightQuery.isNullOrBlank()) {
             activeHighlightQuery = highlightQuery.trim()
+            // The words that were searched for are the line the page opens on.
+            hitAnchor = HitAnchor(highlightQuery.trim())
+            hitAnchorEntryId = entryId
+        } else {
+            hitAnchor = null
+            hitAnchorEntryId = null
         }
         collapsedEntries = collapsedEntries - entryId
         showResults = false
@@ -1317,6 +1376,12 @@ fun ReaderScreen(
                         modifier = Modifier
                             .widthIn(max = maxCardWidth)
                             .fillMaxSize()
+                            // Where the page stands, so the line a hit names can
+                            // be brought to the middle of it.
+                            .onGloballyPositioned { coords ->
+                                pageTopWindow = coords.positionInWindow().y
+                                pageHeight = coords.size.height.toFloat()
+                            }
                     ) {
                         itemsIndexed(flatEntries, key = { _, fe -> fe.entry.id }) { index, fe ->
                             val entry = fe.entry
@@ -1369,6 +1434,7 @@ fun ReaderScreen(
                                 showBhashya = showBhashya,
                                 sideBySide = splitColumns && sideBySide,
                                 foundSnippet = if (entry.id == foundSnippetEntryId) foundSnippet else null,
+                                hitAnchor = hitAnchor.takeIf { entry.id == hitAnchorEntryId },
                                 splitFraction = splitFraction,
                                 onSplitFractionChanged = { splitFraction = it },
                                 isCollapsed = isCollapsed,

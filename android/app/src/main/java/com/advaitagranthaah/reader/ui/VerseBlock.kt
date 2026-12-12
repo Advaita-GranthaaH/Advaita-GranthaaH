@@ -37,6 +37,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
@@ -74,17 +76,37 @@ private fun ScriptureText(
     text: AnnotatedString,
     style: TextStyle,
     color: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    anchor: HitAnchor? = null
 ) {
     // Keyed to the text and style, so a layout from the previous wording is
     // never drawn against the new one while the search answer changes.
     var layout by remember(text, style) { mutableStateOf<TextLayoutResult?>(null) }
+    // Where the text stands on the page, so the line it reports can be found by
+    // the page as a place to move to.
+    var windowTop by remember(text) { mutableFloatStateOf(0f) }
+    if (anchor != null) {
+        LaunchedEffect(layout, windowTop, anchor) {
+            val result = layout ?: return@LaunchedEffect
+            if (result.layoutInput.text.text != text.text) return@LaunchedEffect
+            val query = searchable(anchor.query)
+            val at = searchable(text.text).indexOf(query, ignoreCase = true)
+            if (at < 0) return@LaunchedEffect
+            val line = result.getLineForOffset(at)
+            anchor.lineTop = windowTop + result.getLineTop(line)
+            anchor.lineHeight = result.getLineBottom(line) - result.getLineTop(line)
+        }
+    }
     Text(
         text = text,
         style = style,
         color = color,
         onTextLayout = { layout = it },
-        modifier = modifier.drawWithContent {
+        modifier = (if (anchor != null) {
+            modifier.onGloballyPositioned { coords -> windowTop = coords.positionInWindow().y }
+        } else {
+            modifier
+        }).drawWithContent {
             drawContent()
             val result = layout ?: return@drawWithContent
             // A layout still carrying the previous text must not be drawn.
@@ -132,6 +154,18 @@ private const val MAX_SPLIT = 0.68f
 private val COLUMN_GAP = 14.dp
 private val SPLIT_GRIP_ZONE = 36.dp
 
+/**
+ * Where the words of an opened search hit stand in its verse, in window
+ * coordinates, so the page can move on to that line instead of leaving the
+ * reader at the top of a verse whose tika runs on for pages.
+ *
+ * The line is filled in by the text that draws it, once it has been laid out.
+ */
+class HitAnchor(val query: String) {
+    var lineTop: Float = Float.NaN
+    var lineHeight: Float = 0f
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun VerseBlock(
@@ -143,6 +177,7 @@ internal fun VerseBlock(
     showBhashya: Boolean,
     sideBySide: Boolean,
     foundSnippet: String? = null,
+    hitAnchor: HitAnchor? = null,
     splitFraction: Float = 0.5f,
     onSplitFractionChanged: (Float) -> Unit = {},
     isCollapsed: Boolean,
@@ -344,12 +379,31 @@ internal fun VerseBlock(
             }
         }
 
+        // The line the words of an opened search hit stand on: the first block
+        // of the verse that holds them and is on the page, so the page moves on
+        // to that line instead of stopping at the verse's top.
+        val anchorText: String? = hitAnchor?.query?.let { q ->
+            when {
+                showMoola && entry.moola.contains(q, ignoreCase = true) -> entry.moola
+                showBhashya && entry.bhashya.contains(q, ignoreCase = true) -> entry.bhashya
+                isCollapsed -> null
+                else -> teekaOptions
+                    .filter { it.id in enabledTeekas }
+                    .mapNotNull { opt ->
+                        entry.teekas[opt.id]
+                            ?: if (opt.id == teekaOptions.first().id) entry.teeka else null
+                    }
+                    .firstOrNull { it.contains(q, ignoreCase = true) }
+            }
+        }
+
         if (showMoola && entry.moola.isNotBlank()) {
             Spacer(Modifier.height(10.dp))
             ScriptureText(
                 text = highlightQueryText(entry.moola, highlightQuery),
                 style = scriptureMoolaStyle(fontSize, lineSpacing),
                 color = textColor,
+                anchor = if (anchorText != null && anchorText == entry.moola) hitAnchor else null,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 2.dp)
@@ -392,7 +446,8 @@ internal fun VerseBlock(
                     ScriptureText(
                         text = highlightQueryText(entry.bhashya, highlightQuery, boldQuotes = true),
                         style = scriptureProseStyle(fontSize, lineSpacing),
-                        color = textColor
+                        color = textColor,
+                        anchor = if (anchorText != null && anchorText == entry.bhashya) hitAnchor else null
                     )
                 }
             }
@@ -426,7 +481,8 @@ internal fun VerseBlock(
                                 ScriptureText(
                                     text = highlightQueryText(teekaText, highlightQuery, boldQuotes = true),
                                     style = scriptureTeekaStyle(fontSize, lineSpacing),
-                                    color = textColor.copy(alpha = 0.9f)
+                                    color = textColor.copy(alpha = 0.9f),
+                                    anchor = if (anchorText != null && anchorText == teekaText) hitAnchor else null
                                 )
                             }
                         }
