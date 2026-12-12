@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -37,6 +38,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -50,6 +53,7 @@ import androidx.compose.ui.unit.isUnspecified
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import com.advaitagranthaah.reader.model.TeekaOption
+import kotlinx.coroutines.launch
 import com.advaitagranthaah.reader.model.VerseEntry
 
 /**
@@ -72,6 +76,7 @@ import com.advaitagranthaah.reader.model.VerseEntry
  * inside a grantha.
  */
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 private fun ScriptureText(
     text: AnnotatedString,
     style: TextStyle,
@@ -85,16 +90,31 @@ private fun ScriptureText(
     // Where the text stands on the page, so the line it reports can be found by
     // the page as a place to move to.
     var windowTop by remember(text) { mutableFloatStateOf(0f) }
-    if (anchor != null) {
+    // Built only for the text a hit was opened on, and it is what asks the page
+    // to move on to the line the words stand on.
+    val requester = remember(anchor) {
+        if (anchor == null) null else BringIntoViewRequester()
+    }
+    if (anchor != null && requester != null) {
         LaunchedEffect(layout, windowTop, anchor) {
             val result = layout ?: return@LaunchedEffect
             if (result.layoutInput.text.text != text.text) return@LaunchedEffect
             val query = searchable(anchor.query)
-            val at = searchable(text.text).indexOf(query, ignoreCase = true)
+            val at = searchable(text.text).indexOf(query, ignoreCase: true)
             if (at < 0) return@LaunchedEffect
             val line = result.getLineForOffset(at)
             anchor.lineTop = windowTop + result.getLineTop(line)
             anchor.lineHeight = result.getLineBottom(line) - result.getLineTop(line)
+            // A little of the text above and below the line comes with it, so
+            // the verse it quotes can be read around the marked word.
+            val pad = result.size.height.coerceAtLeast(result.getLineBottom(line) - result.getLineTop(line))
+            val top = (result.getLineTop(line) - pad / 3f).coerceAtLeast(0f)
+            val bottom = result.getLineBottom(line) + pad / 3f
+            anchor.jump = {
+                requester.bringIntoView(
+                    Rect(0f, top, result.size.width.toFloat(), bottom)
+                )
+            }
         }
     }
     Text(
@@ -102,8 +122,10 @@ private fun ScriptureText(
         style = style,
         color = color,
         onTextLayout = { layout = it },
-        modifier = (if (anchor != null) {
-            modifier.onGloballyPositioned { coords -> windowTop = coords.positionInWindow().y }
+        modifier = (if (requester != null) {
+            modifier
+                .onGloballyPositioned { coords -> windowTop = coords.positionInWindow().y }
+                .bringIntoViewRequester(requester)
         } else {
             modifier
         }).drawWithContent {
@@ -167,6 +189,11 @@ private val SPLIT_GRIP_ZONE = 36.dp
 class HitAnchor(val query: String, val layerId: String = "") {
     var lineTop: Float = Float.NaN
     var lineHeight: Float = 0f
+
+    /// Brings the line into the page, once the text that draws it has been
+    /// laid out. Absolute rather than a distance, so asking twice lands in the
+    /// same place and never overshoots.
+    var jump: (suspend () -> Unit)? = null
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -180,6 +207,7 @@ internal fun VerseBlock(
     showBhashya: Boolean,
     sideBySide: Boolean,
     foundSnippet: String? = null,
+    foundSnippetLayer: String? = null,
     hitAnchor: HitAnchor? = null,
     splitFraction: Float = 0.5f,
     onSplitFractionChanged: (Float) -> Unit = {},
@@ -211,6 +239,7 @@ internal fun VerseBlock(
     val lang = LocalUiLanguage.current
     var showActions by remember { mutableStateOf(false) }
     val sheetColor = MaterialTheme.colorScheme.surface
+    val stripScope = rememberCoroutineScope()
 
     Column(modifier = Modifier.fillMaxWidth()) {
         // Adhikarana name with its own jump arrows, as on macOS and Windows.
@@ -360,6 +389,7 @@ internal fun VerseBlock(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(accentColor.copy(alpha = 0.06f), RoundedCornerShape(8.dp))
+                    .clickable { stripScope.launch { hitAnchor?.jump?.invoke() } }
                     .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.Top
             ) {
@@ -371,6 +401,21 @@ internal fun VerseBlock(
                         .background(accentColor.copy(alpha = 0.14f), RoundedCornerShape(5.dp))
                         .padding(horizontal = 5.dp, vertical = 1.dp)
                 )
+                if (!foundSnippetLayer.isNullOrBlank()) {
+                    Spacer(Modifier.width(6.dp))
+                    // Which text it was found in: a grantha with four tikas
+                    // says which one, as the search row does.
+                    Text(
+                        text = foundSnippetLayer,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        color = accentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .background(accentColor.copy(alpha = 0.14f), RoundedCornerShape(5.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                    )
+                }
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = highlightQueryText(foundSnippet, highlightQuery),

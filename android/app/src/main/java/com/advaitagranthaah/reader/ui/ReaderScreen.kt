@@ -259,6 +259,8 @@ fun ReaderScreen(
     // The words around the hit that was opened, shown at the head of its verse
     // so a long ṭīkā does not have to be scrolled to find them.
     var foundSnippet by remember { mutableStateOf<String?>(null) }
+    // Which text the words were found in, so the strip in the verse names it.
+    var foundSnippetLayer by remember { mutableStateOf<String?>(null) }
     var foundSnippetEntryId by remember { mutableStateOf<String?>(null) }
     // Opening a hit lands on the line its words stand on, even a pageful down
     // inside a long ṭīkā, so they are read rather than hunted for.
@@ -444,17 +446,27 @@ fun ReaderScreen(
             // the move is asked for again until the line is where it goes.
             val anchor = hitAnchor
             if (anchor != null) {
-                // A moment after the jump, and again while the verse settles.
-                for (wait in listOf(250L, 200L, 200L, 200L)) {
+                // A moment after the jump, and again while the verse settles:
+                // the text asks the page to show the line its words stand on.
+                // Asking is absolute, so the last ask is where it lands.
+                for (wait in listOf(300L, 250L, 350L)) {
                     delay(wait)
-                    val top = anchor.lineTop
-                    val height = anchor.lineHeight
-                    val viewportTop = pageTopWindow
-                    val viewportHeight = pageHeight
-                    if (top.isNaN() || viewportHeight <= 0f) continue
-                    val delta = top + height / 2f - (viewportTop + viewportHeight / 2f)
-                    if (abs(delta) < 2f) continue
-                    listState.scrollBy(delta)
+                    anchor.jump?.invoke()
+                }
+                // If the page did not take the rect, its own geometry says how
+                // far the line is from the middle.
+                if (anchor.jump == null) {
+                    for (wait in listOf(200L, 250L)) {
+                        delay(wait)
+                        val top = anchor.lineTop
+                        val height = anchor.lineHeight
+                        val viewportTop = pageTopWindow
+                        val viewportHeight = pageHeight
+                        if (top.isNaN() || viewportHeight <= 0f) continue
+                        val delta = top + height / 2f - (viewportTop + viewportHeight / 2f)
+                        if (abs(delta) < 2f) continue
+                        listState.scrollBy(delta)
+                    }
                 }
             }
         }
@@ -1270,9 +1282,11 @@ fun ReaderScreen(
                                                 verse.matches.mapNotNull { m ->
                                                     m.layerId.takeIf { it.isNotBlank() }
                                                 }
-                                            foundSnippet = verse.matches
-                                                .firstOrNull { it.layerId.isNotBlank() }?.snippet
-                                                ?: verse.matches.firstOrNull()?.snippet
+                                            val found = verse.matches
+                                                .firstOrNull { it.layerId.isNotBlank() }
+                                                ?: verse.matches.firstOrNull()
+                                            foundSnippet = found?.snippet
+                                            foundSnippetLayer = found?.layerSa
                                             foundSnippetEntryId = verse.entry.id
                                             jumpToEntryInChapter(
                                                 chapNum = verse.chapterNumber,
@@ -1319,9 +1333,11 @@ fun ReaderScreen(
                                         verse.matches.mapNotNull { m ->
                                             m.layerId.takeIf { it.isNotBlank() }
                                         }
-                                    foundSnippet = verse.matches
-                                        .firstOrNull { it.layerId.isNotBlank() }?.snippet
-                                        ?: verse.matches.firstOrNull()?.snippet
+                                    val found = verse.matches
+                                        .firstOrNull { it.layerId.isNotBlank() }
+                                        ?: verse.matches.firstOrNull()
+                                    foundSnippet = found?.snippet
+                                    foundSnippetLayer = found?.layerSa
                                     foundSnippetEntryId = verse.entry.id
                                     jumpToEntryInChapter(
                                         chapNum = verse.chapterNumber,
@@ -1446,6 +1462,7 @@ fun ReaderScreen(
                                 showBhashya = showBhashya,
                                 sideBySide = splitColumns && sideBySide,
                                 foundSnippet = if (entry.id == foundSnippetEntryId) foundSnippet else null,
+                                foundSnippetLayer = if (entry.id == foundSnippetEntryId) foundSnippetLayer else null,
                                 hitAnchor = hitAnchor.takeIf { entry.id == hitAnchorEntryId },
                                 splitFraction = splitFraction,
                                 onSplitFractionChanged = { splitFraction = it },
