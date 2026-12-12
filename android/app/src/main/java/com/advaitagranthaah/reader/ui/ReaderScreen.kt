@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -278,6 +279,8 @@ fun ReaderScreen(
     // as how far the page has to move.
     var pageTopWindow by remember { mutableFloatStateOf(0f) }
     var pageHeight by remember { mutableFloatStateOf(0f) }
+    // The page's own coordinates, asked where it stands when a jump is made.
+    var pageCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val showingResults = searchQuery.isNotBlank() && showResults
 
     val listState = remember(book.id) { LazyListState() }
@@ -462,12 +465,17 @@ fun ReaderScreen(
                 // what the small scroll by hand was for.
                 for (step in 1..8) {
                     delay(120)
-                    val top = anchor.lineTop
-                    val height = anchor.lineHeight
-                    val viewportTop = pageTopWindow
-                    val viewportHeight = pageHeight
-                    if (top.isNaN() || viewportHeight <= 0f) continue
-                    val delta = top + height / 2f - (viewportTop + viewportHeight / 2f)
+                    // Where the line is now: the drawn text and the page are
+                    // each asked their position at this moment, so a report
+                    // that is older than the scroll cannot leave the jump short.
+                    val textCoords = anchor.coords
+                    val page = pageCoords
+                    val viewportHeight = (page?.size?.height ?: 0).toFloat()
+                    if (textCoords == null || page == null || viewportHeight <= 0f) continue
+                    if (anchor.lineOffsetInText.isNaN()) continue
+                    val lineTop = textCoords.positionInWindow().y + anchor.lineOffsetInText
+                    val viewportTop = page.positionInWindow().y
+                    val delta = lineTop + anchor.lineHeight / 2f - (viewportTop + viewportHeight / 2f)
                     if (abs(delta) < 6f) break
                     listState.scrollBy(delta * 0.6f)
                 }
@@ -1412,6 +1420,7 @@ fun ReaderScreen(
                             .onGloballyPositioned { coords ->
                                 pageTopWindow = coords.positionInWindow().y
                                 pageHeight = coords.size.height.toFloat()
+                                pageCoords = coords
                             }
                     ) {
                         itemsIndexed(flatEntries, key = { _, fe -> fe.entry.id }) { index, fe ->

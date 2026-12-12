@@ -40,6 +40,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -105,6 +106,8 @@ private fun ScriptureText(
             val line = result.getLineForOffset(at)
             anchor.lineTop = windowTop + result.getLineTop(line)
             anchor.lineHeight = result.getLineBottom(line) - result.getLineTop(line)
+            anchor.lineOffsetInText = result.getLineTop(line)
+            anchor.textWidth = result.size.width.toFloat()
             // A little of the text above and below the line comes with it, so
             // the verse it quotes can be read around the marked word — but no
             // more than the page can hold: a taller rect is aligned by its top
@@ -116,7 +119,7 @@ private fun ScriptureText(
             val bottom = result.getLineBottom(line) + pad
             anchor.jump = {
                 requester.bringIntoView(
-                    Rect(0f, top, result.size.width.toFloat(), bottom)
+                    Rect(0f, top, anchor.textWidth, bottom)
                 )
             }
         }
@@ -128,7 +131,12 @@ private fun ScriptureText(
         onTextLayout = { layout = it },
         modifier = (if (requester != null) {
             modifier
-                .onGloballyPositioned { coords -> windowTop = coords.positionInWindow().y }
+                .onGloballyPositioned { coords ->
+                    windowTop = coords.positionInWindow().y
+                    // Kept as well as the number: the page asks it where the
+                    // line is at the moment it moves, not when it was drawn.
+                    anchor.coords = coords
+                }
                 .bringIntoViewRequester(requester)
         } else {
             modifier
@@ -193,6 +201,16 @@ private val SPLIT_GRIP_ZONE = 36.dp
 class HitAnchor(val query: String, val layerId: String = "") {
     var lineTop: Float = Float.NaN
     var lineHeight: Float = 0f
+
+    /// Where the line stands inside the text that draws it, and that text's own
+    /// coordinates. The page asks these for its position when it moves: reported
+    /// numbers are only as fresh as the last time the text was measured, while
+    /// these answer where the line is now.
+    var lineOffsetInText: Float = Float.NaN
+    var coords: LayoutCoordinates? = null
+
+    /// How wide the drawn text is, for the rect the page is asked for.
+    var textWidth: Float = 0f
 
     /// How tall the page is, filled in before the jump is asked for: the text
     /// above and below the line that comes with it has to fit on the page, or
