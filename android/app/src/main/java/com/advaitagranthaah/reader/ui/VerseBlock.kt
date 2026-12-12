@@ -107,7 +107,7 @@ private fun ScriptureText(
             anchor.lineHeight = result.getLineBottom(line) - result.getLineTop(line)
             // A little of the text above and below the line comes with it, so
             // the verse it quotes can be read around the marked word.
-            val pad = result.size.height.coerceAtLeast(result.getLineBottom(line) - result.getLineTop(line))
+            val pad = result.size.height.toFloat().coerceAtLeast(result.getLineBottom(line) - result.getLineTop(line))
             val top = (result.getLineTop(line) - pad / 3f).coerceAtLeast(0f)
             val bottom = result.getLineBottom(line) + pad / 3f
             anchor.jump = {
