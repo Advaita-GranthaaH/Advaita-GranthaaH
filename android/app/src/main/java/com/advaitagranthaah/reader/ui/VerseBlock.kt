@@ -30,7 +30,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -38,9 +37,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -54,7 +50,6 @@ import androidx.compose.ui.unit.isUnspecified
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import com.advaitagranthaah.reader.model.TeekaOption
-import kotlinx.coroutines.launch
 import com.advaitagranthaah.reader.model.VerseEntry
 
 /**
@@ -88,15 +83,11 @@ private fun ScriptureText(
     // Keyed to the text and style, so a layout from the previous wording is
     // never drawn against the new one while the search answer changes.
     var layout by remember(text, style) { mutableStateOf<TextLayoutResult?>(null) }
-    // Where the text stands on the page, so the line it reports can be found by
-    // the page as a place to move to.
+    // Where the text stands on the page when it is drawn. The page asks for the
+    // line inside the *verse*, so this place and the line's own place in the
+    // text are taken together and nothing depends on where the page has scrolled.
     var windowTop by remember(text) { mutableFloatStateOf(0f) }
-    // Built only for the text a hit was opened on, and it is what asks the page
-    // to move on to the line the words stand on.
-    val requester = remember(anchor) {
-        if (anchor == null) null else BringIntoViewRequester()
-    }
-    if (anchor != null && requester != null) {
+    if (anchor != null) {
         LaunchedEffect(layout, windowTop, anchor) {
             val result = layout ?: return@LaunchedEffect
             if (result.layoutInput.text.text != text.text) return@LaunchedEffect
@@ -107,21 +98,6 @@ private fun ScriptureText(
             anchor.lineTop = windowTop + result.getLineTop(line)
             anchor.lineHeight = result.getLineBottom(line) - result.getLineTop(line)
             anchor.lineOffsetInText = result.getLineTop(line)
-            anchor.textWidth = result.size.width.toFloat()
-            // A little of the text above and below the line comes with it, so
-            // the verse it quotes can be read around the marked word — but no
-            // more than the page can hold: a taller rect is aligned by its top
-            // and leaves the line below the fold, which is the jump that fell
-            // short.
-            val page = if (anchor.viewportHeight > 0f) anchor.viewportHeight else result.size.height.toFloat()
-            val pad = page * 0.3f
-            val top = (result.getLineTop(line) - pad).coerceAtLeast(0f)
-            val bottom = result.getLineBottom(line) + pad
-            anchor.jump = {
-                requester.bringIntoView(
-                    Rect(0f, top, anchor.textWidth, bottom)
-                )
-            }
         }
     }
     Text(
@@ -129,16 +105,8 @@ private fun ScriptureText(
         style = style,
         color = color,
         onTextLayout = { layout = it },
-        modifier = (if (requester != null) {
-            modifier
-                .onGloballyPositioned { coords ->
-                    windowTop = coords.positionInWindow().y
-                    // Kept as well as the number: the page asks it where the
-                    // line is at the moment it moves, not when it was drawn.
-                    // The requester exists only when there is an anchor.
-                    anchor?.coords = coords
-                }
-                .bringIntoViewRequester(requester)
+        modifier = (if (anchor != null) {
+            modifier.onGloballyPositioned { coords -> windowTop = coords.positionInWindow().y }
         } else {
             modifier
         }).drawWithContent {
@@ -203,25 +171,9 @@ class HitAnchor(val query: String, val layerId: String = "") {
     var lineTop: Float = Float.NaN
     var lineHeight: Float = 0f
 
-    /// Where the line stands inside the text that draws it, and that text's own
-    /// coordinates. The page asks these for its position when it moves: reported
-    /// numbers are only as fresh as the last time the text was measured, while
-    /// these answer where the line is now.
+    /// Where the line stands inside the text that draws it. A place inside the
+    /// verse, so it does not change however far the page has scrolled.
     var lineOffsetInText: Float = Float.NaN
-    var coords: LayoutCoordinates? = null
-
-    /// How wide the drawn text is, for the rect the page is asked for.
-    var textWidth: Float = 0f
-
-    /// How tall the page is, filled in before the jump is asked for: the text
-    /// above and below the line that comes with it has to fit on the page, or
-    /// the ask lands on the top of a taller rect and falls short of the word.
-    var viewportHeight: Float = 0f
-
-    /// Brings the line into the page, once the text that draws it has been
-    /// laid out. Absolute rather than a distance, so asking twice lands in the
-    /// same place and never overshoots.
-    var jump: (suspend () -> Unit)? = null
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -237,6 +189,7 @@ internal fun VerseBlock(
     foundSnippet: String? = null,
     foundSnippetLayer: String? = null,
     hitAnchor: HitAnchor? = null,
+    onJumpToHit: () -> Unit = {},
     splitFraction: Float = 0.5f,
     onSplitFractionChanged: (Float) -> Unit = {},
     isCollapsed: Boolean,
@@ -267,7 +220,6 @@ internal fun VerseBlock(
     val lang = LocalUiLanguage.current
     var showActions by remember { mutableStateOf(false) }
     val sheetColor = MaterialTheme.colorScheme.surface
-    val stripScope = rememberCoroutineScope()
 
     Column(modifier = Modifier.fillMaxWidth()) {
         // Adhikarana name with its own jump arrows, as on macOS and Windows.
@@ -417,7 +369,7 @@ internal fun VerseBlock(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(accentColor.copy(alpha = 0.06f), RoundedCornerShape(8.dp))
-                    .clickable { stripScope.launch { hitAnchor?.jump?.invoke() } }
+                    .clickable { onJumpToHit() }
                     .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.Top
             ) {

@@ -40,13 +40,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -279,8 +279,14 @@ fun ReaderScreen(
     // as how far the page has to move.
     var pageTopWindow by remember { mutableFloatStateOf(0f) }
     var pageHeight by remember { mutableFloatStateOf(0f) }
-    // The page's own coordinates, asked where it stands when a jump is made.
-    var pageCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    // The page's own inset, which every verse starts below.
+    val pageInsetPx = with(LocalDensity.current) { 12.dp.toPx() }
+    // Where the verse that holds the opened hit stands, measured in the same
+    // pass as the line inside it, so their difference is a place inside the
+    // verse and never a place on the moving page.
+    var verseTopWindow by remember { mutableFloatStateOf(0f) }
+    // Bumped by a tap on the found words, so the page jumps there again.
+    var hitJumpTick by remember { mutableIntStateOf(0) }
     val showingResults = searchQuery.isNotBlank() && showResults
 
     val listState = remember(book.id) { LazyListState() }
@@ -437,50 +443,48 @@ fun ReaderScreen(
 
     val activeSubSection = visibleFlat?.entry?.subSection ?: ""
 
+    /// Puts the line an opened hit's words stand on in the middle of the page.
+    ///
+    /// Where the line stands *inside* the verse does not change however far the
+    /// page has scrolled, so the verse is scrolled to again with that offset
+    /// as the scroll's own offset: the page lands on the line in one move,
+    /// with nothing measured against the page's moving edge and nothing left
+    /// over to scroll by hand.
+    suspend fun jumpToHitLine() {
+        val anchor = hitAnchor ?: return
+        val targetId = hitAnchorEntryId ?: return
+        val targetIndex = flatEntries.indexOfFirst { it.entry.id == targetId }
+        if (targetIndex < 0) return
+        // The verse first, so its prose is laid out and the line is measured.
+        listState.scrollToItem(targetIndex)
+        for (attempt in 1..6) {
+            delay(120)
+            val top = anchor.lineTop
+            val height = anchor.lineHeight
+            val viewportHeight = pageHeight
+            if (top.isNaN() || height <= 0f || viewportHeight <= 0f) continue
+            val inVerse = top - verseTopWindow
+            val offset = inVerse + height / 2f - viewportHeight / 2f
+            listState.scrollToItem(targetIndex, offset.toInt())
+            break
+        }
+    }
+
     LaunchedEffect(pendingScrollEntryId, flatEntries) {
         val targetId = pendingScrollEntryId ?: return@LaunchedEffect
         val targetIndex = flatEntries.indexOfFirst { it.entry.id == targetId }
         if (targetIndex >= 0) {
             listState.scrollToItem(targetIndex)
             pendingScrollEntryId = null
-            // The verse is on the page; the line its words stand on is a pageful
-            // further down in a long ṭīkā, so the page moves on to that line.
-            // The layout reports where the line is a moment after the jump, so
-            // the move is asked for again until the line is where it goes.
-            val anchor = hitAnchor
-            if (anchor != null) {
-                // A moment after the jump, and again while the verse settles:
-                // the text asks the page to show the line its words stand on.
-                // Asking is absolute, so the last ask is where it lands.
-                for (wait in listOf(300L, 250L, 350L)) {
-                    delay(wait)
-                    anchor.viewportHeight = pageHeight
-                    anchor.jump?.invoke()
-                }
-                // The ask shows the line on the page, but not in the middle of
-                // it: the page now closes the rest in steps, each one less than
-                // the distance left. Moving by a part of what is left arrives
-                // whatever the measurement says — a fresh one lands, a stale one
-                // is divided by the step — and it can never overshoot, which is
-                // what the small scroll by hand was for.
-                for (step in 1..8) {
-                    delay(120)
-                    // Where the line is now: the drawn text and the page are
-                    // each asked their position at this moment, so a report
-                    // that is older than the scroll cannot leave the jump short.
-                    val textCoords = anchor.coords
-                    val page = pageCoords
-                    val viewportHeight = (page?.size?.height ?: 0).toFloat()
-                    if (textCoords == null || page == null || viewportHeight <= 0f) continue
-                    if (anchor.lineOffsetInText.isNaN()) continue
-                    val lineTop = textCoords.positionInWindow().y + anchor.lineOffsetInText
-                    val viewportTop = page.positionInWindow().y
-                    val delta = lineTop + anchor.lineHeight / 2f - (viewportTop + viewportHeight / 2f)
-                    if (abs(delta) < 6f) break
-                    listState.scrollBy(delta * 0.6f)
-                }
-            }
+            // The verse is on the page; its matched line may still be a
+            // pageful down inside a long ṭīkā.
+            jumpToHitLine()
         }
+    }
+
+    // Tapping the found words in the page asks for the same jump again.
+    LaunchedEffect(hitJumpTick) {
+        if (hitJumpTick > 0) jumpToHitLine()
     }
 
     // Initial position: the saved verse if any, otherwise the start of the
@@ -1420,7 +1424,6 @@ fun ReaderScreen(
                             .onGloballyPositioned { coords ->
                                 pageTopWindow = coords.positionInWindow().y
                                 pageHeight = coords.size.height.toFloat()
-                                pageCoords = coords
                             }
                     ) {
                         itemsIndexed(flatEntries, key = { _, fe -> fe.entry.id }) { index, fe ->
@@ -1465,6 +1468,15 @@ fun ReaderScreen(
                                 }
                             }
 
+                            Box(
+                                modifier = if (entry.id == hitAnchorEntryId) {
+                                    Modifier.onGloballyPositioned { coords ->
+                                        verseTopWindow = coords.positionInWindow().y
+                                    }
+                                } else {
+                                    Modifier
+                                }
+                            ) {
                             VerseBlock(
                                 entry = entry,
                                 proseLabelSa = book.proseLabelSa.ifBlank { "श्रीशाङ्करभाष्यम्" },
@@ -1476,6 +1488,7 @@ fun ReaderScreen(
                                 foundSnippet = if (entry.id == foundSnippetEntryId) foundSnippet else null,
                                 foundSnippetLayer = if (entry.id == foundSnippetEntryId) foundSnippetLayer else null,
                                 hitAnchor = hitAnchor.takeIf { entry.id == hitAnchorEntryId },
+                                onJumpToHit = { hitJumpTick += 1 },
                                 splitFraction = splitFraction,
                                 onSplitFractionChanged = { splitFraction = it },
                                 isCollapsed = isCollapsed,
@@ -1528,6 +1541,7 @@ fun ReaderScreen(
                                     )
                                 }
                             )
+                            }
                         }
                     }
                 }
