@@ -988,6 +988,12 @@ struct ReaderView: View {
                                     proxy.scrollTo(target, anchor: .top)
                                 }
                             }
+                            // A hit opened from the library search is opened
+                            // before this page exists, so the change that says
+                            // "jump" has already gone by: the jump is made
+                            // here as well. It moves nothing when no hit was
+                            // opened.
+                            scrollToMatch(proxy)
                         }
                     }
 
