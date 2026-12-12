@@ -944,8 +944,16 @@ private fun SearchPane(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
+                        // Words first, then the verses they sit in: the count
+                        // is of places, as the reader counts them and macOS
+                        // shows them, not of rows.
+                        val places = hits.sumOf { it.matchCount }
                         Text(
-                            text = t(lang, "${hits.size} फलानि", "${hits.size} results"),
+                            text = t(
+                                lang,
+                                "${localizedDigits(lang, places)} उद्धरणानि · ${localizedDigits(lang, hits.size)} मन्त्रेषु",
+                                "$places matches · ${hits.size} verses"
+                            ),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold

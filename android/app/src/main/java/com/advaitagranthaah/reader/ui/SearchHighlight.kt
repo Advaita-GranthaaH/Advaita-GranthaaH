@@ -259,3 +259,37 @@ fun verseMatches(
     }
     return out
 }
+
+/**
+ * How many places in a verse hold the query, counted the way the reader lists
+ * them and the way macOS counts them: every occurrence, in code units, in the
+ * moola, the bhashya and each tika.
+ *
+ * A heading or an adhikarana alone names no line to read, so a verse that only
+ * matched there carries no place and is not counted, as on macOS.
+ */
+fun countMatches(entry: VerseEntry, rawQuery: String): Int {
+    val q = searchable(rawQuery.trim())
+    if (q.isEmpty()) return 0
+
+    fun count(text: String): Int {
+        if (text.isBlank()) return 0
+        val hay = searchable(text)
+        var found = 0
+        var at = 0
+        while (true) {
+            val index = hay.indexOf(q, at, ignoreCase = true)
+            if (index < 0) return found
+            found += 1
+            at = index + q.length
+        }
+    }
+
+    var total = count(entry.moola) + count(entry.bhashya)
+    if (entry.teekas.isEmpty()) {
+        total += count(entry.teeka)
+    } else {
+        for (text in entry.teekas.values) total += count(text)
+    }
+    return total
+}

@@ -134,5 +134,7 @@ data class GlobalSearchHit(
     val catalogItem: CatalogItem,
     val chapterNumber: Int,
     val chapterTitleSa: String,
-    val entry: VerseEntry
+    val entry: VerseEntry,
+    /** How many places in this verse hold the query, as the reader counts. */
+    val matchCount: Int = 1
 )

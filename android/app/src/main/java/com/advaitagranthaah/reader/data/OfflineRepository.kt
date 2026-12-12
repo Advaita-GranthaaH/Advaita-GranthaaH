@@ -9,6 +9,7 @@ import com.advaitagranthaah.reader.model.ReadingTheme
 import com.advaitagranthaah.reader.model.ScriptureBook
 import com.advaitagranthaah.reader.model.TeekaOption
 import com.advaitagranthaah.reader.model.VerseEntry
+import com.advaitagranthaah.reader.ui.countMatches
 import com.advaitagranthaah.reader.ui.searchable
 import org.json.JSONArray
 import org.json.JSONObject
@@ -168,7 +169,13 @@ class OfflineRepository(private val context: Context) {
                         searchable(entry.heading).contains(query, ignoreCase = true) ||
                         searchable(entry.adhikarana).contains(query, ignoreCase = true)
                     if (matched) {
-                        hits.add(GlobalSearchHit(item, ch.number, ch.titleSa, entry))
+                        // One row per verse, but the count is of places: the
+                        // search says how many words were found, as macOS does,
+                        // and not how many verses they sit in.
+                        val matchCount = countMatches(entry, query)
+                        if (matchCount > 0) {
+                            hits.add(GlobalSearchHit(item, ch.number, ch.titleSa, entry, matchCount))
+                        }
                     }
                 }
             }
