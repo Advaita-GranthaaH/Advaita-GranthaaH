@@ -142,6 +142,46 @@ struct RootView: View {
     }
 }
 
+/// The minimized search, in the bar it was minimized from.
+///
+/// The query and how many places hold it stay in the page's own bar — in the
+/// library and in a grantha alike — so the answer is never lost when the sheet
+/// is put away, and one click brings it back. Its ✕ drops the answer instead.
+private struct MinimizedSearchChip: View {
+    @EnvironmentObject var model: AppModel
+    let pal: AppPalette
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(pal.accent)
+            Text(model.searchHits.isEmpty
+                 ? t("अन्वेषणम्", "Search")
+                 : "\(num(model.searchHits.count)) · \(model.searchQuery)")
+                .font(uiFont(12, weight: .semibold))
+                .foregroundColor(pal.text)
+                .lineLimit(1)
+            Button {
+                model.showSearchSheet = false
+                model.searchMinimized = false
+            } label: {
+                Text("✕").font(uiFont(11, weight: .bold))
+            }
+            .buttonStyle(.plain)
+            .foregroundColor(pal.muted)
+            .help(t("अन्वेषणं पिधत्त", "Close the search"))
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(pal.card)
+        .cornerRadius(8)
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(pal.accent.opacity(0.5), lineWidth: 1))
+        .onTapGesture { model.searchMinimized = false }
+        .help(t("अन्वेषणं पुनः उद्घाटय", "Open the search again"))
+    }
+}
+
 struct LibraryView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.openWindow) var openWindow
@@ -193,32 +233,7 @@ struct LibraryView: View {
                 if model.showSearchSheet && model.searchMinimized {
                     // Minimized: the search stays in the bar itself, so it is
                     // never lost and one click brings the answer back.
-                    HStack(spacing: 6) {
-                        Image(systemName: "magnifyingglass")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(pal.accent)
-                        Text(model.searchHits.isEmpty
-                             ? t("अन्वेषणम्", "Search")
-                             : "\(num(model.searchHits.count)) · \(model.searchQuery)")
-                            .font(uiFont(12, weight: .semibold))
-                            .foregroundColor(pal.text)
-                            .lineLimit(1)
-                        Button {
-                            model.showSearchSheet = false
-                            model.searchMinimized = false
-                        } label: {
-                            Text("✕").font(uiFont(11, weight: .bold))
-                        }
-                        .buttonStyle(.plain)
-                        .foregroundColor(pal.muted)
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(pal.card)
-                    .cornerRadius(8)
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(pal.accent.opacity(0.5), lineWidth: 1))
-                    .onTapGesture { model.searchMinimized = false }
-                    .help(t("अन्वेषणं पुनः उद्घाटय", "Open the search again"))
+                    MinimizedSearchChip(pal: pal)
                 } else {
                     Button {
                         model.openSearch()
@@ -701,12 +716,18 @@ struct ReaderView: View {
                 viewGroup(book: book)
                     .help(t("दर्शनीयांशं चिनुत", "Choose what to show"))
 
-                Button { model.openSearch(); model.showAaPanel = false } label: {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 13, weight: .semibold))
+                if model.showSearchSheet && model.searchMinimized {
+                    // Minimized inside a grantha as well: the bar keeps the
+                    // answer, so reading on does not lose it.
+                    MinimizedSearchChip(pal: pal)
+                } else {
+                    Button { model.openSearch(); model.showAaPanel = false } label: {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 13, weight: .semibold))
+                    }
+                    .buttonStyle(PillButtonStyle(active: false, pal: pal))
+                    .help(t("अन्वेषणम् (⌘F)", "Search (⌘F)"))
                 }
-                .buttonStyle(PillButtonStyle(active: false, pal: pal))
-                .help(t("अन्वेषणम् (⌘F)", "Search (⌘F)"))
 
                 Button { openWindow(id: "main") } label: {
                     Image(systemName: "plus.square.on.square")
