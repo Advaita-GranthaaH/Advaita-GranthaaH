@@ -130,6 +130,15 @@ fun highlightQueryText(
     }
 }
 
+/** The ṭīkā a query sits in, so opening a hit can show that ṭīkā. */
+fun matchTeekaId(entry: VerseEntry, rawQuery: String): String? {
+    val q = searchable(rawQuery.trim())
+    if (q.isEmpty()) return null
+    return entry.teekas.entries.firstOrNull { (_, text) ->
+        searchable(text).contains(q, ignoreCase = true)
+    }?.key
+}
+
 /**
  * The text a bhāṣya or ṭīkā quotes with ‘…’ — the mantra or sūtra words, which
  * the printed editions set in bold.
@@ -201,7 +210,9 @@ fun matchLayer(entry: VerseEntry, rawQuery: String): Pair<String, String>? {
 data class VerseMatch(
     val layerSa: String,
     val layerEn: String,
-    val snippet: String
+    val snippet: String,
+    /** The ṭīkā the match sits in, so opening it can switch that ṭīkā on. */
+    val layerId: String = ""
 )
 
 /**
@@ -220,7 +231,7 @@ fun verseMatches(
     if (q.isEmpty()) return emptyList()
     val out = ArrayList<VerseMatch>()
 
-    fun scan(labelSa: String, labelEn: String, text: String) {
+    fun scan(labelSa: String, labelEn: String, text: String, layerId: String = "") {
         if (text.isBlank()) return
         val hay = searchable(text)
         var at = 0
@@ -232,7 +243,7 @@ fun verseMatches(
             val prefix = if (start > 0) "…" else ""
             val suffix = if (end < text.length) "…" else ""
             val body = text.substring(start, end).replace('\n', ' ').trim()
-            out.add(VerseMatch(labelSa, labelEn, prefix + body + suffix))
+            out.add(VerseMatch(labelSa, labelEn, prefix + body + suffix, layerId))
             at = index + q.length
         }
     }
@@ -243,8 +254,42 @@ fun verseMatches(
         scan("टीका", "Teeka", entry.teeka)
     } else {
         for ((id, text) in entry.teekas) {
-            scan(teekaNames[id] ?: "टीका", "Teeka", text)
+            scan(teekaNames[id] ?: "टीका", "Teeka", text, id)
         }
     }
     return out
+}
+
+/**
+ * How many places in a verse hold the query, counted the way the reader lists
+ * them and the way macOS counts them: every occurrence, in code units, in the
+ * moola, the bhashya and each tika.
+ *
+ * A heading or an adhikarana alone names no line to read, so a verse that only
+ * matched there carries no place and is not counted, as on macOS.
+ */
+fun countMatches(entry: VerseEntry, rawQuery: String): Int {
+    val q = searchable(rawQuery.trim())
+    if (q.isEmpty()) return 0
+
+    fun count(text: String): Int {
+        if (text.isBlank()) return 0
+        val hay = searchable(text)
+        var found = 0
+        var at = 0
+        while (true) {
+            val index = hay.indexOf(q, at, ignoreCase = true)
+            if (index < 0) return found
+            found += 1
+            at = index + q.length
+        }
+    }
+
+    var total = count(entry.moola) + count(entry.bhashya)
+    if (entry.teekas.isEmpty()) {
+        total += count(entry.teeka)
+    } else {
+        for (text in entry.teekas.values) total += count(text)
+    }
+    return total
 }

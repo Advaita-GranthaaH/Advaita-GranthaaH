@@ -57,6 +57,10 @@ private func tourSteps() -> [(title: String, desc: String)] {
 struct RootView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.colorScheme) var systemScheme
+    /// Where the minimized search sits and the drag in hand. Kept in the model
+    /// so a window change does not lose it.
+    var barPosition: CGSize { model.searchBarPosition }
+    var barDragging: CGSize { model.searchBarDragging }
 
     var pal: AppPalette {
         AppPalette.resolve(mode: model.prefs.themeMode, warmth: model.prefs.sepiaWarmth, systemScheme: systemScheme)
@@ -106,18 +110,75 @@ struct RootView: View {
                             .cornerRadius(10)
                             .padding(18)
                     }
-                }
             }
+        }
         }
         .foregroundColor(pal.text)
         .focusEffectDisabled()
         .onExitCommand {
             if model.showAaPanel { model.showAaPanel = false }
         }
-        .sheet(isPresented: $model.showSearchSheet) {
-            SearchSheetView(pal: pal, lang: model.prefs.lang)
-                .environmentObject(model)
+        .overlay {
+            if model.showSearchSheet && !model.searchMinimized {
+                ZStack {
+                        // A click outside closes the search, unless it was
+                        // minimized first.
+                        Color.black.opacity(0.35)
+                            .ignoresSafeArea()
+                            .onTapGesture { model.showSearchSheet = false }
+                        SearchSheetView(
+                            pal: pal,
+                            lang: model.prefs.lang,
+                            onClose: {
+                                model.showSearchSheet = false
+                                model.searchMinimized = false
+                            },
+                            onMinimize: { model.searchMinimized = true }
+                        )
+                        .environmentObject(model)
+                    }
+                }
+            }
+    }
+}
+
+/// The minimized search, in the bar it was minimized from.
+///
+/// The query and how many places hold it stay in the page's own bar — in the
+/// library and in a grantha alike — so the answer is never lost when the sheet
+/// is put away, and one click brings it back. Its ✕ drops the answer instead.
+private struct MinimizedSearchChip: View {
+    @EnvironmentObject var model: AppModel
+    let pal: AppPalette
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(pal.accent)
+            Text(model.searchHits.isEmpty
+                 ? t("अन्वेषणम्", "Search")
+                 : "\(num(model.searchHits.count)) · \(model.searchQuery)")
+                .font(uiFont(12, weight: .semibold))
+                .foregroundColor(pal.text)
+                .lineLimit(1)
+            Button {
+                model.showSearchSheet = false
+                model.searchMinimized = false
+            } label: {
+                Text("✕").font(uiFont(11, weight: .bold))
+            }
+            .buttonStyle(.plain)
+            .foregroundColor(pal.muted)
+            .help(t("अन्वेषणं पिधत्त", "Close the search"))
         }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(pal.card)
+        .cornerRadius(8)
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(pal.accent.opacity(0.5), lineWidth: 1))
+        .onTapGesture { model.searchMinimized = false }
+        .help(t("अन्वेषणं पुनः उद्घाटय", "Open the search again"))
     }
 }
 
@@ -169,15 +230,21 @@ struct LibraryView: View {
                     }
                     .buttonStyle(PillButtonStyle(active: model.tourStep == 5, pal: pal))
                 }
-                Button {
-                    model.showSearchSheet = true
-                    model.showAaPanel = false
-                } label: {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 13, weight: .semibold))
+                if model.showSearchSheet && model.searchMinimized {
+                    // Minimized: the search stays in the bar itself, so it is
+                    // never lost and one click brings the answer back.
+                    MinimizedSearchChip(pal: pal)
+                } else {
+                    Button {
+                        model.openSearch()
+                        model.showAaPanel = false
+                    } label: {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 13, weight: .semibold))
+                    }
+                    .help(t("अन्वेषणम् (⌘F)", "Search (⌘F)"))
+                    .buttonStyle(PillButtonStyle(active: model.tourStep == 1, pal: pal))
                 }
-                .help(t("अन्वेषणम् (⌘F)", "Search (⌘F)"))
-                .buttonStyle(PillButtonStyle(active: model.tourStep == 1, pal: pal))
 
                 Button {
                     openWindow(id: "main")
@@ -552,6 +619,27 @@ struct ReaderView: View {
         }
     }
 
+    /// Bring the piece a search hit was found in to the middle of the page, so
+    /// the marked word is on the screen the moment the verse opens.
+    ///
+    /// The verses are drawn in a lazy list and the pieces inside a verse are
+    /// only built once that verse is on the page, so the anchor does not exist
+    /// yet at the instant a hit is opened. The jump is therefore asked for a
+    /// few times, a moment apart: the attempts that find no anchor move
+    /// nothing, and the one that finds it lands. Asking for the same anchor
+    /// again afterwards moves nothing either, so the page stays where it is.
+    private func scrollToMatch(_ proxy: ScrollViewProxy) {
+        for delay in [0.05, 0.25, 0.6] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                guard let id = model.hitChunkId else { return }
+                suppressScrollFollowing()
+                withAnimation(.easeInOut(duration: 0.18)) {
+                    proxy.scrollTo(id, anchor: UnitPoint(x: 0.5, y: model.hitChunkFraction))
+                }
+            }
+        }
+    }
+
     /// Analyse the frames reported by the visible entry cards: highlight the row
     /// at the top edge of the viewport and let the sidebar follow it. There is no
     /// edge / threshold auto-advance — the next chapter simply follows below.
@@ -628,12 +716,18 @@ struct ReaderView: View {
                 viewGroup(book: book)
                     .help(t("दर्शनीयांशं चिनुत", "Choose what to show"))
 
-                Button { model.showSearchSheet = true; model.showAaPanel = false } label: {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 13, weight: .semibold))
+                if model.showSearchSheet && model.searchMinimized {
+                    // Minimized inside a grantha as well: the bar keeps the
+                    // answer, so reading on does not lose it.
+                    MinimizedSearchChip(pal: pal)
+                } else {
+                    Button { model.openSearch(); model.showAaPanel = false } label: {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 13, weight: .semibold))
+                    }
+                    .buttonStyle(PillButtonStyle(active: false, pal: pal))
+                    .help(t("अन्वेषणम् (⌘F)", "Search (⌘F)"))
                 }
-                .buttonStyle(PillButtonStyle(active: false, pal: pal))
-                .help(t("अन्वेषणम् (⌘F)", "Search (⌘F)"))
 
                 Button { openWindow(id: "main") } label: {
                     Image(systemName: "plus.square.on.square")
@@ -889,6 +983,9 @@ struct ReaderView: View {
                         .onPreferenceChange(ReaderEntryFramesKey.self) { frames in
                             handleEntryFrames(frames)
                         }
+                        .onChange(of: model.hitScrollToken) { _ in
+                            scrollToMatch(proxy)
+                        }
                         .onChange(of: model.scrollTargetIndex) { target in
                             if let target, target >= 0, target < model.flatEntries.count {
                                 suppressScrollFollowing()
@@ -912,6 +1009,12 @@ struct ReaderView: View {
                                     proxy.scrollTo(target, anchor: .top)
                                 }
                             }
+                            // A hit opened from the library search is opened
+                            // before this page exists, so the change that says
+                            // "jump" has already gone by: the jump is made
+                            // here as well. It moves nothing when no hit was
+                            // opened.
+                            scrollToMatch(proxy)
                         }
                     }
 
@@ -994,6 +1097,7 @@ struct ReaderView: View {
 }
 
 struct EntryCardView: View {
+    @EnvironmentObject var model: AppModel
     let entry: EntryRecord
     let book: BookSummary
     let pal: AppPalette
@@ -1108,7 +1212,7 @@ struct EntryCardView: View {
             }
 
             if showMoola && !entry.moola.isEmpty {
-                Text(entry.moola)
+                marked(entry.moola, query: model.searchQuery, pal: pal)
                     .font(devaFont(fontSize * 1.15, weight: .semibold))
                     .lineSpacing(lineSpacing)
                     .textSelection(.enabled)
@@ -1143,8 +1247,10 @@ struct EntryCardView: View {
                 .foregroundColor(pal.accent)
             ChunkedDevaText(
                 text: entry.bhashya,
+                entryId: entry.entryId,
                 fontSize: fontSize,
-                lineSpacing: lineSpacing
+                lineSpacing: lineSpacing,
+                pal: pal
             )
         }
         .padding(14)
@@ -1161,8 +1267,10 @@ struct EntryCardView: View {
                 .foregroundColor(pal.accent)
             ChunkedDevaText(
                 text: teekaText,
+                entryId: entry.entryId,
                 fontSize: fontSize,
-                lineSpacing: lineSpacing
+                lineSpacing: lineSpacing,
+                pal: pal
             )
         }
         .padding(14)
@@ -1175,54 +1283,70 @@ struct EntryCardView: View {
 
 /// Renders long Devanagari prose in bounded-length paragraphs so SwiftUI/CoreText
 /// never hits the long-Text Indic glyph-shaping/ligature breakdown.
+/// The text with the word searched for marked as a highlighter marks paper:
+/// bright yellow behind it, dark ink on it, so it is found at a glance.
+func marked(_ raw: String, query: String, pal: AppPalette) -> Text {
+    let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    if trimmed.count < 2 { return Text(raw) }
+    let ns = raw as NSString
+    let ranges = DevaSearch.ranges(in: raw, query: trimmed)
+    if ranges.isEmpty { return Text(raw) }
+
+    var out = AttributedString()
+    var cursor = 0
+    func plain(_ text: String) {
+        // The break marks are put in after the match is found, never before,
+        // or they would split the very word being marked.
+        out += AttributedString(DevaBreak.breakable(text))
+    }
+    for found in ranges {
+        if found.location > cursor {
+            plain(ns.substring(with: NSRange(location: cursor, length: found.location - cursor)))
+        }
+        var hit = AttributedString(DevaBreak.breakable(ns.substring(with: found)))
+        hit.backgroundColor = Color(red: 1.0, green: 0.92, blue: 0.23)
+        hit.foregroundColor = Color(red: 0.10, green: 0.07, blue: 0.04)
+        out += hit
+        cursor = found.location + found.length
+    }
+    if cursor < ns.length {
+        plain(ns.substring(from: cursor))
+    }
+    return Text(out)
+}
+
 struct ChunkedDevaText: View {
+    @EnvironmentObject var model: AppModel
     let text: String
+    let entryId: String
     let fontSize: CGFloat
     let lineSpacing: CGFloat
+    let pal: AppPalette
 
-    private var chunks: [String] {
-        // Fast path for short strings
-        if text.count <= 2000 { return [text] }
-
-        var result: [String] = []
-        let paragraphs = text.components(separatedBy: "\n\n")
-        for para in paragraphs {
-            if para.count <= 2000 {
-                result.append(para)
-                continue
-            }
-            for line in para.components(separatedBy: "\n") {
-                if line.count <= 2000 {
-                    result.append(line)
-                    continue
-                }
-                // Split very long single-line paragraphs on danda boundaries
-                var current = ""
-                let parts = line.components(separatedBy: "। ")
-                for (i, part) in parts.enumerated() {
-                    let piece = (i < parts.count - 1) ? (part + "।") : part
-                    if current.count + piece.count > 1800 && !current.isEmpty {
-                        result.append(current)
-                        current = piece
-                    } else {
-                        current = current.isEmpty ? piece : (current + " " + piece)
-                    }
-                }
-                if !current.isEmpty {
-                    result.append(current)
-                }
-            }
-        }
-        return result
-    }
+    /// The pieces this text is drawn in, cut by `DevaChunks` so the piece a
+    /// search hit is opened on is the same one the search found it in.
+    private var chunks: [(paragraph: Int, text: String)] { DevaChunks.split(text) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: lineSpacing + 6) {
-            ForEach(Array(chunks.enumerated()), id: \.offset) { _, chunk in
-                Text(chunk)
+            ForEach(Array(chunks.enumerated()), id: \.offset) { index, chunk in
+                marked(chunk.text, query: model.searchQuery, pal: pal)
                     .font(devaFont(fontSize))
                     .lineSpacing(lineSpacing)
                     .textSelection(.enabled)
+                    .id("hit-\(entryId)-\(index)")
+                    // The verse that was opened reports the piece its match is
+                    // in, and the page scrolls to it.
+                    .onAppear {
+                        guard model.openHitEntryId == entryId else { return }
+                        guard model.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).count >= 2 else { return }
+                        guard !DevaSearch.ranges(in: chunk.text, query: model.searchQuery).isEmpty else { return }
+                        // The model names the piece when the hit is opened; this
+                        // is only the fallback for when it could not.
+                        guard model.hitChunkId == nil else { return }
+                        model.hitChunkId = "hit-\(entryId)-\(index)"
+                        model.hitScrollToken += 1
+                    }
             }
         }
     }
@@ -1318,9 +1442,10 @@ struct AaPopover: View {
 
 struct SearchSheetView: View {
     @EnvironmentObject var model: AppModel
-    @Environment(\.dismiss) var dismiss
     let pal: AppPalette
     let lang: UILanguage
+    let onClose: () -> Void
+    let onMinimize: () -> Void
 
     var body: some View {
         VStack(spacing: 10) {
@@ -1333,7 +1458,7 @@ struct SearchSheetView: View {
                     .background(pal.bg)
                     .cornerRadius(10)
                     .overlay(RoundedRectangle(cornerRadius: 10).stroke(pal.border, lineWidth: 1))
-                    .onChange(of: model.searchQuery) { _ in model.runSearch() }
+                    .onChange(of: model.searchQuery) { _ in model.scheduleSearch() }
 
                 if model.activeBook != nil {
                     Toggle(t("अस्मिन् ग्रन्थे", "This text only"), isOn: $model.searchCurrentBookOnly)
@@ -1341,15 +1466,28 @@ struct SearchSheetView: View {
                         .onChange(of: model.searchCurrentBookOnly) { _ in model.runSearch() }
                 }
 
-                Button { dismiss() } label: {
-                    Text(t("पिदधातु", "Close")).font(uiFont(12.5, weight: .semibold))
+                // Minimize keeps the search open as a small floating bar, so
+                // the page can be read without losing the answer.
+                Button { onMinimize() } label: {
+                    Image(systemName: "minus.square")
+                        .font(.system(size: 13, weight: .semibold))
                 }
                 .buttonStyle(PillButtonStyle(active: false, pal: pal))
+                .help(t("संकोचय", "Minimize"))
+                Button { onClose() } label: {
+                    Text("✕").font(uiFont(14, weight: .bold))
+                }
+                .buttonStyle(PillButtonStyle(active: false, pal: pal))
+                .help(t("पिदधातु", "Close"))
+                // Escape closes the search, as the ✕ and the outside click do.
+                .keyboardShortcut(.cancelAction)
             }
 
             HStack {
-                Text(t("\(num(model.searchHits.count)) परिणामानि (\(num(String(format: "%.2f", model.searchElapsedMs))) मिलिसेकण्ड्)",
-                       "\(model.searchHits.count) results (\(String(format: "%.2f", model.searchElapsedMs)) ms)"))
+                Text(model.isSearching
+                     ? t("अन्वेष्यते…", "Searching…")
+                     : t("\(num(model.searchHits.count)) उद्धरणानि · \(num(model.searchVerseCount)) मन्त्रेषु (\(num(String(format: "%.2f", model.searchElapsedMs))) मिलिसेकण्ड्)",
+                         "\(model.searchHits.count) matches · \(model.searchVerseCount) verses (\(String(format: "%.2f", model.searchElapsedMs)) ms)"))
                     .font(uiFont(12))
                     .foregroundColor(pal.muted)
                 Spacer()
@@ -1364,8 +1502,17 @@ struct SearchSheetView: View {
                 LazyVStack(spacing: 8) {
                     ForEach(model.searchHits) { hit in
                         Button {
-                            dismiss()
-                            model.openBook(hit.bookId, chapter: hit.chapterNumber, entryIndex: hit.entryIndex)
+                            model.openBook(
+                                hit.bookId,
+                                chapter: hit.chapterNumber,
+                                entryIndex: hit.entryIndex,
+                                entryId: hit.entryId,
+                                layerId: hit.layerId,
+                                layer: hit.layerEn,
+                                matchIndex: hit.matchIndex
+                            )
+                            model.openHitSnippet = hit.snippetText
+                            onClose()
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack {
@@ -1377,9 +1524,18 @@ struct SearchSheetView: View {
                                         .font(uiFont(12))
                                         .foregroundColor(pal.muted)
                                 }
-                                highlightedSnippet(hit.snippetText)
-                                    .font(devaFont(14))
-                                    .foregroundColor(pal.text)
+                                HStack(alignment: .top, spacing: 8) {
+                                    Text(hit.layerSa)
+                                        .font(uiFont(10, weight: .semibold))
+                                        .foregroundColor(pal.accent)
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 1)
+                                        .background(pal.accentSoft)
+                                        .cornerRadius(5)
+                                    highlightedSnippet(hit.snippetText, query: model.searchQuery)
+                                        .font(devaFont(14))
+                                        .foregroundColor(pal.text)
+                                }
                             }
                             .padding(12)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1398,23 +1554,26 @@ struct SearchSheetView: View {
         .foregroundColor(pal.text)
     }
 
-    func highlightedSnippet(_ raw: String) -> Text {
+    /// Marked with the same code-unit match the search used, so what is bold
+    /// here is exactly what was counted.
+    func highlightedSnippet(_ raw: String, query: String) -> Text {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return Text(raw) }
+        let ns = raw as NSString
+        let ranges = DevaSearch.ranges(in: raw, query: trimmed)
+        if ranges.isEmpty { return Text(raw) }
         var result = Text("")
-        var rest = raw[...]
-        while let openIdx = rest.firstIndex(of: "«") {
-            let before = String(rest[..<openIdx])
-            if !before.isEmpty { result = result + Text(before) }
-            let afterOpen = rest[rest.index(after: openIdx)...]
-            if let closeIdx = afterOpen.firstIndex(of: "»") {
-                let match = String(afterOpen[..<closeIdx])
-                result = result + Text(match).bold().foregroundColor(pal.accent)
-                rest = afterOpen[afterOpen.index(after: closeIdx)...]
-            } else {
-                result = result + Text(String(afterOpen))
-                return result
+        var cursor = 0
+        for found in ranges {
+            if found.location > cursor {
+                result = result + Text(ns.substring(with: NSRange(location: cursor, length: found.location - cursor)))
             }
+            result = result + Text(ns.substring(with: found)).bold().foregroundColor(pal.accent)
+            cursor = found.location + found.length
         }
-        if !rest.isEmpty { result = result + Text(String(rest)) }
+        if cursor < ns.length {
+            result = result + Text(ns.substring(from: cursor))
+        }
         return result
     }
 }

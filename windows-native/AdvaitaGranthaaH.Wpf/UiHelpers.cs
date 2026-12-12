@@ -342,6 +342,9 @@ internal sealed class SelectableDevaChunk : Grid
     private double _lineSpacing;
     private Brush _foreground;
 
+    /// <summary>The words this chunk draws, so a search hit can be found in it.</summary>
+    public string Text => _text;
+
     private TextBlock? _textBlock;
     private TextBox? _textBox;
 

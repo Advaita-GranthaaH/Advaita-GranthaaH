@@ -150,6 +150,7 @@ class MainActivity : ComponentActivity() {
                 var initialChapter by rememberSaveable { mutableStateOf(1) }
                 var initialEntryId by rememberSaveable { mutableStateOf<String?>(null) }
                 var initialHighlightQuery by rememberSaveable { mutableStateOf<String?>(null) }
+                var initialTeekaId by rememberSaveable { mutableStateOf<String?>(null) }
                 var isLoadingBook by remember { mutableStateOf(false) }
 
                 // Restore the open book after a configuration change (for example
@@ -170,8 +171,8 @@ class MainActivity : ComponentActivity() {
 
                 // Opening a grantha from anywhere: the library, or a hit in
                 // another grantha while reading one.
-                val openBook: (CatalogItem, Int, String?, String?) -> Unit =
-                    { item, chapterNum, entryId, highlightQuery ->
+                val openBook: (CatalogItem, Int, String?, String?, String?) -> Unit =
+                    { item, chapterNum, entryId, highlightQuery, teekaId ->
                         if (!isLoadingBook) {
                             isLoadingBook = true
                             scope.launch {
@@ -180,6 +181,7 @@ class MainActivity : ComponentActivity() {
                                     initialChapter = chapterNum
                                     initialEntryId = entryId
                                     initialHighlightQuery = highlightQuery
+                                    initialTeekaId = teekaId
                                     activeBookFile = item.file
                                     activeBook = loaded
                                 }
@@ -343,6 +345,7 @@ class MainActivity : ComponentActivity() {
                             initialChapter = initialChapter,
                             initialEntryId = initialEntryId,
                             initialHighlightQuery = initialHighlightQuery,
+                            initialTeekaId = initialTeekaId,
                             fontSize = fontSize,
                             sepiaWarmth = sepiaWarmth,
                             lineSpacing = lineSpacing,

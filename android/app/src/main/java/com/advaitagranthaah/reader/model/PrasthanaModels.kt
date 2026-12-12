@@ -134,5 +134,14 @@ data class GlobalSearchHit(
     val catalogItem: CatalogItem,
     val chapterNumber: Int,
     val chapterTitleSa: String,
-    val entry: VerseEntry
+    val entry: VerseEntry,
+    /** The layer the words were found in: the name the reader shows, its kind,
+     *  and the ṭīkā id, so opening the row can switch that ṭīkā on. */
+    val layerSa: String = "",
+    val layerEn: String = "",
+    val layerId: String = "",
+    /** Which place of the verse this row is, in reading order. */
+    val matchIndex: Int = 0,
+    /** The words around the match, so the row reads as the page does. */
+    val snippet: String = ""
 )

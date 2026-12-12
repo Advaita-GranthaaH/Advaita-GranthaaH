@@ -40,10 +40,47 @@ final class AppModel: ObservableObject {
 
     @Published var showAaPanel: Bool = false
     @Published var showSearchSheet: Bool = false
+    /// The words around the match that was opened, shown at the head of the
+    /// verse so the reader does not have to hunt for it in a long ṭīkā.
+    @Published var openHitSnippet: String?
+    /// The verse and the piece of it that hold the words that were opened.
+    @Published var openHitEntryId: String?
+    @Published var hitChunkId: String?
+    /// How far into that piece the word sits (0 at its start, 1 at its end), so
+    /// the page lands on the word and not on the top of a long paragraph.
+    @Published var hitChunkFraction: Double = 0.5
+    /// Bumped each time a verse is opened from the search. Opening the same
+    /// result twice has to jump again, and a value that does not change is not
+    /// a change the reader reacts to.
+    @Published var hitScrollToken: Int = 0
+
+    /// A search can be minimized to a small floating bar, which stays open
+    /// while the page is used, and comes back on a click.
+    @Published var searchMinimized: Bool = false
+
+    /// Where the reader has dragged the minimized search.
+    @Published var searchBarPosition: CGSize = .zero
+    @Published var searchBarDragging: CGSize = .zero
+
+    /// Opening the search from anywhere brings it back, even if it was
+    /// minimized, so the icon in the bar always shows the answer.
+    func openSearch() {
+        searchMinimized = false
+        showSearchSheet = true
+    }
     @Published var searchQuery: String = ""
     @Published var searchCurrentBookOnly: Bool = false
     @Published var searchElapsedMs: Double = 0
     @Published var searchHits: [SearchHit] = []
+
+    /// True while a scan is running, so the window says so instead of looking
+    /// frozen on a big text.
+    @Published var isSearching = false
+
+    /// How many verses those occurrences sit in, as the Android reader counts it.
+    var searchVerseCount: Int {
+        Set(searchHits.map { "\($0.bookId)-\($0.chapterNumber)-\($0.entryIndex)" }).count
+    }
 
     @Published var tourStep: Int?
     @Published var toastMsg: String = ""
@@ -70,12 +107,34 @@ final class AppModel: ObservableObject {
         NotificationCenter.default.post(name: .uiLanguageChanged, object: nil)
     }
 
-    func openBook(_ bookId: String, chapter: Int? = nil, entryIndex: Int = 0) {
+    /// `layerId` is the ṭīkā a search hit was found in: opening such a hit
+    /// shows that ṭīkā, which may not be the one open before, or may be off.
+    /// `matchIndex` is which occurrence in that layer the result stood for, so
+    /// two results on the same word in one verse open on their own places.
+    func openBook(
+        _ bookId: String,
+        chapter: Int? = nil,
+        entryIndex: Int = 0,
+        entryId: String? = nil,
+        layerId: String? = nil,
+        layer: String? = nil,
+        matchIndex: Int = 0
+    ) {
         guard let book = catalog.first(where: { $0.id == bookId }) else { return }
         activeBook = book
         showBookmarks = false
         chapters = db.getChapters(bookId: bookId)
-        activeTeekaId = book.teekaOptions.first?.id ?? ""
+        if let layerId, !layerId.isEmpty {
+            activeTeekaId = layerId
+            showTeeka = true
+        } else {
+            activeTeekaId = book.teekaOptions.first?.id ?? ""
+        }
+        if layer == "Bhashya" { showBhashya = true }
+        if layer == "Moola" { showMoola = true }
+        openHitSnippet = nil
+        hitChunkId = nil
+        openHitEntryId = nil
 
         // Load every chapter's entries once into one flat, continuous list so the
         // reader can scroll across chapter boundaries without reloading.
@@ -87,8 +146,42 @@ final class AppModel: ObservableObject {
         }
         flatEntries = flat
 
+        // Which piece of the verse the match is in. It has to be looked up in
+        // the list built above: the verse is in the book that is opening, not in
+        // the one that was open before it, which is still what a lookup before
+        // this point would search.
+        let verse = flat.first {
+            if let entryId { return $0.entry.entryId == entryId }
+            return $0.chapterNumber == (chapter ?? 1) && $0.entry.entryIndex == entryIndex
+        }?.entry
+        if let verse {
+            openHitEntryId = verse.entryId
+            let layerText: String
+            if layer == "Moola" {
+                layerText = verse.moola
+            } else if layer == "Bhashya" {
+                layerText = verse.bhashya
+            } else if let layerId {
+                layerText = verse.teekas[layerId] ?? ""
+            } else {
+                layerText = ""
+            }
+            let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+            // The mūla of a verse is drawn whole at the head of its card, so
+            // the verse itself is already the anchor; only a bhāṣya or a ṭīkā
+            // runs on for pages and needs the piece found for it.
+            if layer != "Moola", !layerText.isEmpty, !query.isEmpty,
+               let piece = DevaChunks.piece(holding: matchIndex, of: query, in: layerText) {
+                hitChunkId = "hit-\(verse.entryId)-\(piece.index)"
+                hitChunkFraction = piece.fraction
+            }
+        }
+
         let targetChap = chapter ?? chapters.first?.number ?? 1
         loadReadingPosition(chapter: targetChap, entryIndex: entryIndex, scroll: true)
+        // After the verse is on the page: the reader now opens the piece the
+        // match is in, and lands on the word.
+        hitScrollToken += 1
     }
 
     /// Move the reading position to a chapter/entry, refresh the sidebar, and
@@ -329,17 +422,43 @@ final class AppModel: ObservableObject {
         chapters = []
     }
 
+    /// Typing must not wait for the corpus. The search runs a moment after the
+    /// last keystroke, on a queue of its own, and only the answer for the query
+    /// that is still in the field is shown.
+    private let searchQueue = DispatchQueue(label: "corpus.search")
+    private var pendingSearch: DispatchWorkItem?
+
+    func scheduleSearch(delay: TimeInterval = 0.08) {
+        pendingSearch?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.runSearch() }
+        pendingSearch = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
     func runSearch() {
+        pendingSearch?.cancel()
         let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        if q.isEmpty {
+        // Two characters, as the Android reader asks: one letter matches
+        // nearly every verse and is not worth a scan.
+        if q.count < 2 {
             searchHits = []
             searchElapsedMs = 0
+            isSearching = false
             return
         }
         let filter = (searchCurrentBookOnly && activeBook != nil) ? activeBook?.id : nil
-        let (ms, hits) = db.searchCorpus(rawQuery: q, bookIdFilter: filter, limit: 40)
-        searchElapsedMs = ms
-        searchHits = hits
+        isSearching = true
+        searchQueue.async { [weak self] in
+            guard let self else { return }
+            let (ms, hits) = self.db.searchCorpus(rawQuery: q, bookIdFilter: filter)
+            DispatchQueue.main.async {
+                // The field may have moved on while this scan was running.
+                guard q == self.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
+                self.searchElapsedMs = ms
+                self.searchHits = hits
+                self.isSearching = false
+            }
+        }
     }
 
     func toggleBookmark(for entry: EntryRecord, chapterNumber: Int) {
@@ -421,6 +540,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         openUpdatesWindow?()
     }
 
+    /// Closing the last window quits. Without this the window went away and the
+    /// process stayed in the Dock, so the app had to be forced to quit.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        true
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
         let nc = NotificationCenter.default
@@ -428,6 +553,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             nc.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) { [weak self] _ in
                 self?.pruneMainMenu()
                 DispatchQueue.main.async { self?.pruneMainMenu() }
+            }
+        )
+        // The app has two window scenes, so AppKit does not report "the last
+        // window closed" and the red button left the process running. Close the
+        // last window on screen and quit.
+        observers.append(
+            nc.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { _ in
+                DispatchQueue.main.async {
+                    let left = NSApp.windows.filter { $0.isVisible && $0.level == .normal }
+                    if left.isEmpty { NSApp.terminate(nil) }
+                }
             }
         )
         observers.append(
@@ -803,7 +939,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func openSearchMenu(_ sender: Any?) {
-        model?.showSearchSheet = true
+        model?.openSearch()
     }
 
     @objc private func toggleKeyWindowFullScreen(_ sender: Any?) {
@@ -885,6 +1021,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
 private struct PrunedAppMenuCommands: Commands {
     var body: some Commands {
+        CommandGroup(replacing: .appTermination) {
+            Button(t("पिदधातु", "Quit")) { NSApp.terminate(nil) }
+                .keyboardShortcut("q")
+        }
         CommandGroup(replacing: .appSettings) {}
         CommandGroup(replacing: .systemServices) {}
         CommandGroup(replacing: .saveItem) {}
@@ -936,7 +1076,7 @@ struct AdvaitaGranthaaHApp: App {
             }
             CommandGroup(after: .textEditing) {
                 Button(t("अन्वेषणम्", "Find")) {
-                    model.showSearchSheet = true
+                    model.openSearch()
                 }
                 .keyboardShortcut("f", modifiers: .command)
             }
